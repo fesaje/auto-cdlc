@@ -6,7 +6,7 @@
 
 [![Última versión](https://img.shields.io/github/v/release/fesaje/auto-cdlc?label=versi%C3%B3n&color=2ea44f)](https://github.com/fesaje/auto-cdlc/releases/latest)
 [![Descargas](https://img.shields.io/github/downloads/fesaje/auto-cdlc/total?label=descargas&color=blue)](https://github.com/fesaje/auto-cdlc/releases)
-[![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows)](docs/es/instalacion.md)
+[![Windows · Linux · macOS (beta)](https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20macOS%20(beta)-0078D6)](docs/es/instalacion.md)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-lightgrey)](LICENSE)
 
 [English](README.md) · **Español**
@@ -38,7 +38,8 @@ por canción y sin subir tu música a ningún sitio.
 1. **Instala Wwise** (de la 2019 a la 2023: convierte el audio) y el **CDLC Enabler** (deja que el juego
    cargue canciones personalizadas). [Paso a paso](docs/es/instalacion.md).
 2. **Descarga** `auto-cdlc-…-windows.zip` de la [última versión](https://github.com/fesaje/auto-cdlc/releases/latest),
-   descomprímelo y ejecuta **`install.bat`**. Busca tus instalaciones de Rocksmith y te pregunta dónde
+   descomprímelo y ejecuta **`install.bat`** (en Linux: el `-linux.zip` y `./install.sh`; en Mac, en beta:
+   el `-mac.zip` e `install.command`, mira [Linux y macOS](docs/es/instalacion.md#linux)). Busca tus instalaciones de Rocksmith y te pregunta dónde
    dejar las canciones.
 3. **Mete tus mp3** en `input` y ejecuta **`auto-cdlc.bat`** (la interfaz) o **`process.bat`** (directo,
    con unas pocas preguntas).
@@ -92,7 +93,8 @@ Es un buen **punto de partida para chartear una canción a mano**: el mapa de pu
 
 ## ⚠️ Limitaciones
 
-- Solo **Windows** (10/11, 64 bits) y **bajo de 4 cuerdas**.
+- **Windows** 10/11, **Linux** (x86_64, Rocksmith con Proton) y **macOS** en beta (Apple Silicon). Solo
+  **bajo de 4 cuerdas**.
 - Es una **transcripción automática**: las líneas de bajo claras salen muy tocables; las muy cargadas,
   sincopadas o con mezcla turbia tendrán notas de más, de menos o fuera de sitio. El swing y los compases
   compuestos (6/8, 12/8) todavía no se llevan bien.

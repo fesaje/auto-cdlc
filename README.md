@@ -6,7 +6,7 @@
 
 [![Latest release](https://img.shields.io/github/v/release/fesaje/auto-cdlc?label=release&color=2ea44f)](https://github.com/fesaje/auto-cdlc/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/fesaje/auto-cdlc/total?color=blue)](https://github.com/fesaje/auto-cdlc/releases)
-[![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows)](docs/en/installation.md)
+[![Windows · Linux · macOS (beta)](https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20macOS%20(beta)-0078D6)](docs/en/installation.md)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-lightgrey)](LICENSE)
 
 **English** · [Español](README.es.md)
@@ -39,7 +39,8 @@ uploaded anywhere.
 1. **Install Wwise** (2019 to 2023: it converts the audio) and the **CDLC Enabler** (lets the game load
    custom songs). [Step by step](docs/en/installation.md).
 2. **Download** `auto-cdlc-…-windows.zip` from the [latest release](https://github.com/fesaje/auto-cdlc/releases/latest),
-   unzip it and run **`install.bat`**. It finds your Rocksmith installs and asks where the songs should go.
+   unzip it and run **`install.bat`** (on Linux: the `-linux.zip` and `./install.sh`; on Mac, beta: the
+   `-mac.zip` and `install.command`, see [Linux and macOS](docs/en/installation.md#linux)). It finds your Rocksmith installs and asks where the songs should go.
 3. **Put your mp3s** in `input` and run **`auto-cdlc.bat`** (the interface) or **`process.bat`** (straight
    away, asking a few questions).
 
@@ -91,7 +92,8 @@ It's a good **starting point for charting a song by hand**: the beat map and the
 
 ## ⚠️ Limitations
 
-- **Windows** only (10/11, 64-bit), **4-string bass** only.
+- **Windows** 10/11, **Linux** (x86_64, Rocksmith through Proton) and **macOS** in beta (Apple Silicon).
+  **4-string bass** only.
 - It's an **automatic transcription**: clear basslines come out very playable; busy, syncopated or muddy
   ones will have extra, missing or misplaced notes. Swing and compound meters (6/8, 12/8) aren't handled
   well yet.

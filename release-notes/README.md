@@ -5,4 +5,7 @@ Adding the file to `main` publishes the release (see `.github/workflows/release.
 "**English** | [Español](#español)", "### Changes", "### Install / update", then "## Español"
 (two hashes: the updater looks for it), "### Cambios", "### Instalar / actualizar".
 
+It builds one zip per system (windows, linux, mac) with that system's cdlc-pack from the `cdlc-pack-bin`
+pre-release (`.github/workflows/cdlc-pack.yml` keeps it up to date).
+
 Publish outside LaLiga match times: Cloudflare IPs get blocked in Spain and the results server stops answering.

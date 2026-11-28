@@ -6,7 +6,8 @@ Se hace una sola vez y lleva unos 15 minutos, casi todo descargas.
 
 ## Requisitos
 
-- **Windows 10 u 11 de 64 bits**, con unos 3 GB libres.
+- **Windows 10 u 11 de 64 bits**, con unos 3 GB libres. También en **Linux** y **macOS (beta)**: mira
+  [Linux](#linux) y [macOS](#macos-beta) más abajo.
 - **Rocksmith 2014 Remastered** (PC, Steam) y un cable de Rocksmith para el bajo.
 - Conexión a internet durante la instalación. Después solo hace falta para carátulas, tonos oficiales y
   letras.
@@ -67,6 +68,41 @@ en `config.txt` (clave `wwise`).
    - la base de tonos oficiales (unos 8 MB).
 4. Cuando acabe, el `.psarc` estará en la carpeta `psarc`, o en la `dlc` de Rocksmith si lo
    configuraste. Abre Rocksmith y búscala en *Learn a Song*.
+
+## Linux
+
+auto-cdlc funciona en Linux de 64 bits (x86_64), para Rocksmith 2014 jugado desde Steam con Proton.
+
+1. **Rocksmith y el CDLC Enabler.** Descarga el CDLC Enabler de CustomsForge
+   (<https://ignition4.customsforge.com/tools/cdlcenabler>), copia su `D3DX9_42.dll` en la carpeta del juego
+   (Steam → Rocksmith 2014 → Administrar → Ver archivos locales) y pon estas opciones de lanzamiento en
+   Steam (Propiedades → General): `WINEDLLOVERRIDES="D3DX9_42=n,b" %command%`
+2. **Wine y Wwise.** En Linux, Wwise funciona con Wine, igual que en DLC Builder. Instala Wine con el gestor
+   de paquetes (por ejemplo `sudo apt install wine`) y luego la versión **de Windows** de Wwise 2019, 2021,
+   2022 o 2023 dentro del prefijo de Wine por defecto (`~/.wine`), ejecutando su instalador con `wine`. Con
+   otro prefijo, define `WINEPREFIX` o pon la ruta de `WwiseConsole.exe` en `config.txt` (clave `wwise`).
+3. **auto-cdlc.** Descarga `auto-cdlc-…-linux.zip` de la
+   [última versión](https://github.com/fesaje/auto-cdlc/releases/latest), descomprímelo y, en un terminal en
+   esa carpeta, ejecuta `./install.sh`. Encuentra tus bibliotecas de Steam (normal, Flatpak o Snap) y te
+   pregunta dónde dejar las canciones.
+4. Mete tus mp3 en `input` y ejecuta `./auto-cdlc.sh` (la interfaz) o `./process.sh`.
+
+Necesita unos **8 GB** libres: PyTorch para Linux trae las librerías de NVIDIA aunque no las uses (unos 4 GB).
+
+## macOS (beta)
+
+La versión de Mac es nueva y está menos probada: si algo falla, acepta enviar el informe anónimo de la
+instalación y abre una [incidencia](https://github.com/fesaje/auto-cdlc/issues).
+
+- Necesita un Mac con **Apple Silicon** (M1 o posterior) y **macOS 14** o posterior. Los Mac con Intel no
+  sirven: las librerías que usa (PyTorch) ya no existen para ellos.
+- **Rocksmith 2014 Remastered para Mac** (Steam) con el parche de CDLC para Mac de CustomsForge.
+- **Wwise** 2019, 2021, 2022 o 2023 para Mac, instalado con el Audiokinetic Launcher: tiene que quedar en
+  `/Applications/Audiokinetic`.
+- Descarga `auto-cdlc-…-mac.zip` de la [última versión](https://github.com/fesaje/auto-cdlc/releases/latest),
+  descomprímelo y abre **`install.command`**. La primera vez macOS puede bloquearlo porque no está firmado:
+  clic derecho → Abrir → Abrir. Después usa **`auto-cdlc.command`** o **`process.command`**.
+- Crea los `.psarc` de Mac (`_m.psarc`) y te ofrece la carpeta `dlc` del juego en tu biblioteca de Steam.
 
 ## Problemas frecuentes
 

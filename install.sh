@@ -44,6 +44,9 @@ if [ "$sistema" = "Darwin" ]; then
     fi
     t "Aviso: la versión de Mac está en beta. Si algo falla, el informe de instalación ayuda a arreglarlo." \
       "Note: the Mac version is in beta. If something fails, the installation report helps fix it."
+    # files unzipped from a browser download carry macOS's quarantine flag: lift it for this folder so
+    # cdlc-pack and the .command files run without being blocked one by one
+    xattr -dr com.apple.quarantine . 2>/dev/null
 elif [ "$maquina" != "x86_64" ]; then
     t "auto-cdlc en Linux necesita un PC de 64 bits (x86_64)." "auto-cdlc on Linux needs a 64-bit PC (x86_64)."
     echo "[0] linux $maquina: not supported" >> "$AUTO_CDLC_INSTALL_LOG"; fallo

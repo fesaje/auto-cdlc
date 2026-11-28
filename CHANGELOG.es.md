@@ -7,6 +7,17 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.6.0**: Linux y macOS (beta).
+  - Linux (x86_64, Rocksmith con Steam/Proton, Wwise con Wine) y macOS en beta (Apple Silicon, macOS 14+,
+    `.psarc` de Mac): `install.sh` / `process.sh` / `auto-cdlc.sh` (`.command` en Mac), bibliotecas de Steam
+    y Wwise encontrados en sus sitios habituales, y actualización automática como en Windows. Un zip por
+    sistema en cada versión; cdlc-pack se compila solo para cada sistema.
+  - Informe de instalación: al terminar la instalación (o si falla) puedes enviar un informe anónimo con el
+    sistema, las versiones y lo que se ha encontrado, para arreglar problemas de instalación en otros PCs.
+    Una tanda que sale mal entera (ningún .psarc, todas las canciones con error, un cierre inesperado)
+    también lo envía, con el mismo permiso que los resultados de las canciones.
+  - `--rebuild` funciona sin Wwise en canciones con el audio ya convertido.
+  - cdlc-pack solo se vuelve a descargar cuando cambia de verdad.
 - **0.5.6**: pantalla de Tanda: un filtro (tecla `/`) y una vista **Solo marcadas** (tecla `m`); Todas /
   Ninguna / Solo nuevas / Invertir actúan sobre las que se ven, y mientras corre una tanda solo salen sus
   canciones.

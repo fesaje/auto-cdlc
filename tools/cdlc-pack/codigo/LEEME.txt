@@ -3,7 +3,10 @@ cdlc-pack: compila un proyecto de DLC Builder (.rs2dlc) a .psarc sin abrir DLC B
 Usa las librerías de DLC Builder (Rocksmith2014.NET, de iminashi, licencia MIT):
 https://github.com/iminashi/Rocksmith2014.NET  (compilado sobre el commit 4cf33251)
 
-Para recompilarlo: copia esta carpeta como samples/CdlcPack dentro de ese repositorio y ejecuta
+Se compila solo para Windows, Linux y macOS con .github/workflows/cdlc-pack.yml cada vez que cambia esta
+carpeta, y deja los zips en la pre-release "cdlc-pack-bin", de donde los toma cada versión.
+
+A mano: copia esta carpeta como samples/CdlcPack dentro de ese repositorio y ejecuta
   dotnet publish samples/CdlcPack -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
                  -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
 

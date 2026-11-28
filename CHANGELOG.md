@@ -7,6 +7,17 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.6.0**: Linux and macOS (beta).
+  - Linux (x86_64, Rocksmith through Steam/Proton, Wwise through Wine) and macOS in beta (Apple Silicon,
+    macOS 14+, Mac `.psarc`): `install.sh` / `process.sh` / `auto-cdlc.sh` (`.command` on Mac), Steam
+    libraries and Wwise found in their usual places, self-updating like on Windows. One zip per system in
+    each release; cdlc-pack is built for each system automatically.
+  - Installation report: at the end of the install (or if it fails) you can send an anonymous report with
+    the system, versions and what was found, so install problems on other PCs can be fixed. A batch that goes
+    wrong as a whole (no .psarc at all, every song failed, a crash) sends one too, with the same consent as
+    the song results.
+  - `--rebuild` works without Wwise for songs whose audio is already converted.
+  - cdlc-pack is only downloaded again when it actually changes.
 - **0.5.6**: Batch screen: a filter box (key `/`) and an **Only ticked** view (key `m`); All / None / Only
   new / Invert act on the songs shown, and while a batch runs only its songs are listed.
 - **0.5.5**: new Batch screen in the interface: songs from `input` and its subfolders grouped by artist and

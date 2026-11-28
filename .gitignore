@@ -25,3 +25,4 @@ desarrollo/servidor/.wrangler/
 desarrollo/servidor/.dev.vars
 desarrollo/servidor/node_modules/
 desarrollo/envios/
+install_log.txt

@@ -42,7 +42,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import numpy as np
 
 AQUI = Path(__file__).resolve().parent
-VERSION = "0.5.6"
+VERSION = "0.6.0"
 REPO = "https://github.com/fesaje/auto-cdlc"
 UA = f"auto-cdlc/{VERSION} (+{REPO})"
 ENVIOS_URL = "https://auto-cdlc-envios.auto-cdlc.workers.dev"
@@ -3759,7 +3759,9 @@ def comprobar_actualizacion(preguntar):
         # the asset is attached again to every release, so it's compared by content (digest), not by date
         huella = str(asset.get("digest") or asset.get("size")) if asset else ""
         anterior = marca.read_text().strip() if marca.exists() else ""
-        if asset and anterior != huella and not (anterior.startswith("20") and not asset.get("digest")):
+        if asset and anterior == str(asset.get("updated_at")):
+            marca.write_text(huella)           # marker from before 0.6 (a date) for this same file: keep it
+        elif asset and anterior != huella:
             log(T("Actualizando cdlc-pack...", "Updating cdlc-pack..."))
             _bajar(asset["browser_download_url"], tmp / "pack.zip")
             instalar_cdlc_pack(tmp / "pack.zip")
@@ -4246,11 +4248,10 @@ def reempaquetar(entradas, salida=None):
     if not ruta_cdlc_pack().exists():
         log(T(f"No encuentro {ruta_cdlc_pack()}.", f"{ruta_cdlc_pack()} not found."))
         return 1
-    if not WWISE:
+    if not WWISE:     # only a warning: songs whose audio is already converted (.wem) don't need it
         log(texto_wwise_no_valida() if WWISE_NO_VALIDAS else
-            T("No encuentro Wwise: hace falta para crear los .psarc. Pon su carpeta en config.txt, clave wwise.",
-              "Wwise not found: it's needed to build the .psarc files. Set its folder in config.txt, key wwise."))
-        return 1
+            T("Aviso: no encuentro Wwise; solo se podrán crear los .psarc de canciones con el audio ya convertido.",
+              "Warning: Wwise not found; only songs whose audio is already converted can be built."))
     if not entradas:
         for diag in sorted(Path(salida or AQUI / "output").glob("*/diagnostico.json")):
             try:
