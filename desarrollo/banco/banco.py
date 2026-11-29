@@ -277,14 +277,41 @@ def cdlc_pack(c):
 
 
 def buscar_songs_psarc(c):
-    """The game's songs.psarc (the songs on the disc): next to the dlc folder of config.txt or of any install found."""
+    """Every songs.psarc of the game on this PC (the songs on the disc): next to the dlc folder of config.txt and
+    of every install found, including folders named "Rocksmith 2014"."""
     candidatas = []
     carpeta = c.leer_configuracion().get("psarc_folder", "").strip()
     if carpeta:
         candidatas.append(Path(carpeta).parent / "songs.psarc")
-    print(c.T("Buscando Rocksmith en este PC...", "Looking for Rocksmith on this PC..."), flush=True)
+    print(c.T("Buscando Rocksmith en este PC (hasta medio minuto)...",
+              "Looking for Rocksmith on this PC (up to half a minute)..."), flush=True)
     candidatas += [dlc.parent / "songs.psarc" for dlc in c.carpetas_rocksmith()]
-    return next((p for p in candidatas if p.exists()), None)
+    vistas, halladas = set(), []
+    for p in candidatas:
+        try:
+            clave = str(p.resolve()).lower()
+        except OSError:
+            continue
+        if p.exists() and clave not in vistas:
+            vistas.add(clave); halladas.append(p)
+    return halladas
+
+
+def listar_psarc(exe, psarc):
+    """The songs with a bass arrangement in a .psarc, as cdlc-pack --listar gives them, and its diagnostics."""
+    r = subprocess.run([str(exe), "--listar", str(psarc)], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
+    return [json.loads(l[8:]) for l in r.stdout.splitlines() if l.startswith("CANCION ")], (r.stderr or "").strip()
+
+
+def elegir(disponibles):
+    """The bench songs found among the available ones, and the ones missing."""
+    elegidas, faltan = [], []
+    for artista, titulo in CANCIONES:
+        s = next((d for d in disponibles if normal(d["title"]) == normal(titulo)
+                  and (normal(artista) in normal(d["artist"]) or normal(d["artist"]) in normal(artista))), None)
+        (elegidas.append(s) if s else faltan.append(f"{artista} - {titulo}"))
+    return elegidas, faltan
 
 
 def nombre_archivo(texto):
@@ -303,31 +330,39 @@ def referencia_de_xml(xml, info, audio, c):
 def cmd_prepare(a):
     c = auto_cdlc()
     T = c.T
-    psarc = Path(a.psarc) if a.psarc else buscar_songs_psarc(c)
-    if psarc is None or not psarc.exists():
-        raise SystemExit(T("No encuentro el songs.psarc de Rocksmith. Dime dónde está, por ejemplo:\n"
-                           '  preparar.bat --psarc "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Rocksmith2014\\songs.psarc"',
-                           "Can't find Rocksmith's songs.psarc. Say where it is, for example:\n"
-                           '  preparar.bat --psarc "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Rocksmith2014\\songs.psarc"'))
+    indicado = a.psarc or a.psarc_pos
+    candidatas = [Path(indicado)] if indicado else buscar_songs_psarc(c)
+    if not candidatas or not candidatas[0].exists():
+        raise SystemExit(T("No encuentro el songs.psarc de Rocksmith. Arrastra el archivo songs.psarc (está en la\n"
+                           "carpeta del juego) encima de preparar.bat.",
+                           "Can't find Rocksmith's songs.psarc. Drag the songs.psarc file (it's in the game's\n"
+                           "folder) onto preparar.bat."))
     exe = cdlc_pack(c)
-    print(T(f"Leyendo las canciones de {psarc} ...", f"Reading the songs in {psarc} ..."), flush=True)
-    r = subprocess.run([str(exe), "--listar", str(psarc)], capture_output=True, text=True, encoding="utf-8",
-                       errors="replace")
-    disponibles = [json.loads(l[8:]) for l in r.stdout.splitlines() if l.startswith("CANCION ")]
+    mejor = None
+    for psarc in candidatas:
+        print(T(f"Leyendo las canciones de {psarc} ...", f"Reading the songs in {psarc} ..."), flush=True)
+        disponibles, info = listar_psarc(exe, psarc)
+        elegidas, faltan = elegir(disponibles)
+        print(T(f"  {len(disponibles)} canciones con bajo, {len(elegidas)} de las {len(CANCIONES)} del banco",
+                f"  {len(disponibles)} songs with bass, {len(elegidas)} of the {len(CANCIONES)} bench songs"), flush=True)
+        if mejor is None or (len(disponibles) if a.all else len(elegidas)) > (len(mejor[1]) if a.all else len(mejor[2])):
+            mejor = (psarc, disponibles, elegidas, faltan, info)
+    psarc, disponibles, elegidas, faltan, info = mejor
     if not disponibles:
         raise SystemExit(T("No he encontrado canciones con bajo en ese archivo.", "No songs with bass in that file.")
-                         + "\n" + (r.stderr or r.stdout)[-800:])
+                         + "\n" + info[-800:])
+    DATOS.mkdir(parents=True, exist_ok=True)
+    lista = DATOS / "songs_found.txt"
+    lista.write_text("\n".join(f"{d['artist']} - {d['title']}  [{d['key']}]" for d in disponibles) + "\n\n" + info + "\n",
+                     encoding="utf-8")
+    if len(candidatas) > 1:
+        print(T(f"Uso {psarc}", f"Using {psarc}"))
     if a.all:
         elegidas = disponibles
-    else:
-        elegidas, faltan = [], []
-        for artista, titulo in CANCIONES:
-            s = next((d for d in disponibles if normal(d["title"]) == normal(titulo)
-                      and (normal(artista) in normal(d["artist"]) or normal(d["artist"]) in normal(artista))), None)
-            (elegidas.append(s) if s else faltan.append(f"{artista} - {titulo}"))
-        if faltan:
-            print(T("No están en tu songs.psarc (se quedan fuera): ", "Not in your songs.psarc (left out): ")
-                  + "; ".join(faltan))
+    elif faltan:
+        print(T("No están en ese songs.psarc (se quedan fuera): ", "Not in that songs.psarc (left out): ")
+              + "; ".join(faltan))
+        print(T(f"(La lista de lo que sí hay está en {lista})", f"(What it does have is listed in {lista})"))
     extraidas, audio_dir, refs = DATOS / "extracted", DATOS / "audio", DATOS / "references"
     for d in (extraidas, audio_dir, refs):
         d.mkdir(parents=True, exist_ok=True)
@@ -660,6 +695,7 @@ def main():
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")
     s.add_argument("--label")
     s = sub.add_parser("prepare", help="references and audio from the songs on the Rocksmith 2014 disc")
+    s.add_argument("psarc_pos", nargs="?", metavar="PSARC", help="the same as --psarc (a file dropped on preparar.bat)")
     s.add_argument("--psarc", help="the game's songs.psarc (default: found next to the dlc folder), or any .psarc")
     s.add_argument("--all", action="store_true", help="every song with a bass arrangement, not only the 20")
     s.add_argument("--again", action="store_true", help="take out again songs that are already in the bench")

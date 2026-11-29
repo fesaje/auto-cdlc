@@ -53,6 +53,14 @@ jobs:
           cd out
           rm -f *.pdb
           cp ../rsnet/LICENSE LICENCIA-Rocksmith2014.NET.txt
+          # ww2ogg and revorb (wem -> ogg, for extracting songs) aren't always copied by the publish (the
+          # Windows build had none): copy the right ones for this system
+          mkdir -p Tools
+          case "${{ matrix.rid }}" in
+            win-x64) cp ../rsnet/src/Rocksmith2014.Audio/Tools/win/*.exe Tools/ ;;
+            linux-x64) cp ../rsnet/src/Rocksmith2014.Audio/Tools/linux/* Tools/ ;;
+            osx-*) cp ../rsnet/src/Rocksmith2014.Audio/Tools/mac/* Tools/ ;;
+          esac
           if [ "${{ matrix.rid }}" != "win-x64" ]; then
             chmod +x cdlc-pack Tools/ww2ogg Tools/revorb 2>/dev/null || true
           fi

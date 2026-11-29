@@ -7,6 +7,13 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.7.1**: arreglos del banco de evaluación.
+  - Se encuentran también las instalaciones de Rocksmith en una carpeta llamada "Rocksmith 2014" (con espacio)
+    (instalador, **Buscar Rocksmith…** y el banco).
+  - Banco: ahora ve todas las canciones del disco del juego (no tienen clave DLC y solo se leía una de ellas),
+    mira todos los `songs.psarc` que encuentra y usa el que tiene las canciones del banco, acepta un
+    `songs.psarc` arrastrado encima de `preparar.bat` y guarda la lista de canciones encontradas. El cdlc-pack
+    de Windows trae ahora las herramientas de audio que hacen falta para sacar canciones (`ww2ogg`, `revorb`).
 - **0.7.0**: roadmap de la 0.7 (medir y ganancias rápidas).
   - Afinación BEAD (B estándar): ahora compite con las afinaciones drop y las bajadas siempre que la canción
     baja de Mi, y decide la digitación. Clave nueva `five_string`: con `yes`, esas canciones salen siempre en

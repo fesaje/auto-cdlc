@@ -119,66 +119,145 @@ let compilar (o: Opciones) =
     }
 
 // ---------------------------------------------------------------- bass arrangements of a .psarc
-/// The main bass arrangement of every song in the package: (manifest file, attributes). A package from the
-/// game (songs.psarc) holds many songs; a DLC or CDLC, one.
-let leerBajos (psarc: PSARC) =
+/// A song's bass arrangement as read from its manifest. The manifest is read as plain JSON, so that a field
+/// the library doesn't expect never hides a song; the library's typed attributes (for the XML metadata and
+/// tones) are kept when they can be read. Songs on the game disc have no DLC key: a song is identified by
+/// its manifest's name ("…/policeeverybreath_bass.json" -> "policeeverybreath").
+type Bajo =
+    { Id: string
+      Manifiesto: string
+      Atributos: Attributes option
+      Artista: string
+      Titulo: string
+      Album: string
+      Anio: int
+      ClaveDlc: string
+      Banco: string
+      Principal: bool
+      Afinacion: int array
+      Cents: float
+      Duracion: float }
+
+let private idDeManifiesto (ruta: string) =
+    let nombre = Path.GetFileNameWithoutExtension(ruta)
+    let i = nombre.LastIndexOf("_bass", StringComparison.OrdinalIgnoreCase)
+    if i > 0 then nombre.Substring(0, i) else nombre
+
+let private leerManifiesto (psarc: PSARC) (ruta: string) =
     async {
-        let! manifiestos =
-            psarc.Manifest
-            |> List.filter (fun f -> f.StartsWith "manifests" && f.EndsWith ".json")
-            |> List.map (fun f ->
-                async {
-                    use! s = psarc.GetEntryStream(f) |> Async.AwaitTask
-                    let! m = (Manifest.fromJsonStream s).AsTask() |> Async.AwaitTask
-                    return f, Manifest.getSingletonAttributes m
-                }
-                |> Async.Catch)
-            |> Async.Sequential
-        return
-            manifiestos
-            |> Array.choose (function Choice1Of2 x -> Some x | Choice2Of2 _ -> None)
-            |> Array.filter (fun (_, a) ->
-                a.ArrangementName = "Bass"
-                && (a.ArrangementProperties |> Option.map (fun p -> p.represent = 1uy) |> Option.defaultValue true))
-            |> Array.distinctBy (fun (_, a) -> a.DLCKey)
+        use! s = psarc.GetEntryStream(ruta) |> Async.AwaitTask
+        use memoria = new MemoryStream()
+        do! s.CopyToAsync(memoria) |> Async.AwaitTask
+        let bytes = memoria.ToArray()
+        let! tipado =
+            async {
+                use m = new MemoryStream(bytes)
+                let! man = (Manifest.fromJsonStream m).AsTask() |> Async.AwaitTask
+                return Manifest.getSingletonAttributes man
+            }
+            |> Async.Catch
+        use doc = JsonDocument.Parse(bytes)
+        let entrada = doc.RootElement.GetProperty("Entries").EnumerateObject() |> Seq.head
+        let at = entrada.Value.GetProperty("Attributes")
+        let campo (padre: JsonElement) (n: string) =
+            match padre.TryGetProperty(n) with
+            | true, v -> Some v
+            | _ -> None
+        let texto n =
+            match campo at n with
+            | Some v when v.ValueKind = JsonValueKind.String -> v.GetString()
+            | _ -> ""
+        let numero (padre: JsonElement) n =
+            match campo padre n with
+            | Some v when v.ValueKind = JsonValueKind.Number -> v.GetDouble()
+            | Some v when v.ValueKind = JsonValueKind.String ->
+                match Double.TryParse(v.GetString(), Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture) with
+                | true, x -> x
+                | _ -> 0.0
+            | _ -> 0.0
+        let props = campo at "ArrangementProperties"
+        let prop n = props |> Option.map (fun p -> numero p n) |> Option.defaultValue 0.0
+        let esBajo = texto "ArrangementName" = "Bass" || prop "pathBass" = 1.0
+        let principal = props.IsNone || prop "represent" = 1.0
+        let afinacion =
+            match campo at "Tuning" with
+            | Some t when t.ValueKind = JsonValueKind.Object -> [| for k in 0..5 -> int (numero t $"string%d{k}") |]
+            | _ -> Array.zeroCreate 6
+        let bajo =
+            { Id = idDeManifiesto ruta
+              Manifiesto = ruta
+              Atributos = (match tipado with Choice1Of2 a -> Some a | Choice2Of2 _ -> None)
+              Artista = texto "ArtistName"
+              Titulo = texto "SongName"
+              Album = texto "AlbumName"
+              Anio = int (numero at "SongYear")
+              ClaveDlc = texto "DLCKey"
+              Banco = texto "SongBank"
+              Principal = principal
+              Afinacion = afinacion
+              Cents = numero at "CentOffset"
+              Duracion = numero at "SongLength" }
+        return (if esBajo then Some bajo else None), (match tipado with Choice2Of2 e -> Some e.Message | _ -> None)
     }
 
-let private datos (a: Attributes) =
-    {| key = a.DLCKey
-       artist = a.ArtistName
-       title = a.SongName
-       album = a.AlbumName
-       year = a.SongYear |> Option.ofNullable |> Option.defaultValue 0
-       tuning = a.Tuning |> Option.map (fun t -> t.ToArray()) |> Option.defaultValue [||]
-       cents = a.CentOffset |> Option.ofNullable |> Option.defaultValue 0.0
-       song_length = a.SongLength |> Option.ofNullable |> Option.defaultValue 0.0f |}
+/// The main bass arrangement of every song in the package. A package from the game (songs.psarc) holds many
+/// songs; a DLC or CDLC, one. Prints "INFO ..." lines on how the manifests were read.
+let leerBajos (psarc: PSARC) =
+    async {
+        let jsons = psarc.Manifest |> List.filter (fun f -> f.StartsWith "manifests" && f.EndsWith ".json")
+        let! leidos = jsons |> List.map (fun f -> leerManifiesto psarc f |> Async.Catch) |> Async.Sequential
+        let errores = leidos |> Array.choose (function Choice2Of2 e -> Some e.Message | _ -> None)
+        let sinTipo = leidos |> Array.choose (function Choice1Of2 (_, Some e) -> Some e | _ -> None)
+        let bajos =
+            leidos
+            |> Array.choose (function Choice1Of2 (Some b, _) -> Some b | _ -> None)
+            |> Array.groupBy (fun b -> b.Id)
+            |> Array.map (fun (_, bs) -> bs |> Array.sortByDescending (fun b -> b.Principal) |> Array.head)
+        eprintfn "INFO manifiestos=%d bajos=%d ilegibles=%d sin_atributos=%d" jsons.Length bajos.Length errores.Length sinTipo.Length
+        for e in Array.truncate 3 errores do
+            eprintfn "INFO ilegible: %s" e
+        for e in Array.truncate 3 sinTipo do
+            eprintfn "INFO sin atributos: %s" e
+        return bajos
+    }
+
+let private datos (b: Bajo) =
+    {| key = b.Id
+       dlc_key = b.ClaveDlc
+       artist = b.Artista
+       title = b.Titulo
+       album = b.Album
+       year = b.Anio
+       tuning = b.Afinacion
+       cents = b.Cents
+       song_length = b.Duracion |}
 
 /// One line per song with a bass arrangement: "CANCION {json}".
 let listar (ruta: string) =
     async {
         use psarc = PSARC.OpenFile(ruta)
         let! bajos = leerBajos psarc
-        for (_, a) in bajos do
-            printfn "CANCION %s" (JsonSerializer.Serialize(datos a))
+        for b in bajos do
+            printfn "CANCION %s" (JsonSerializer.Serialize(datos b))
         printfn "TOTAL %d" bajos.Length
     }
 
-/// For each chosen song, a folder named after its DLC key with bass_RS2.xml (the arrangement converted from the
-/// SNG, every difficulty level), audio.ogg (the song audio) and info.json. "EXTRAIDA <folder>" or
-/// "ERROR <key> <message>" per song.
+/// For each chosen song (by its key, as --listar gives it), a folder with bass_RS2.xml (the arrangement
+/// converted from the SNG, every difficulty level), audio.ogg (the song audio) and info.json.
+/// "EXTRAIDA <folder>" or "ERROR <key> <message>" per song.
 let extraer (ruta: string) (salida: string) (claves: string list) =
     async {
         let plataforma = Platform.fromPackageFileName ruta
         use psarc = PSARC.OpenFile(ruta)
         let contenido = psarc.Manifest
         let! bajos = leerBajos psarc
-        let elegidos = bajos |> Array.filter (fun (_, a) -> claves.IsEmpty || List.contains a.DLCKey claves)
+        let elegidos = bajos |> Array.filter (fun b -> claves.IsEmpty || List.contains b.Id claves)
         let mutable bien = 0
-        for (manifiesto, a) in elegidos do
+        for b in elegidos do
             let! resultado =
                 async {
-                    let carpeta = Directory.CreateDirectory(Path.Combine(salida, StringValidator.fileName a.DLCKey)).FullName
-                    let nombre = Path.GetFileNameWithoutExtension(manifiesto: string)
+                    let carpeta = Directory.CreateDirectory(Path.Combine(salida, StringValidator.fileName b.Id)).FullName
+                    let nombre = Path.GetFileNameWithoutExtension(b.Manifiesto)
                     let sngRuta =
                         contenido |> List.find (fun f -> f.EndsWith ".sng" && Path.GetFileNameWithoutExtension(f: string) = nombre)
                     let! sng =
@@ -186,9 +265,17 @@ let extraer (ruta: string) (salida: string) (claves: string list) =
                             use! s = psarc.GetEntryStream(sngRuta) |> Async.AwaitTask
                             return! SNG.fromStream s plataforma
                         }
-                    let xml = Rocksmith2014.Conversion.ConvertInstrumental.sngToXml (Some a) sng
+                    let xml = Rocksmith2014.Conversion.ConvertInstrumental.sngToXml b.Atributos sng
                     xml.Save(Path.Combine(carpeta, "bass_RS2.xml"))
-                    let banco = contenido |> List.find (fun f -> f.EndsWith(a.SongBank: string))
+                    let banco =
+                        let bancos = contenido |> List.filter (fun f -> f.EndsWith ".bnk" && not (f.Contains "_preview"))
+                        if b.Banco <> "" then
+                            bancos |> List.tryFind (fun f -> f.EndsWith(b.Banco, StringComparison.OrdinalIgnoreCase))
+                        else
+                            None
+                        |> Option.orElse (bancos |> List.tryFind (fun f ->
+                            Path.GetFileNameWithoutExtension(f: string).Equals($"song_%s{b.Id}", StringComparison.OrdinalIgnoreCase)))
+                        |> Option.defaultWith (fun () -> failwith $"no sound bank for %s{b.Id}")
                     let! idWem =
                         async {
                             use! s = psarc.GetEntryStream(banco) |> Async.AwaitTask
@@ -203,7 +290,7 @@ let extraer (ruta: string) (salida: string) (claves: string list) =
                     do! psarc.InflateFile(wemRuta, wem) |> Async.AwaitTask
                     Rocksmith2014.Audio.Conversion.wemToOgg wem
                     File.Delete wem
-                    File.WriteAllText(Path.Combine(carpeta, "info.json"), JsonSerializer.Serialize(datos a))
+                    File.WriteAllText(Path.Combine(carpeta, "info.json"), JsonSerializer.Serialize(datos b))
                     return carpeta
                 }
                 |> Async.Catch
@@ -212,7 +299,7 @@ let extraer (ruta: string) (salida: string) (claves: string list) =
                 bien <- bien + 1
                 printfn "EXTRAIDA %s" carpeta
             | Choice2Of2 ex ->
-                printfn "ERROR %s %s" a.DLCKey (ex.Message.Replace('\n', ' '))
+                printfn "ERROR %s %s" b.Id (ex.Message.Replace('\n', ' '))
         printfn "TOTAL %d de %d" bien elegidos.Length
         return bien = elegidos.Length
     }

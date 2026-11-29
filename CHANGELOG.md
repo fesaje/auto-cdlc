@@ -7,6 +7,13 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.7.1**: fixes for the evaluation bench.
+  - Rocksmith installs in a folder named "Rocksmith 2014" (with a space) are found too (installer, **Find
+    Rocksmith…** and the bench).
+  - Bench: it now sees every song of the game disc (they have no DLC key, and only one of them was being
+    read), checks every `songs.psarc` it finds and uses the one with the bench songs, takes a `songs.psarc`
+    dropped onto `preparar.bat`, and saves the list of songs it found. cdlc-pack for Windows now carries the
+    audio tools needed to take songs out (`ww2ogg`, `revorb`).
 - **0.7.0**: 0.7 roadmap (measure and quick wins).
   - BEAD tuning (B standard): it now competes with the drop and lowered tunings whenever a song goes below E,
     and the fingering decides. New `five_string` key: with `yes`, those songs always come out in BEAD, which

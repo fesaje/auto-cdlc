@@ -42,7 +42,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import numpy as np
 
 AQUI = Path(__file__).resolve().parent
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 REPO = "https://github.com/fesaje/auto-cdlc"
 UA = f"auto-cdlc/{VERSION} (+{REPO})"
 ENVIOS_URL = "https://auto-cdlc-envios.auto-cdlc.workers.dev"
@@ -3176,7 +3176,7 @@ def carpetas_rocksmith(limite_s=30, profundidad=5):
                     for e in it:
                         if not e.is_dir(follow_symlinks=False) or e.name.lower() in SALTAR_AL_BUSCAR:
                             continue
-                        if e.name.lower() == "rocksmith2014":
+                        if e.name.lower().replace(" ", "") == "rocksmith2014":     # also "Rocksmith 2014"
                             anotar(Path(e.path))
                         elif nivel < profundidad:
                             pila.append((Path(e.path), nivel + 1))

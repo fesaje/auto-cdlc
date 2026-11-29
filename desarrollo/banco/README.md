@@ -16,7 +16,8 @@ nothing is sent anywhere. This folder ships with the program since 0.7.
 
 1. Close Rocksmith.
 2. Double-click **`preparar.bat`**. It finds `songs.psarc`, takes out the 20 bench songs (bass arrangement and
-   audio) and writes their references. Once is enough.
+   audio) and writes their references. Once is enough. If it doesn't find the game, drag the `songs.psarc`
+   file (in the game's folder) onto `preparar.bat`. The songs it found are listed in `datos/songs_found.txt`.
 3. Double-click **`medir.bat`**. It processes the 20 songs with the installed version (without building any
    `.psarc` and without sending anything: about 3–4 minutes per song) and prints the score table. The result
    is saved in `datos/results/<version>.json`.
@@ -28,7 +29,7 @@ On Linux or macOS, the same from the program's folder: `uv run python desarrollo
 
 | Command | What it does |
 |---|---|
-| `prepare [--psarc FILE] [--all] [--again]` | References and audio from `songs.psarc` (found next to the `dlc` folder) or the given `.psarc`; `--all`: every song with bass, not only the 20 |
+| `prepare [FILE] [--all] [--again]` | References and audio from `songs.psarc` (every one found next to a `dlc` folder; it uses the one with the bench songs) or the given `.psarc`; `--all`: every song with bass, not only the 20 |
 | `run [--label NAME]` | Processes the bench audio with this version and scores it |
 | `evaluate OUTPUT [--label NAME]` | Scores an output folder that is already processed |
 | `compare A.json B.json` | Song by song, the difference between two results |
@@ -109,7 +110,9 @@ envía nada a ninguna parte. Esta carpeta viene con el programa desde la 0.7.
 
 1. Cierra Rocksmith.
 2. Haz doble clic en **`preparar.bat`**. Busca el `songs.psarc`, saca las 20 canciones del banco (arreglo de
-   bajo y audio) y escribe sus referencias. Basta con hacerlo una vez.
+   bajo y audio) y escribe sus referencias. Basta con hacerlo una vez. Si no encuentra el juego, arrastra el
+   archivo `songs.psarc` (está en la carpeta del juego) encima de `preparar.bat`. Las canciones que encontró
+   quedan en `datos/songs_found.txt`.
 3. Haz doble clic en **`medir.bat`**. Procesa las 20 canciones con la versión instalada (sin crear ningún
    `.psarc` y sin enviar nada: unos 3–4 minutos por canción) y saca la tabla de puntuaciones. El resultado se
    guarda en `datos/results/<versión>.json`.
@@ -121,7 +124,7 @@ En Linux o macOS, lo mismo desde la carpeta del programa: `uv run python desarro
 
 | Orden | Qué hace |
 |---|---|
-| `prepare [--psarc ARCHIVO] [--all] [--again]` | Referencias y audio desde `songs.psarc` (lo busca junto a la carpeta `dlc`) o desde el `.psarc` indicado; `--all`: todas las canciones con bajo, no solo las 20 |
+| `prepare [ARCHIVO] [--all] [--again]` | Referencias y audio desde `songs.psarc` (mira todos los que haya junto a una carpeta `dlc` y usa el que tiene las canciones del banco) o desde el `.psarc` indicado; `--all`: todas las canciones con bajo, no solo las 20 |
 | `run [--label NOMBRE]` | Procesa el audio del banco con esta versión y lo puntúa |
 | `evaluate SALIDA [--label NOMBRE]` | Puntúa una carpeta de salida ya procesada |
 | `compare A.json B.json` | Canción a canción, la diferencia entre dos resultados |
