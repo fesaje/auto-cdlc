@@ -1,9 +1,12 @@
 """Evaluation bench (roadmap B1): one number per song, and a total, for a version of auto-cdlc.
 
-The references are tabs corrected by hand (a .gp5 made by auto-cdlc and fixed by a bass player), frozen in
-audio time so that any later version can be measured against them. They and the audio stay out of the
-public repository (desarrollo/banco/datos/ is in .gitignore); this script is what goes in.
+The references are the bass arrangements of the songs that come with Rocksmith 2014 (made by Ubisoft's
+transcribers, with techniques, and in sync with their own audio): 'prepare' takes them, with their audio,
+out of the game's songs.psarc. A tab corrected by hand (.gp5) can be a reference too. References and audio
+stay out of the public repository (desarrollo/banco/datos/ is in .gitignore); this script is what goes in.
 
+  uv run python desarrollo/banco/banco.py prepare [--psarc songs.psarc] [--all]   # references + audio from the game
+  uv run python desarrollo/banco/banco.py run [--label 0.7.0]                     # process the audio and score it
   uv run python desarrollo/banco/banco.py reference "output/Artist - Title" corrected.gp5 [--no-bars]
   uv run python desarrollo/banco/banco.py synthetic BENCH_FOLDER          # references from sintetico.py
   uv run python desarrollo/banco/banco.py evaluate output [--label 0.7.0]
@@ -23,7 +26,11 @@ Metrics per song (see README.md):
 import argparse
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
+import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -40,6 +47,50 @@ ESTANDAR = [28, 33, 38, 43]          # E1 A1 D2 G2: Rocksmith tuning offsets are
 TECNICAS_XML = {"slideTo": "slide", "slideUnpitchTo": "slide", "hammerOn": "legato", "pullOff": "legato",
                 "hopo": "legato", "bend": "bend", "vibrato": "vibrato", "mute": "dead", "palmMute": "palm_mute",
                 "harmonic": "harmonic", "harmonicPinch": "harmonic", "tap": "tap", "slap": "slap", "pluck": "pop"}
+
+
+# The bench songs: 20 from the Rocksmith 2014 disc (every copy of the game has them), chosen so that between
+# them they cover easy and busy lines, repeated notes, gallops, 6/8 and shuffle, syncopation, slow tempo,
+# lowered tunings, odd bars, old recordings, fingers and pick.
+CANCIONES = [
+    ("The Police", "Every Breath You Take"),        # steady repeated eighths: the easy case
+    ("The Rolling Stones", "Paint It, Black"),       # fast, repeated notes
+    ("Foo Fighters", "Everlong"),                    # fast picked eighths
+    ("Iron Maiden", "The Trooper"),                  # gallop: density
+    ("Rush", "The Spirit Of Radio"),                 # busy line, section changes
+    ("Queen", "We Are The Champions"),               # 6/8: ternary grid
+    ("Joe Satriani", "Satch Boogie"),                # shuffle
+    ("Aerosmith", "Walk This Way"),                  # syncopated funk
+    ("System Of A Down", "Hypnotize"),               # low tuning
+    ("Bob Dylan", "Knockin' On Heaven's Door"),      # slow and sparse
+    ("R.E.M.", "Losing My Religion"),                # melodic line, position changes
+    ("The Kinks", "You Really Got Me"),              # 1960s recording
+    ("Muse", "Knights Of Cydonia"),                  # gallop with overdrive
+    ("Weezer", "Say It Ain't So"),                   # tuned down
+    ("Pantera", "Cemetery Gates"),                   # tuned down, clean and heavy parts, tempo changes
+    ("Oasis", "Don't Look Back In Anger"),           # simple roots
+    ("Radiohead", "Paranoid Android"),               # odd bars, changes of feel
+    ("Nirvana", "Heart Shaped Box"),                 # slow and heavy
+    ("Ramones", "Blitzkrieg Bop"),                   # fast punk eighths
+    ("Alice In Chains", "Stone"),                    # low, sludgy riff
+]
+
+
+def auto_cdlc():
+    """The program next to this folder, in the language of its config.txt."""
+    sys.argv, guardados = ["auto_cdlc.py"], sys.argv
+    sys.path.insert(0, str(RAIZ))
+    import auto_cdlc as c
+    sys.argv = guardados
+    c.IDIOMA = "en" if c.leer_configuracion().get("language", "es").strip().lower()[:2] == "en" else "es"
+    return c
+
+
+def normal(texto):
+    """Lowercase ASCII letters and digits only, without a leading 'the': for matching song names."""
+    t = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode().lower()
+    t = re.sub(r"[^a-z0-9]+", " ", t).strip()
+    return re.sub(r"^the ", "", t).replace(" ", "")
 
 
 # ---------------------------------------------------------------- reading auto-cdlc output
@@ -71,23 +122,60 @@ def silencio_inicial(carpeta, diag):
     return float(pad)
 
 
+def _hijos(elemento, etiqueta):
+    """The children of a child element (an empty list when there is no such element)."""
+    e = elemento.find(etiqueta)
+    return list(e) if e is not None else []
+
+
+def _tecnicas(attrs):
+    return sorted({c for a, c in TECNICAS_XML.items() if attrs.get(a) not in (None, "", "0", "-1")})
+
+
 def leer_xml(ruta, pad):
-    """Notes of the hardest level and bar starts of a Rocksmith bass XML, in song time.
-    Notes: dicts with t, midi, string (0 = lowest), fret and techniques."""
+    """The complete arrangement and the bar starts of a Rocksmith bass XML, in song time. The complete
+    arrangement is, for each phrase, the notes of its hardest level (what the game plays at 100 %); chords
+    (double stops) count as one note per string. Notes: dicts with t, midi, string (0 = lowest), fret and
+    techniques. Also returns every beat (for placing a .gp5 in time)."""
     raiz = ET.parse(ruta).getroot()
     tun = raiz.find("tuning")
     offsets = [int(tun.get(f"string{i}", 0)) for i in range(4)] if tun is not None else [0, 0, 0, 0]
     abiertas = [b + o for b, o in zip(ESTANDAR, offsets)]
-    niveles = raiz.find("levels")
-    nivel = max(niveles, key=lambda lv: len(lv.find("notes"))) if niveles is not None and len(niveles) else None
-    notas = []
-    for n in (nivel.find("notes") if nivel is not None else []):
-        cuerda, traste = int(n.get("string")), int(n.get("fret"))
-        tec = sorted({c for a, c in TECNICAS_XML.items() if n.get(a) not in (None, "", "0", "-1")})
-        notas.append({"t": round(float(n.get("time")) - pad, 4), "midi": abiertas[cuerda] + traste,
-                      "string": cuerda, "fret": traste, "techniques": tec})
-    compases = [round(float(b.get("time")) - pad, 4) for b in raiz.find("ebeats") if b.get("measure") is not None]
-    return sorted(notas, key=lambda x: x["t"]), compases, [float(b.get("time")) - pad for b in raiz.find("ebeats")]
+    plantillas = [[int(c.get(f"fret{i}", -1)) for i in range(4)] for c in _hijos(raiz, "chordTemplates")]
+    niveles = {int(lv.get("difficulty", k)): lv for k, lv in enumerate(_hijos(raiz, "levels"))}
+
+    def notas_de(nivel):
+        out = []
+        for n in _hijos(nivel, "notes"):
+            out.append((float(n.get("time")), int(n.get("string")), int(n.get("fret")), _tecnicas(n.attrib)))
+        for ch in _hijos(nivel, "chords"):
+            t = float(ch.get("time"))
+            hijas = ch.findall("chordNote")
+            if hijas:
+                out += [(t, int(c.get("string")), int(c.get("fret")), _tecnicas(c.attrib)) for c in hijas]
+            else:
+                frets = plantillas[int(ch.get("chordId"))] if int(ch.get("chordId", -1)) < len(plantillas) else []
+                out += [(t, s, f, []) for s, f in enumerate(frets) if f >= 0]
+        return out
+
+    frases = [int(f.get("maxDifficulty", 0)) for f in _hijos(raiz, "phrases")]
+    iters = [(float(i.get("time")), int(i.get("phraseId"))) for i in _hijos(raiz, "phraseIterations")]
+    crudas = []
+    if iters and frases and niveles:
+        limites = [t for t, _ in iters[1:]] + [float("inf")]
+        cache = {}
+        for (t0, pid), t1 in zip(iters, limites):
+            d = max((k for k in niveles if k <= frases[pid]), default=min(niveles))
+            if d not in cache:
+                cache[d] = notas_de(niveles[d])
+            crudas += [n for n in cache[d] if t0 - 1e-4 <= n[0] < t1 - 1e-4]
+    elif niveles:
+        crudas = max((notas_de(lv) for lv in niveles.values()), key=len)
+    notas = [{"t": round(t - pad, 4), "midi": abiertas[s] + f, "string": s, "fret": f, "techniques": tec}
+             for t, s, f, tec in crudas if 0 <= s < 4]
+    ebeats = _hijos(raiz, "ebeats")
+    compases = [round(float(b.get("time")) - pad, 4) for b in ebeats if b.get("measure") not in (None, "-1")]
+    return sorted(notas, key=lambda x: (x["t"], x["string"])), compases, [float(b.get("time")) - pad for b in ebeats]
 
 
 # ---------------------------------------------------------------- references
@@ -151,6 +239,157 @@ def cmd_reference(a):
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps(ref, ensure_ascii=False, indent=0), encoding="utf-8")
     print(f"{destino}: {len(notas)} notes, " + ("bars not checked" if a.no_bars else f"{len(compases) - 1} bars"))
+
+
+def cdlc_pack(c):
+    """A cdlc-pack that can list and extract songs (since 0.7): the program's own if it can, otherwise the latest
+    build of the cdlc-pack-bin pre-release, downloaded once into datos/cdlc-pack."""
+    def sirve(exe):
+        if not Path(exe).exists():
+            return False
+        r = subprocess.run([str(exe)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return "--listar" in (r.stderr or "") + (r.stdout or "")
+    propio = c.ruta_cdlc_pack()
+    if sirve(propio):
+        return propio
+    destino = DATOS / "cdlc-pack"
+    exe = destino / ("cdlc-pack.exe" if c.SISTEMA == "win" else "cdlc-pack")
+    if sirve(exe):
+        return exe
+    import zipfile
+    url = f"https://github.com/fesaje/auto-cdlc/releases/download/cdlc-pack-bin/cdlc-pack-{c.rid_cdlc_pack()}.zip"
+    print(c.T("Descargando la versión nueva de cdlc-pack (una sola vez, unos 60 MB)...",
+              "Downloading the new cdlc-pack (only once, about 60 MB)..."), flush=True)
+    destino.mkdir(parents=True, exist_ok=True)
+    zip_ = destino / "cdlc-pack.zip"
+    c._bajar(url, zip_)
+    with zipfile.ZipFile(zip_) as z:
+        z.extractall(destino)
+    zip_.unlink()
+    if c.SISTEMA != "win":
+        for f in [exe, *(destino / "Tools").glob("*")]:
+            if f.is_file() and f.suffix not in (".bin", ".zip", ".txt"):
+                f.chmod(0o755)
+    if not sirve(exe):
+        raise SystemExit(c.T(f"El cdlc-pack descargado no sabe extraer canciones: {exe}",
+                             f"The downloaded cdlc-pack can't extract songs: {exe}"))
+    return exe
+
+
+def buscar_songs_psarc(c):
+    """The game's songs.psarc (the songs on the disc): next to the dlc folder of config.txt or of any install found."""
+    candidatas = []
+    carpeta = c.leer_configuracion().get("psarc_folder", "").strip()
+    if carpeta:
+        candidatas.append(Path(carpeta).parent / "songs.psarc")
+    print(c.T("Buscando Rocksmith en este PC...", "Looking for Rocksmith on this PC..."), flush=True)
+    candidatas += [dlc.parent / "songs.psarc" for dlc in c.carpetas_rocksmith()]
+    return next((p for p in candidatas if p.exists()), None)
+
+
+def nombre_archivo(texto):
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", texto).strip(" .") or "song"
+
+
+def referencia_de_xml(xml, info, audio, c):
+    """A reference from an arrangement taken out of a .psarc: its times are already the audio's."""
+    notas, compases, _ = leer_xml(xml, 0.0)
+    nombre = f"{info['artist']} - {info['title']}"
+    return {"song": nombre, "folder": None, "fingerprint": c._huella(Path(audio)), "file": Path(audio).name,
+            "from_version": "rocksmith", "dlc_key": info.get("key"), "tuning": info.get("tuning"),
+            "notes": notas, "bars": compases}
+
+
+def cmd_prepare(a):
+    c = auto_cdlc()
+    T = c.T
+    psarc = Path(a.psarc) if a.psarc else buscar_songs_psarc(c)
+    if psarc is None or not psarc.exists():
+        raise SystemExit(T("No encuentro el songs.psarc de Rocksmith. Dime dónde está, por ejemplo:\n"
+                           '  preparar.bat --psarc "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Rocksmith2014\\songs.psarc"',
+                           "Can't find Rocksmith's songs.psarc. Say where it is, for example:\n"
+                           '  preparar.bat --psarc "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Rocksmith2014\\songs.psarc"'))
+    exe = cdlc_pack(c)
+    print(T(f"Leyendo las canciones de {psarc} ...", f"Reading the songs in {psarc} ..."), flush=True)
+    r = subprocess.run([str(exe), "--listar", str(psarc)], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
+    disponibles = [json.loads(l[8:]) for l in r.stdout.splitlines() if l.startswith("CANCION ")]
+    if not disponibles:
+        raise SystemExit(T("No he encontrado canciones con bajo en ese archivo.", "No songs with bass in that file.")
+                         + "\n" + (r.stderr or r.stdout)[-800:])
+    if a.all:
+        elegidas = disponibles
+    else:
+        elegidas, faltan = [], []
+        for artista, titulo in CANCIONES:
+            s = next((d for d in disponibles if normal(d["title"]) == normal(titulo)
+                      and (normal(artista) in normal(d["artist"]) or normal(d["artist"]) in normal(artista))), None)
+            (elegidas.append(s) if s else faltan.append(f"{artista} - {titulo}"))
+        if faltan:
+            print(T("No están en tu songs.psarc (se quedan fuera): ", "Not in your songs.psarc (left out): ")
+                  + "; ".join(faltan))
+    extraidas, audio_dir, refs = DATOS / "extracted", DATOS / "audio", DATOS / "references"
+    for d in (extraidas, audio_dir, refs):
+        d.mkdir(parents=True, exist_ok=True)
+    hechas = {json.loads(f.read_text(encoding="utf-8")).get("dlc_key") for f in refs.glob("*.json")}
+    pendientes = [s for s in elegidas if s["key"] not in hechas or a.again]
+    if pendientes:
+        print(T(f"Sacando {len(pendientes)} canciones (arreglo de bajo y audio); tarda unos minutos...",
+                f"Taking out {len(pendientes)} songs (bass arrangement and audio); it takes a few minutes..."), flush=True)
+        orden = [str(exe), "--extraer", str(psarc), "--salida", str(extraidas)]
+        for s in pendientes:
+            orden += ["--clave", s["key"]]
+        r = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        for l in r.stdout.splitlines():
+            if l.startswith("ERROR "):
+                print("  " + l)
+    import mutagen.oggvorbis
+    listas = 0
+    for s in elegidas:
+        carpeta = extraidas / nombre_archivo(s["key"])
+        xml, ogg, info_f = carpeta / "bass_RS2.xml", carpeta / "audio.ogg", carpeta / "info.json"
+        nombre = nombre_archivo(f"{s['artist']} - {s['title']}")
+        audio = audio_dir / f"{nombre}.ogg"
+        if not xml.exists() or not (ogg.exists() or audio.exists()):
+            continue
+        info = json.loads(info_f.read_text(encoding="utf-8")) if info_f.exists() else s
+        if ogg.exists():
+            shutil.move(str(ogg), str(audio))
+            etiquetas = mutagen.oggvorbis.OggVorbis(str(audio))
+            etiquetas["artist"], etiquetas["title"] = s["artist"], s["title"]
+            etiquetas["album"] = s.get("album") or ""
+            if s.get("year"):
+                etiquetas["date"] = str(s["year"])
+            etiquetas.save()
+        ref = referencia_de_xml(xml, info, audio, c)
+        (refs / f"{nombre}.json").write_text(json.dumps(ref, ensure_ascii=False, indent=0), encoding="utf-8")
+        listas += 1
+        print(f"  OK  {nombre}  ({len(ref['notes'])} " + T("notas", "notes") + ")")
+    print(T(f"\nListas {listas} canciones. Audio en {audio_dir}\nSiguiente paso: medir.bat (o banco.py run).",
+            f"\n{listas} songs ready. Audio in {audio_dir}\nNext step: medir.bat (or banco.py run)."))
+
+
+def cmd_run(a):
+    """Processes the bench audio with this auto-cdlc (no .psarc, nothing sent, offline) and scores it."""
+    c = auto_cdlc()
+    T = c.T
+    audio = DATOS / "audio"
+    if not audio.is_dir() or not any(audio.glob("*.ogg")):
+        raise SystemExit(T("No hay canciones en el banco: ejecuta antes preparar.bat (o banco.py prepare).",
+                           "The bench has no songs: run preparar.bat (or banco.py prepare) first."))
+    etiqueta = a.label or c.VERSION
+    salida = DATOS / "outputs" / etiqueta
+    n = len(list(audio.glob("*.ogg")))
+    print(T(f"Procesando {n} canciones con auto-cdlc {c.VERSION} en {salida}\n"
+            f"(unos 3-4 minutos cada una; no se crea ningún .psarc ni se envía nada)",
+            f"Processing {n} songs with auto-cdlc {c.VERSION} into {salida}\n"
+            f"(about 3-4 minutes each; no .psarc is built and nothing is sent)"), flush=True)
+    orden = [sys.executable, str(RAIZ / "auto_cdlc.py"), str(audio), "--output", str(salida), "--no-psarc",
+             "--offline", "--no-questions", "--no-update", "--force", "--send", "no"]
+    entorno = dict(os.environ, PYTHONUTF8="1")
+    entorno.pop("AUTO_CDLC_BAT", None)
+    subprocess.run(orden, cwd=str(RAIZ), env=entorno)
+    cmd_evaluate(argparse.Namespace(output=str(salida), label=etiqueta))
 
 
 def cmd_synthetic(a):
@@ -420,9 +659,15 @@ def main():
     s.add_argument("folder")
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")
     s.add_argument("--label")
+    s = sub.add_parser("prepare", help="references and audio from the songs on the Rocksmith 2014 disc")
+    s.add_argument("--psarc", help="the game's songs.psarc (default: found next to the dlc folder), or any .psarc")
+    s.add_argument("--all", action="store_true", help="every song with a bass arrangement, not only the 20")
+    s.add_argument("--again", action="store_true", help="take out again songs that are already in the bench")
+    s = sub.add_parser("run", help="process the bench audio with this version and score it")
+    s.add_argument("--label", help="name of the result (default: the program's version)")
     a = ap.parse_args()
     {"reference": cmd_reference, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
-     "idmt": cmd_idmt}[a.cmd](a)
+     "idmt": cmd_idmt, "prepare": cmd_prepare, "run": cmd_run}[a.cmd](a)
 
 
 if __name__ == "__main__":

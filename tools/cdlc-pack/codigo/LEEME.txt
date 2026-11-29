@@ -11,3 +11,5 @@ A mano: copia esta carpeta como samples/CdlcPack dentro de ese repositorio y eje
                  -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
 
 Uso directo:  cdlc-pack.exe proyecto.rs2dlc [--salida CARPETA] [--wwise RUTA\WwiseConsole.exe] [--mac] [--sin-dd]
+Banco de pruebas: cdlc-pack.exe --listar archivo.psarc
+                  cdlc-pack.exe --extraer archivo.psarc --salida CARPETA [--clave CLAVE ...]

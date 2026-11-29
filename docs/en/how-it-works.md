@@ -130,8 +130,9 @@ uv run python desarrollo/pruebas/sintetico.py FOLDER        # generates the case
 uv run python desarrollo/pruebas/evaluar.py FOLDER todo      # evaluates them
 ```
 
-Since 0.7 there is also the **evaluation bench** in `desarrollo/banco/` (roadmap B1): real songs whose tab a
-bass player corrected by hand, frozen in audio time, and a script that scores any version against them (notes,
-string and fret, techniques, bars) with one number per song and a total. It also measures the fingering on
-the IDMT-SMT-Bass-Single-Track dataset. The references and the audio are not public; see
+Since 0.7 there is also the **evaluation bench** in `desarrollo/banco/` (roadmap B1, included in the
+download): it takes 20 songs that come with Rocksmith 2014, with their official bass arrangement and their
+audio, out of the game's `songs.psarc`, processes them and scores the result against the official
+arrangement (notes, string and fret, techniques, bars), with one number per song and a total. Everything
+stays on your computer. It also measures the fingering on the IDMT-SMT-Bass-Single-Track dataset. See
 `desarrollo/banco/README.md`.

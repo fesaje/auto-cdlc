@@ -2,7 +2,10 @@
 *.bat text eol=crlf
 templates/*.txt text eol=crlf
 *.whl binary
-desarrollo/ export-ignore
+# development files stay out of the downloads, except the evaluation bench (desarrollo/banco)
+desarrollo/servidor/ export-ignore
+desarrollo/pruebas/ export-ignore
+desarrollo/descargar_envios.py export-ignore
 .github/ export-ignore
 release-notes/ export-ignore
 docs/img/ export-ignore

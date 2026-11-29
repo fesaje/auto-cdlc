@@ -2,42 +2,71 @@
 
 **English** | [Español](#español)
 
-`banco.py` gives one number per song, and a total, for a version of auto-cdlc, measured against tabs
-corrected by hand. No detection change is switched on by default without this number (roadmap rule 2), and
-the 0.7 → 0.8 gate is that the bench gives a number per song for 0.7 (the baseline).
+`banco.py` gives one number per song, and a total, for a version of auto-cdlc. No detection change is
+switched on by default without this number (roadmap rule 2), and the 0.7 → 0.8 gate is that the bench gives
+a number per song for 0.7 (the baseline).
 
-The references and the audio don't go in the public repository: they live in `desarrollo/banco/datos/`
-(ignored by git) or in the folder set in the `AUTO_CDLC_BANCO` variable. Only the script is published.
+The references are the **bass arrangements of the songs that come with Rocksmith 2014**: transcriptions made
+by Ubisoft's transcribers, with techniques (slides, hammer-ons…), in sync with the game's own audio. Nobody
+has to correct anything by hand. They are taken out of the game's `songs.psarc` (or any `.psarc`, such as a
+CDLC) together with their audio, and stay on your computer: `desarrollo/banco/datos/` is ignored by git and
+nothing is sent anywhere. This folder ships with the program since 0.7.
 
-## Building the bench
+## Use (Windows)
 
-1. Pick about 20 songs: the 5 with swing or triplets (Giraluna, Todo el mundo arde, Hace tiempo, Another,
-   Montreal), 2 or 3 by Sidonie and the rest varied (tempos, tunings, pick and fingers, busy and simple
-   lines).
-2. Process them with a version (say 0.7.0) and keep that `output` folder.
-3. Correct each song's `.gp5` by hand (Guitar Pro, TuxGuitar): notes, strings and frets, techniques. **Keep
-   the bars as they are** (number of bars and time signatures): the reference is placed in time with that
-   run's beat map. If that run's bars are wrong (shifted downbeat), make the reference with `--no-bars`.
-4. Freeze each one as a reference:
+1. Close Rocksmith.
+2. Double-click **`preparar.bat`**. It finds `songs.psarc`, takes out the 20 bench songs (bass arrangement and
+   audio) and writes their references. Once is enough.
+3. Double-click **`medir.bat`**. It processes the 20 songs with the installed version (without building any
+   `.psarc` and without sending anything: about 3–4 minutes per song) and prints the score table. The result
+   is saved in `datos/results/<version>.json`.
+4. To compare two versions: `uv run python desarrollo/banco/banco.py compare datos/results/0.7.0.json
+   datos/results/0.7.1.json`.
 
-   ```
-   uv run python desarrollo/banco/banco.py reference "output/Artist - Title" "Artist - Title (corrected).gp5"
-   ```
+On Linux or macOS, the same from the program's folder: `uv run python desarrollo/banco/banco.py prepare` and
+`... banco.py run`.
 
-   It writes `datos/references/Artist - Title.json`: the notes in seconds of the original song, with pitch,
-   string, fret and techniques, and the bar starts.
+| Command | What it does |
+|---|---|
+| `prepare [--psarc FILE] [--all] [--again]` | References and audio from `songs.psarc` (found next to the `dlc` folder) or the given `.psarc`; `--all`: every song with bass, not only the 20 |
+| `run [--label NAME]` | Processes the bench audio with this version and scores it |
+| `evaluate OUTPUT [--label NAME]` | Scores an output folder that is already processed |
+| `compare A.json B.json` | Song by song, the difference between two results |
+| `reference FOLDER corrected.gp5 [--no-bars]` | A hand-corrected `.gp5` as a reference (keep its bars as auto-cdlc wrote them) |
+| `synthetic FOLDER` | References from the synthetic cases of `desarrollo/pruebas/sintetico.py` |
+| `idmt FOLDER [--notes]` | Fingering (and transcription) on IDMT-SMT-Bass-Single-Track |
 
-## Measuring a version
+`prepare` needs a cdlc-pack that can extract songs (0.7 or later). If the installed one can't, it downloads
+the latest build once into `datos/cdlc-pack`.
 
-Process the same audio files with the version to measure (into any folder) and run:
+## The 20 songs
 
-```
-uv run python desarrollo/banco/banco.py evaluate output_0.7.1 --label 0.7.1
-uv run python desarrollo/banco/banco.py compare datos/results/0.7.0.json datos/results/0.7.1.json
-```
+All from the Rocksmith 2014 disc, chosen to cover different cases:
 
-Each song is found by the fingerprint of its input file (or by its folder name). The result goes to
-`datos/results/<label>.json`.
+| Song | What it tests |
+|---|---|
+| The Police – Every Breath You Take | Steady repeated eighths: the easy case |
+| The Rolling Stones – Paint It, Black | Fast, repeated notes |
+| Foo Fighters – Everlong | Fast picked eighths |
+| Iron Maiden – The Trooper | Gallop: note density |
+| Rush – The Spirit Of Radio | Busy line, section changes |
+| Queen – We Are The Champions | 6/8: ternary grid |
+| Joe Satriani – Satch Boogie | Shuffle |
+| Aerosmith – Walk This Way | Syncopated funk |
+| System Of A Down – Hypnotize | Low tuning |
+| Bob Dylan – Knockin' On Heaven's Door | Slow and sparse |
+| R.E.M. – Losing My Religion | Melodic line, position changes |
+| The Kinks – You Really Got Me | 1960s recording |
+| Muse – Knights Of Cydonia | Gallop with overdrive |
+| Weezer – Say It Ain't So | Tuned down |
+| Pantera – Cemetery Gates | Tuned down, clean and heavy parts, tempo changes |
+| Oasis – Don't Look Back In Anger | Simple roots |
+| Radiohead – Paranoid Android | Odd bars, changes of feel |
+| Nirvana – Heart Shaped Box | Slow and heavy |
+| Ramones – Blitzkrieg Bop | Fast punk eighths |
+| Alice In Chains – Stone | Low, sludgy riff |
+
+## Metrics
 
 | Metric | What it measures |
 |---|---|
@@ -48,28 +77,17 @@ Each song is found by the fingerprint of its input file (or by its folder name).
 | `bars_f` | F-measure of bar starts within 70 ms |
 | `score` | 100 × (0.55 notes + 0.2 string/fret + 0.2 bars + 0.05 techniques), spreading the weight of what a reference lacks |
 
-Only the stretch the reference covers counts (from its first note to its last, one second either side).
+The reference is the complete arrangement: for each phrase, its hardest level (what the game plays at
+100 %); double stops count as one note per string. Only the stretch the reference covers counts (from its
+first note to its last, one second either side).
 
-## Synthetic cases
-
-`synthetic` turns the cases of `desarrollo/pruebas/sintetico.py` into references (known notes and bars, no
-strings): process each `mezcla.wav` naming it like its reference (`synthetic-caso0_118bpm`, for example).
-
-## Fingering: IDMT-SMT-Bass-Single-Track
+## IDMT-SMT-Bass-Single-Track
 
 [IDMT-SMT-Bass-Single-Track](https://zenodo.org/records/7544099) has 17 bass lines with string and fret
 annotated. `idmt` passes their notes, in order, through auto-cdlc's fingering and gives the share on the
-annotated string and fret (the measure for roadmap B6); with `--notes` it also transcribes each track's
-audio:
-
-```
-uv run python desarrollo/banco/banco.py idmt IDMT-SMT-BASS-SINGLE-TRACK --notes
-```
-
-The annotation reader takes XML (one element per note with onset, offset, pitch, string and fret
-fields) or a text table `onset offset pitch string fret`. The string is worked out from pitch − fret
-whenever that gives an open string of E standard (or a low B). It has not been tried on the real files
-yet: check the first run.
+annotated string and fret (the measure for roadmap B6). The annotation reader takes XML (one element per
+note with onset, offset, pitch, string and fret) or a text table `onset offset pitch string fret`. It has not
+been tried on the real files yet.
 
 ---
 
@@ -77,43 +95,71 @@ yet: check the first run.
 
 [English](#evaluation-bench-roadmap-b1) | **Español**
 
-`banco.py` da un número por canción, y un total, para una versión de auto-cdlc, medido contra tablaturas
-corregidas a mano. Ningún cambio de detección se activa por defecto sin este número (regla 2 del roadmap), y
-la puerta de la 0.7 a la 0.8 es que el banco dé un número por canción para la 0.7 (la línea base).
+`banco.py` da un número por canción, y un total, para una versión de auto-cdlc. Ningún cambio de detección se
+activa por defecto sin este número (regla 2 del roadmap), y la puerta de la 0.7 a la 0.8 es que el banco dé un
+número por canción para la 0.7 (la línea base).
 
-Las referencias y el audio no van al repositorio público: viven en `desarrollo/banco/datos/` (git lo
-ignora) o en la carpeta de la variable `AUTO_CDLC_BANCO`. Solo se publica el script.
+Las referencias son los **arreglos de bajo de las canciones que trae Rocksmith 2014**: transcripciones hechas
+por los transcriptores de Ubisoft, con técnicas (slides, ligados…) y sincronizadas con el audio del propio
+juego. Nadie tiene que corregir nada a mano. Se sacan del `songs.psarc` del juego (o de cualquier `.psarc`,
+como un CDLC) junto con su audio, y se quedan en tu ordenador: git ignora `desarrollo/banco/datos/` y no se
+envía nada a ninguna parte. Esta carpeta viene con el programa desde la 0.7.
 
-### Montar el banco
+### Uso (Windows)
 
-1. Elige unas 20 canciones: las 5 de swing o tresillos (Giraluna, Todo el mundo arde, Hace tiempo, Another,
-   Montreal), 2 o 3 de Sidonie y el resto variado (tempos, afinaciones, púa y dedos, líneas cargadas y
-   sencillas).
-2. Procésalas con una versión (por ejemplo la 0.7.0) y guarda esa carpeta `output`.
-3. Corrige a mano el `.gp5` de cada una (Guitar Pro, TuxGuitar): notas, cuerdas y trastes, técnicas.
-   **Deja los compases como están** (número de compases y compás de cada uno): la referencia se coloca en
-   el tiempo con el mapa de pulsos de esa pasada. Si los compases de esa pasada están mal (tiempo 1
-   corrido), crea la referencia con `--no-bars`.
-4. Congela cada una como referencia:
+1. Cierra Rocksmith.
+2. Haz doble clic en **`preparar.bat`**. Busca el `songs.psarc`, saca las 20 canciones del banco (arreglo de
+   bajo y audio) y escribe sus referencias. Basta con hacerlo una vez.
+3. Haz doble clic en **`medir.bat`**. Procesa las 20 canciones con la versión instalada (sin crear ningún
+   `.psarc` y sin enviar nada: unos 3–4 minutos por canción) y saca la tabla de puntuaciones. El resultado se
+   guarda en `datos/results/<versión>.json`.
+4. Para comparar dos versiones: `uv run python desarrollo/banco/banco.py compare datos/results/0.7.0.json
+   datos/results/0.7.1.json`.
 
-   ```
-   uv run python desarrollo/banco/banco.py reference "output/Artista - Título" "Artista - Título (corregida).gp5"
-   ```
+En Linux o macOS, lo mismo desde la carpeta del programa: `uv run python desarrollo/banco/banco.py prepare` y
+`... banco.py run`.
 
-   Escribe `datos/references/Artista - Título.json`: las notas en segundos de la canción original, con
-   tono, cuerda, traste y técnicas, y los inicios de compás.
+| Orden | Qué hace |
+|---|---|
+| `prepare [--psarc ARCHIVO] [--all] [--again]` | Referencias y audio desde `songs.psarc` (lo busca junto a la carpeta `dlc`) o desde el `.psarc` indicado; `--all`: todas las canciones con bajo, no solo las 20 |
+| `run [--label NOMBRE]` | Procesa el audio del banco con esta versión y lo puntúa |
+| `evaluate SALIDA [--label NOMBRE]` | Puntúa una carpeta de salida ya procesada |
+| `compare A.json B.json` | Canción a canción, la diferencia entre dos resultados |
+| `reference CARPETA corregida.gp5 [--no-bars]` | Un `.gp5` corregido a mano como referencia (con los compases tal como los escribió auto-cdlc) |
+| `synthetic CARPETA` | Referencias desde los casos sintéticos de `desarrollo/pruebas/sintetico.py` |
+| `idmt CARPETA [--notes]` | Digitación (y transcripción) con IDMT-SMT-Bass-Single-Track |
 
-### Medir una versión
+`prepare` necesita un cdlc-pack que sepa sacar canciones (0.7 o posterior). Si el instalado no sabe, descarga
+una vez la última versión en `datos/cdlc-pack`.
 
-Procesa los mismos archivos de audio con la versión que quieras medir (en cualquier carpeta) y ejecuta:
+### Las 20 canciones
 
-```
-uv run python desarrollo/banco/banco.py evaluate output_0.7.1 --label 0.7.1
-uv run python desarrollo/banco/banco.py compare datos/results/0.7.0.json datos/results/0.7.1.json
-```
+Todas del disco de Rocksmith 2014, elegidas para cubrir casos distintos:
 
-Cada canción se encuentra por la huella de su archivo de entrada (o por el nombre de su carpeta). El
-resultado va a `datos/results/<etiqueta>.json`.
+| Canción | Qué pone a prueba |
+|---|---|
+| The Police – Every Breath You Take | Corcheas repetidas y regulares: el caso fácil |
+| The Rolling Stones – Paint It, Black | Rápida, notas repetidas |
+| Foo Fighters – Everlong | Corcheas rápidas con púa |
+| Iron Maiden – The Trooper | Galope: densidad de notas |
+| Rush – The Spirit Of Radio | Línea cargada, cambios de sección |
+| Queen – We Are The Champions | 6/8: rejilla ternaria |
+| Joe Satriani – Satch Boogie | Shuffle |
+| Aerosmith – Walk This Way | Funk sincopado |
+| System Of A Down – Hypnotize | Afinación grave |
+| Bob Dylan – Knockin' On Heaven's Door | Lenta y con pocas notas |
+| R.E.M. – Losing My Religion | Línea melódica, cambios de posición |
+| The Kinks – You Really Got Me | Grabación de los 60 |
+| Muse – Knights Of Cydonia | Galope con saturación |
+| Weezer – Say It Ain't So | Afinación bajada |
+| Pantera – Cemetery Gates | Afinación bajada, partes limpias y saturadas, cambios de tempo |
+| Oasis – Don't Look Back In Anger | Fundamentales sencillas |
+| Radiohead – Paranoid Android | Compases irregulares, cambios de aire |
+| Nirvana – Heart Shaped Box | Lenta y pesada |
+| Ramones – Blitzkrieg Bop | Corcheas punk rápidas |
+| Alice In Chains – Stone | Riff grave y espeso |
+
+### Métricas
 
 | Métrica | Qué mide |
 |---|---|
@@ -124,25 +170,14 @@ resultado va a `datos/results/<etiqueta>.json`.
 | `bars_f` | Medida F de los inicios de compás a menos de 70 ms |
 | `score` | 100 × (0,55 notas + 0,2 cuerda/traste + 0,2 compases + 0,05 técnicas), repartiendo el peso de lo que una referencia no tenga |
 
-Solo cuenta el tramo que cubre la referencia (de su primera nota a la última, con un segundo de margen).
+La referencia es el arreglo completo: de cada frase, su nivel más difícil (lo que el juego toca al 100 %);
+las dobles cuerdas cuentan como una nota por cuerda. Solo cuenta el tramo que cubre la referencia (de su
+primera nota a la última, con un segundo de margen).
 
-### Casos sintéticos
-
-`synthetic` convierte en referencias los casos de `desarrollo/pruebas/sintetico.py` (notas y compases
-conocidos, sin cuerdas): procesa cada `mezcla.wav` con el nombre de su referencia (por ejemplo
-`synthetic-caso0_118bpm`).
-
-### Digitación: IDMT-SMT-Bass-Single-Track
+### IDMT-SMT-Bass-Single-Track
 
 [IDMT-SMT-Bass-Single-Track](https://zenodo.org/records/7544099) tiene 17 líneas de bajo con cuerda y traste
 anotados. `idmt` pasa sus notas, en orden, por la digitación de auto-cdlc y da la parte que cae en la cuerda y
-el traste anotados (la medida del roadmap B6); con `--notes` además transcribe el audio de cada pista:
-
-```
-uv run python desarrollo/banco/banco.py idmt IDMT-SMT-BASS-SINGLE-TRACK --notes
-```
-
-El lector de anotaciones acepta XML (un elemento por nota con campos de ataque, final, tono, cuerda y
-traste) o una tabla de texto `ataque final tono cuerda traste`. La cuerda sale de tono − traste siempre que
-eso dé una cuerda al aire de E estándar (o un Si grave). Aún no se ha probado con los archivos reales:
-revisa la primera pasada.
+el traste anotados (la medida del roadmap B6). El lector acepta XML (un elemento por nota con ataque, final,
+tono, cuerda y traste) o una tabla de texto `ataque final tono cuerda traste`. Aún no se ha probado con los
+archivos reales.
