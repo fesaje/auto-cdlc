@@ -7,6 +7,12 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.7.2**: banco de evaluación.
+  - Los tonos se comparan como suenan (la nota de cada lado más su desvío en cents): una grabación algo
+    desafinada respecto a A440 puede quedar escrita a un semitono en cada lado y estar bien.
+  - La tabla de puntuaciones enseña la afinación de cada canción cuando no es la oficial, y dice por qué una
+    canción no tiene resultado (sacado del registro de la tanda).
+  - `puntuar.bat` vuelve a puntuar la última medida en un minuto, sin procesar nada.
 - **0.7.1**: arreglos del banco de evaluación.
   - Se encuentran también las instalaciones de Rocksmith en una carpeta llamada "Rocksmith 2014" (con espacio)
     (instalador, **Buscar Rocksmith…** y el banco).

@@ -21,7 +21,9 @@ nothing is sent anywhere. This folder ships with the program since 0.7.
 3. Double-click **`medir.bat`**. It processes the 20 songs with the installed version (without building any
    `.psarc` and without sending anything: about 3–4 minutes per song) and prints the score table. The result
    is saved in `datos/results/<version>.json`.
-4. To compare two versions: `uv run python desarrollo/banco/banco.py compare datos/results/0.7.0.json
+4. **`puntuar.bat`** scores the latest run again without processing anything (a minute): for a new version of
+   the bench itself.
+5. To compare two versions: `uv run python desarrollo/banco/banco.py compare datos/results/0.7.0.json
    datos/results/0.7.1.json`.
 
 On Linux or macOS, the same from the program's folder: `uv run python desarrollo/banco/banco.py prepare` and
@@ -31,7 +33,7 @@ On Linux or macOS, the same from the program's folder: `uv run python desarrollo
 |---|---|
 | `prepare [FILE] [--all] [--again]` | References and audio from `songs.psarc` (every one found next to a `dlc` folder; it uses the one with the bench songs) or the given `.psarc`; `--all`: every song with bass, not only the 20 |
 | `run [--label NAME]` | Processes the bench audio with this version and scores it |
-| `evaluate OUTPUT [--label NAME]` | Scores an output folder that is already processed |
+| `evaluate [OUTPUT] [--label NAME]` | Scores an output folder that is already processed (default: the latest run) |
 | `compare A.json B.json` | Song by song, the difference between two results |
 | `reference FOLDER corrected.gp5 [--no-bars]` | A hand-corrected `.gp5` as a reference (keep its bars as auto-cdlc wrote them) |
 | `synthetic FOLDER` | References from the synthetic cases of `desarrollo/pruebas/sintetico.py` |
@@ -79,7 +81,9 @@ All from the Rocksmith 2014 disc, chosen to cover different cases:
 | `score` | 100 × (0.55 notes + 0.2 string/fret + 0.2 bars + 0.05 techniques), spreading the weight of what a reference lacks |
 
 The reference is the complete arrangement: for each phrase, its hardest level (what the game plays at
-100 %); double stops count as one note per string. Only the stretch the reference covers counts (from its
+100 %); double stops count as one note per string. Pitches are compared as they sound: each side's note plus
+its cent offset. When the tuning differs from the official one, `string_fret` is close to 0 and the table
+says so. Only the stretch the reference covers counts (from its
 first note to its last, one second either side).
 
 ## IDMT-SMT-Bass-Single-Track
@@ -116,7 +120,9 @@ envía nada a ninguna parte. Esta carpeta viene con el programa desde la 0.7.
 3. Haz doble clic en **`medir.bat`**. Procesa las 20 canciones con la versión instalada (sin crear ningún
    `.psarc` y sin enviar nada: unos 3–4 minutos por canción) y saca la tabla de puntuaciones. El resultado se
    guarda en `datos/results/<versión>.json`.
-4. Para comparar dos versiones: `uv run python desarrollo/banco/banco.py compare datos/results/0.7.0.json
+4. **`puntuar.bat`** vuelve a puntuar la última medida sin procesar nada (un minuto): para cuando cambia el
+   propio banco.
+5. Para comparar dos versiones: `uv run python desarrollo/banco/banco.py compare datos/results/0.7.0.json
    datos/results/0.7.1.json`.
 
 En Linux o macOS, lo mismo desde la carpeta del programa: `uv run python desarrollo/banco/banco.py prepare` y
@@ -126,7 +132,7 @@ En Linux o macOS, lo mismo desde la carpeta del programa: `uv run python desarro
 |---|---|
 | `prepare [ARCHIVO] [--all] [--again]` | Referencias y audio desde `songs.psarc` (mira todos los que haya junto a una carpeta `dlc` y usa el que tiene las canciones del banco) o desde el `.psarc` indicado; `--all`: todas las canciones con bajo, no solo las 20 |
 | `run [--label NOMBRE]` | Procesa el audio del banco con esta versión y lo puntúa |
-| `evaluate SALIDA [--label NOMBRE]` | Puntúa una carpeta de salida ya procesada |
+| `evaluate [SALIDA] [--label NOMBRE]` | Puntúa una carpeta de salida ya procesada (por defecto, la última medida) |
 | `compare A.json B.json` | Canción a canción, la diferencia entre dos resultados |
 | `reference CARPETA corregida.gp5 [--no-bars]` | Un `.gp5` corregido a mano como referencia (con los compases tal como los escribió auto-cdlc) |
 | `synthetic CARPETA` | Referencias desde los casos sintéticos de `desarrollo/pruebas/sintetico.py` |
@@ -174,7 +180,9 @@ Todas del disco de Rocksmith 2014, elegidas para cubrir casos distintos:
 | `score` | 100 × (0,55 notas + 0,2 cuerda/traste + 0,2 compases + 0,05 técnicas), repartiendo el peso de lo que una referencia no tenga |
 
 La referencia es el arreglo completo: de cada frase, su nivel más difícil (lo que el juego toca al 100 %);
-las dobles cuerdas cuentan como una nota por cuerda. Solo cuenta el tramo que cubre la referencia (de su
+las dobles cuerdas cuentan como una nota por cuerda. Los tonos se comparan como suenan: la nota de cada lado
+más su desvío en cents. Cuando la afinación no es la oficial, `string_fret` sale cerca de 0 y la tabla lo
+dice. Solo cuenta el tramo que cubre la referencia (de su
 primera nota a la última, con un segundo de margen).
 
 ### IDMT-SMT-Bass-Single-Track

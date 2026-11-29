@@ -7,6 +7,12 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.7.2**: evaluation bench.
+  - Pitches are compared as they sound (each side's note plus its cent offset): a recording a little off
+    A440 can be written a semitone apart and still be right.
+  - The score table shows the tuning of each song when it differs from the official one, and says why a song
+    has no result (from the batch log).
+  - `puntuar.bat` scores the latest run again in a minute, without processing anything.
 - **0.7.1**: fixes for the evaluation bench.
   - Rocksmith installs in a folder named "Rocksmith 2014" (with a space) are found too (installer, **Find
     Rocksmith…** and the bench).

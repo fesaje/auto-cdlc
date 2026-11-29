@@ -178,6 +178,30 @@ def leer_xml(ruta, pad):
     return sorted(notas, key=lambda x: (x["t"], x["string"])), compases, [float(b.get("time")) - pad for b in ebeats]
 
 
+# tunings by their Rocksmith offsets (relative to E standard), for the report
+NOMBRES_AFINACION = {(0, 0, 0, 0): "E", (-1, -1, -1, -1): "Eb", (-2, 0, 0, 0): "Drop D", (-2, -2, -2, -2): "D",
+                     (-3, -1, -1, -1): "Drop C#", (-3, -3, -3, -3): "C#", (-4, -2, -2, -2): "Drop C",
+                     (-4, -4, -4, -4): "C", (-5, -3, -3, -3): "Drop B", (-5, -5, -5, -5): "BEAD"}
+
+
+def nombre_afinacion(offsets):
+    o = tuple(int(x) for x in (list(offsets or []) + [0, 0, 0, 0])[:4])
+    return NOMBRES_AFINACION.get(o, "/".join(str(x) for x in o))
+
+
+def afinacion_xml(ruta):
+    """(string offsets, cent offset) of a Rocksmith XML."""
+    raiz = ET.parse(ruta).getroot()
+    tun = raiz.find("tuning")
+    offsets = [int(tun.get(f"string{i}", 0)) for i in range(4)] if tun is not None else [0, 0, 0, 0]
+    cents = raiz.find("centOffset")
+    try:
+        cents = float(cents.text) if cents is not None and cents.text else 0.0
+    except ValueError:
+        cents = 0.0
+    return offsets, cents
+
+
 # ---------------------------------------------------------------- references
 def leer_gp5_en_tiempo(gp5, beats, compases_xml):
     """Notes of a .gp5 written by auto-cdlc (and corrected by hand), placed in song time with the beat map of
@@ -324,7 +348,7 @@ def referencia_de_xml(xml, info, audio, c):
     nombre = f"{info['artist']} - {info['title']}"
     return {"song": nombre, "folder": None, "fingerprint": c._huella(Path(audio)), "file": Path(audio).name,
             "from_version": "rocksmith", "dlc_key": info.get("key"), "tuning": info.get("tuning"),
-            "notes": notas, "bars": compases}
+            "cents": info.get("cents", 0.0), "notes": notas, "bars": compases}
 
 
 def cmd_prepare(a):
@@ -464,19 +488,28 @@ def f1(n_ref, n_est, ok):
     return 2 * p * r / max(p + r, 1e-9)
 
 
-def medir(ref, est_notas, est_compases, diag):
-    """Every metric of one song against its reference."""
+def medir(ref, est_notas, est_compases, diag, ref_cents=0.0, est_cents=0.0):
+    """Every metric of one song against its reference. Pitches are compared as they sound: each side's MIDI
+    note plus its cent offset (a recording a little off A440 can be written a semitone apart on each side)."""
     rn = ref["notes"]
     if rn:     # only the stretch the reference covers (intros and endings it leaves out don't count)
         a, b = rn[0]["t"] - 1.0, rn[-1]["t"] + 1.0
         est_notas = [n for n in est_notas if a <= n["t"] <= b]
-    pares = emparejar(rn, est_notas, TOL_NOTA, lambda r, e: r["midi"] == e["midi"])
+    desvio = (est_cents - ref_cents) / 100.0
+
+    def misma(r, e):
+        return abs(e["midi"] + desvio - r["midi"]) < 0.5
+
+    def misma_clase(r, e):
+        d = (e["midi"] + desvio - r["midi"]) % 12
+        return min(d, 12 - d) < 0.5
+
+    pares = emparejar(rn, est_notas, TOL_NOTA, misma)
     pares_t = emparejar(rn, est_notas, TOL_NOTA)
     m = {"ref_notes": len(rn), "est_notes": len(est_notas),
          "notes_f": round(f1(len(rn), len(est_notas), len(pares)), 4),
          "onsets_f": round(f1(len(rn), len(est_notas), len(pares_t)), 4),
-         "pitch_class_ok": round(sum(rn[i]["midi"] % 12 == est_notas[j]["midi"] % 12 for i, j in pares_t)
-                                 / max(len(pares_t), 1), 4)}
+         "pitch_class_ok": round(sum(misma_clase(rn[i], est_notas[j]) for i, j in pares_t) / max(len(pares_t), 1), 4)}
     con_cuerda = [(i, j) for i, j in pares if rn[i].get("string") is not None]
     m["string_fret"] = (round(sum(rn[i]["string"] == est_notas[j]["string"] and rn[i]["fret"] == est_notas[j]["fret"]
                                   for i, j in con_cuerda) / len(con_cuerda), 4) if con_cuerda else None)
@@ -519,22 +552,56 @@ def buscar_carpeta(ref, salida):
     return None
 
 
+def cents_de_referencia(ref):
+    """The reference's cent offset; older references don't keep it: then from the song's extracted info.json."""
+    if ref.get("cents") is not None:
+        return float(ref["cents"])
+    info = DATOS / "extracted" / str(ref.get("dlc_key") or "") / "info.json"
+    if ref.get("dlc_key") and info.exists():
+        return float(json.loads(info.read_text(encoding="utf-8")).get("cents") or 0.0)
+    return 0.0
+
+
+def motivo_ausente(ref, salida):
+    """Why a reference's song has no result: the lines of the batch log (registro_*.txt) that name it."""
+    claves = [x for x in (ref.get("song"), Path(ref.get("file") or "").stem) if x]
+    lineas = []
+    for reg in sorted(Path(salida).glob("registro_*.txt")) + sorted(Path(salida).glob("log_*.txt")):
+        texto = reg.read_text(encoding="utf-8", errors="replace").splitlines()
+        for k, l in enumerate(texto):
+            if any(c.lower() in l.lower() for c in claves):
+                lineas += [x.strip() for x in texto[k:k + 4] if x.strip()]
+    return " | ".join(lineas[-6:])[:600] or None
+
+
 def cmd_evaluate(a):
     refs = sorted((DATOS / "references").glob("*.json"))
     if not refs:
         raise SystemExit(f"No references in {DATOS / 'references'} (see 'reference' and 'synthetic').")
+    if not a.output:      # the latest bench run
+        hechas_ = sorted((DATOS / "outputs").glob("*"), key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
+        if not hechas_:
+            raise SystemExit("No bench run to score yet (run medir.bat first).")
+        a.output = str(hechas_[-1])
+        a.label = a.label or hechas_[-1].name
     filas, version = [], None
     for r in refs:
         ref = json.loads(r.read_text(encoding="utf-8"))
         carpeta = buscar_carpeta(ref, a.output)
         if carpeta is None:
-            print(f"  {ref['song']}: not found in {a.output}")
-            filas.append({"song": ref["song"], "missing": True})
+            motivo = motivo_ausente(ref, a.output)
+            print(f"  {ref['song']}: not found in {a.output}" + (f"\n    {motivo}" if motivo else ""))
+            filas.append({"song": ref["song"], "missing": True, "why": motivo})
             continue
         _, xml, diag = carpeta_cancion(carpeta)
         version = version or diag.get("version")
         notas, compases, _ = leer_xml(xml, silencio_inicial(carpeta, diag))
-        filas.append({"song": ref["song"], "folder": carpeta.name, **medir(ref, notas, compases[1:], diag)})
+        offsets, cents = afinacion_xml(xml)
+        ref_cents = cents_de_referencia(ref)
+        afin = {"tuning_ref": nombre_afinacion(ref.get("tuning")) if ref.get("tuning") is not None else None,
+                "tuning_est": nombre_afinacion(offsets), "cents_ref": round(ref_cents), "cents_est": round(cents)}
+        filas.append({"song": ref["song"], "folder": carpeta.name, **afin,
+                      **medir(ref, notas, compases[1:], diag, ref_cents, cents)})
     hechas = [f for f in filas if not f.get("missing")]
     total = {k: round(float(np.mean([f[k] for f in hechas if f.get(k) is not None])), 4)
              for k in ("score", "notes_f", "onsets_f", "string_fret", "bars_f", "techniques")
@@ -554,6 +621,8 @@ def cmd_evaluate(a):
 def tabla(filas):
     cols = [("score", "score", "{:5.1f}"), ("notes_f", "notes", "{:5.3f}"), ("onsets_f", "onset", "{:5.3f}"),
             ("string_fret", "str/fr", "{:6.3f}"), ("bars_f", "bars", "{:5.3f}"), ("techniques", "tech", "{:5.3f}")]
+    afin = lambda f: ("" if f.get("tuning_ref") in (None, f.get("tuning_est"))
+                      else f"  tuning {f.get('tuning_est')} (official {f.get('tuning_ref')})")
     ancho = max([len(f["song"]) for f in filas] + [4])
     print(f"{'song':<{ancho}}  " + "  ".join(f"{t:>6}" for _, t, _ in cols))
     for f in filas:
@@ -561,7 +630,7 @@ def tabla(filas):
             print(f"{f['song']:<{ancho}}  (missing)")
             continue
         print(f"{f['song']:<{ancho}}  " + "  ".join(
-            f"{(fmt.format(f[k]) if f.get(k) is not None else '-'):>6}" for k, _, fmt in cols))
+            f"{(fmt.format(f[k]) if f.get(k) is not None else '-'):>6}" for k, _, fmt in cols) + afin(f))
 
 
 def cmd_compare(a):
@@ -686,7 +755,7 @@ def main():
     s.add_argument("bench")
     s.add_argument("--prefix", default="synthetic-")
     s = sub.add_parser("evaluate", help="score an output folder against every reference")
-    s.add_argument("output")
+    s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
     s.add_argument("--label", help="name of the result (default: the version that made the output)")
     s = sub.add_parser("compare", help="compare two results")
     s.add_argument("a"); s.add_argument("b")
