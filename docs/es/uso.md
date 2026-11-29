@@ -85,6 +85,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `start_difficulty` | 0–95 | % de notas con que empieza cada frase. Se pregunta en cada tanda. |
 | `split_repeated`, `reattack_threshold_db` | `yes` / `no`, dB (3) | Cortar las notas repetidas que salen como una larga. |
 | `crepe_pitch` | `yes` / `no` | Tono de cada nota con la red CREPE. |
+| `five_string` | `yes` / `no` (`no`) | Bajo de 5 cuerdas: las canciones que bajan de Mi van en BEAD y no hay que reafinar. |
 | `bass_tone` | `auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` o un tono oficial | Sonido del bajo. Es el valor por defecto de la pregunta de cada disco. |
 | `scroll_speed` | 0.5–5, o `auto 1.3` | Velocidad de las notas por el mástil (ver abajo). |
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Segundo arreglo simplificado. Se pregunta en cada tanda. |
@@ -169,8 +170,11 @@ Nunca se envían el audio ni la letra, y las rutas de tu ordenador se quitan ant
 
 ## Lo que detecta solo
 
-- **Afinación**: E estándar, Eb, Drop D, D, Drop C#, C#, Drop C, C, Drop B o B estándar. Se queda en E
-  estándar salvo que haya notas graves que no quepan. El afinador de Rocksmith te pide la correcta.
+- **Afinación**: E estándar, Eb, Drop D, D, Drop C#, C#, Drop C, C, Drop B o BEAD (B estándar). Se queda en E
+  estándar salvo que haya notas graves que no quepan. Cuando la canción baja de Mi, BEAD compite con las
+  afinaciones drop y las bajadas y decide la digitación. El afinador de Rocksmith te pide la correcta.
+- **Bajo de 5 cuerdas**: con `five_string = yes`, toda canción que baje de Mi sale en BEAD, que tocas en tus
+  cuerdas B, E, A y D sin reafinar.
 - **Referencia de afinación de la grabación**: muchos discos no están a La = 440 Hz. Si el desvío es
   grande (`cents_threshold`), se pone como *Tuning Pitch*.
 - **Púa o dedos**, por el "clic" del ataque. Se puede fijar por disco.

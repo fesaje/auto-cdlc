@@ -7,6 +7,11 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.7.0**: roadmap de la 0.7 (medir y ganancias rápidas).
+  - Afinación BEAD (B estándar): ahora compite con las afinaciones drop y las bajadas siempre que la canción
+    baja de Mi, y decide la digitación. Clave nueva `five_string`: con `yes`, esas canciones salen siempre en
+    BEAD, que un bajo de 5 cuerdas toca en sus cuatro cuerdas graves sin reafinar. Las notas que hay que
+    mover de octava para que quepan cuentan ahora en contra de una afinación.
 - **0.6.0**: Linux y macOS (beta).
   - Linux (x86_64, Rocksmith con Steam/Proton, Wwise con Wine) y macOS en beta (Apple Silicon, macOS 14+,
     `.psarc` de Mac): `install.sh` / `process.sh` / `auto-cdlc.sh` (`.command` en Mac), bibliotecas de Steam

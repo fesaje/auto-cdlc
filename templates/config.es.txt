@@ -47,6 +47,10 @@ reattack_threshold_db = 3
 # Tono de cada nota con CREPE (red neuronal, más fiable en notas graves).
 crepe_pitch = yes
 
+# Bajo de 5 cuerdas: las canciones que bajan de Mi van en BEAD (tus cuerdas B, E, A y D), sin reafinar.
+# Con "no" se elige la afinación que mejor encaja con las notas graves (BEAD entre ellas).
+five_string = no
+
 # Modelo que separa el bajo de la mezcla:
 #   mdx     -> el tono de las notas más estable (por defecto)
 #   demucs  -> en mezclas limpias las notas caen más exactas en el tiempo, pero en las densas puede perder

@@ -288,6 +288,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("lyrics", "bool", None, ("Letra en pantalla", "On-screen lyrics")),
     ("split_repeated", "bool", None, ("Partir notas repetidas", "Split repeated notes")),
     ("crepe_pitch", "bool", None, ("Tono de las notas con CREPE", "Note pitch with CREPE")),
+    ("five_string", "bool", None, ("Bajo de 5 cuerdas (BEAD sin reafinar)", "5-string bass (BEAD without retuning)")),
     ("separation_model", "select", ["mdx", "demucs"], ("Separación del bajo (modelo)", "Bass separation (model)")),
     ("cents_threshold", "text", None, ("Umbral de Tuning Pitch (cents)", "Tuning Pitch threshold (cents)")),
     ("question_timeout", "text", None, ("Espera de las preguntas (s)", "Question timeout (s)")),
@@ -295,6 +296,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("send_results", "select", ["ask", "yes", "no"], ("Enviar resultados anónimos", "Send anonymous results")),
 ]
 SI = ("yes", "si", "sí", "true", "1", "on")
+NO_POR_DEFECTO = {"five_string"}        # yes/no keys that are "no" when missing from config.txt
 
 
 # ---------------------------------------------------------------- the app
@@ -949,7 +951,7 @@ class AutoCdlc(App):
             v = conf.get(clave, "")
             w = self.query_one(f"#cfg-{clave}")
             if tipo == "bool":
-                w.value = (v or "yes").lower() in SI
+                w.value = (v or ("no" if clave in NO_POR_DEFECTO else "yes")).lower() in SI
             elif tipo == "select":
                 v = v.lower()
                 if v in opciones:
@@ -992,7 +994,8 @@ class AutoCdlc(App):
                 v = "" if w.value is Select.BLANK else str(w.value)
             else:
                 v = w.value.strip()
-            if v != conf.get(clave, "") and not (tipo == "bool" and (conf.get(clave, "yes").lower() in SI) == w.value):
+            defecto = "no" if clave in NO_POR_DEFECTO else "yes"
+            if v != conf.get(clave, "") and not (tipo == "bool" and ((conf.get(clave) or defecto).lower() in SI) == w.value):
                 c.poner_clave(clave, v)
                 cambiadas.append(clave)
         if cambiadas:

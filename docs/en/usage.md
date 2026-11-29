@@ -84,6 +84,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `start_difficulty` | 0–95 | % of notes each phrase starts with. Asked for each batch. |
 | `split_repeated`, `reattack_threshold_db` | `yes` / `no`, dB (3) | Split repeated notes that come out as one long note. |
 | `crepe_pitch` | `yes` / `no` | Pitch of each note with the CREPE network. |
+| `five_string` | `yes` / `no` (`no`) | 5-string bass: songs that go below E use BEAD, so you don't retune. |
 | `bass_tone` | `auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` or an official tone | Bass tone. It's the default for each album's question. |
 | `scroll_speed` | 0.5–5, or `auto 1.3` | How fast notes travel down the highway (see below). |
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Simplified second arrangement. Asked for each batch. |
@@ -168,8 +169,11 @@ about 10 KB per song. It helps find the cases where the program fails and improv
 
 ## What it detects on its own
 
-- **Tuning**: E standard, Eb, Drop D, D, Drop C#, C#, Drop C, C, Drop B or B standard. It stays in E
-  standard unless there are low notes that don't fit. Rocksmith's tuner asks for the right one.
+- **Tuning**: E standard, Eb, Drop D, D, Drop C#, C#, Drop C, C, Drop B or BEAD (B standard). It stays in E
+  standard unless there are low notes that don't fit. When the song goes below E, BEAD competes with the
+  drop and lowered tunings and the fingering decides. Rocksmith's tuner asks for the right one.
+- **5-string bass**: with `five_string = yes`, every song that goes below E comes out in BEAD, which you play
+  on your B, E, A and D strings without retuning.
 - **Recording's tuning reference**: many records aren't at A = 440 Hz. If the deviation is large
   (`cents_threshold`), it's set as the *Tuning Pitch*.
 - **Pick or fingers**, from the "click" of the attack. It can be set per album.

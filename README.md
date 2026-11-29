@@ -30,7 +30,7 @@ uploaded anywhere.
 |---|---|
 | 🎼 **Bass tab** with **dynamic difficulty**, up to 10 levels per phrase, like official songs | 🐢 A **simplified arrangement** ("Alt. Bass") to warm up: one note per bar, half bar, beat or eighth |
 | 🎛️ The **amp tone**: the official one when the artist has DLC, or the one you choose per album | 🎤 **On-screen lyrics**, **album art**, album and year, when they can be found |
-| 🎚️ The **tuning** (E, Eb, Drop D, D… down to B) and a **fingering** that keeps your hand still | 📦 A ready **`.psarc`**, built without opening DLC Builder, straight into Rocksmith's `dlc` folder |
+| 🎚️ The **tuning** (E, Eb, Drop D, D… down to BEAD, also for 5-string basses) and a **fingering** that keeps your hand still | 📦 A ready **`.psarc`**, built without opening DLC Builder, straight into Rocksmith's `dlc` folder |
 | 🖥️ A **text interface** to browse your songs, launch batches and change settings | ✏️ **Retouch in seconds** (tone, pick, scroll speed, difficulty) without analysing again |
 | ✅ A **reliability rating** for every song, and the ones worth checking listed apart | 🔄 **Self-updating**, in English and Spanish |
 

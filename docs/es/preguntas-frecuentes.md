@@ -63,7 +63,8 @@ En su carpeta dentro de `output`:
 ### Rocksmith me pide reafinar
 El programa detectó una afinación distinta de Mi estándar porque encontró notas por debajo del Mi grave. A
 veces bastan unas pocas notas mal detectadas para engañarlo. Mira `informe.txt`; si el grupo toca en Mi
-estándar, dime la canción.
+estándar, dime la canción. Si tienes un bajo de 5 cuerdas, pon `five_string = yes`: las canciones que bajan
+de Mi salen entonces en BEAD, que tocas en tus cuatro cuerdas graves sin reafinar.
 
 ### Una canción sale "sin bajo"
 El bajo separado estaba casi en silencio: interludios, intros, canciones acústicas… No es un error. Esas

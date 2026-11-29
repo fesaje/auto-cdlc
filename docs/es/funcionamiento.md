@@ -51,8 +51,10 @@ queda 35 dB o más por debajo de la mezcla, la canción no tiene bajo y se salta
 
 - **Cuantización**: a semicorcheas. El desfase entre ataque y pulso se busca puntuando la alineación con
   semicorcheas, corcheas y negras, en una ventana física acotada.
-- **Afinación**: se elige la que da cabida a las notas graves repetidas (E estándar hasta B estándar,
-  incluidas las Drop).
+- **Afinación**: se elige la que da cabida a las notas graves repetidas (E estándar hasta BEAD, incluidas
+  las Drop). Entre las candidatas gana la de digitación más barata (cada afinación lleva una pequeña
+  penalización previa, y las notas que hay que mover de octava para que quepan cuentan en contra). BEAD es
+  candidata siempre que la canción baja de Mi; con `five_string = yes`, la única.
 - **Digitación**: programación dinámica sobre cuerda y traste que minimiza los saltos de mano.
   Después se calculan las posiciones de mano (anclas).
 

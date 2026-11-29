@@ -46,6 +46,10 @@ reattack_threshold_db = 3
 # Pitch of each note with CREPE (neural network, more reliable on low notes).
 crepe_pitch = yes
 
+# 5-string bass: songs that go below E use BEAD (your B, E, A and D strings), so you don't retune.
+# With "no", the tuning that best fits the low notes is chosen (BEAD among them).
+five_string = no
+
 # Model that separates the bass from the mix:
 #   mdx     -> steadiest note pitch (default)
 #   demucs  -> notes land on the beat more precisely on clean mixes, but it can lose the pitch on dense

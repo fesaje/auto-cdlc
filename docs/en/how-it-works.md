@@ -50,8 +50,10 @@ bass is 35 dB or more below the mix, the song has no bass and is skipped.
 
 - **Quantisation**: to sixteenth notes. The offset between onset and beat is found by scoring alignment
   with sixteenths, eighths and quarters, within a bounded physical window.
-- **Tuning**: the one that fits the repeated low notes is chosen (E standard down to B standard,
-  including Drop tunings).
+- **Tuning**: the one that fits the repeated low notes is chosen (E standard down to BEAD, including Drop
+  tunings). Among the candidates, the one whose fingering costs least wins (each tuning has a small prior
+  penalty, and notes that have to be moved an octave to fit count against it). BEAD is a candidate whenever
+  the song goes below E; with `five_string = yes` it is the only one.
 - **Fingering**: dynamic programming over string and fret that minimises hand jumps. Hand positions
   (anchors) are computed afterwards.
 

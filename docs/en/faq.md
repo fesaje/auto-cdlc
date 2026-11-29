@@ -63,6 +63,8 @@ In its folder inside `output`:
 ### Rocksmith asks me to retune
 The program detected a tuning other than E standard because it found low notes below E. Sometimes a few
 wrong notes are enough to fool it. Check `informe.txt`; if the band plays in E standard, tell me the song.
+If you have a 5-string bass, set `five_string = yes`: songs that go below E then come out in BEAD, which
+you play on your four low strings without retuning.
 
 ### A song says "no bass"
 The separated bass was almost silent: interludes, intros, acoustic songs… It's not an error. Those songs

@@ -7,6 +7,11 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.7.0**: 0.7 roadmap (measure and quick wins).
+  - BEAD tuning (B standard): it now competes with the drop and lowered tunings whenever a song goes below E,
+    and the fingering decides. New `five_string` key: with `yes`, those songs always come out in BEAD, which
+    a 5-string bass plays on its four low strings without retuning. Notes that have to be moved an octave
+    to fit now count against a tuning.
 - **0.6.0**: Linux and macOS (beta).
   - Linux (x86_64, Rocksmith through Steam/Proton, Wwise through Wine) and macOS in beta (Apple Silicon,
     macOS 14+, Mac `.psarc`): `install.sh` / `process.sh` / `auto-cdlc.sh` (`.command` on Mac), Steam

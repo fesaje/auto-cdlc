@@ -42,7 +42,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import numpy as np
 
 AQUI = Path(__file__).resolve().parent
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 REPO = "https://github.com/fesaje/auto-cdlc"
 UA = f"auto-cdlc/{VERSION} (+{REPO})"
 ENVIOS_URL = "https://auto-cdlc-envios.auto-cdlc.workers.dev"
@@ -119,8 +119,13 @@ AFINACIONES = [
     ("Drop C",      [24, 31, 36, 41], 0.10),
     ("C estándar",  [24, 29, 34, 39], 0.12),
     ("Drop B",      [23, 30, 35, 40], 0.12),
-    ("B estándar",  [23, 28, 33, 38], 0.15),
+    # B standard = BEAD: the four low strings of a 5-string bass. Since 0.7 it also competes whenever the song
+    # goes below E1 (not only when its lowest note is B0): a line that dips to D or C now and then often sits
+    # better on BEAD than on a whole drop tuning. Named "B estándar" up to 0.6.x.
+    ("BEAD",        [23, 28, 33, 38], 0.15),
 ]
+BEAD = "BEAD"
+CINCO_CUERDAS = False      # 5-string bass: BEAD whenever the song goes below E1, no retuning; config.txt: five_string
 # Índice de púa (contraste agudo ataque/sostenido, dB). Umbral calibrado con canciones conocidas:
 # con púa 'Qué puedo hacer' 10.3 y 'Un buen día' 7.1 (Los Planetas); con dedos 'Me agarraste' 6.3 (Quique González).
 PUA_UMBRAL_DB = 7.0
@@ -160,7 +165,8 @@ def T(es, en):
 
 
 AFIN_EN = {"E estándar": "E standard", "Eb estándar": "Eb standard", "D estándar": "D standard",
-           "C# estándar": "C# standard", "C estándar": "C standard", "B estándar": "B standard"}
+           "C# estándar": "C# standard", "C estándar": "C standard", "B estándar": "B standard",
+           "BEAD": "BEAD (B standard)"}
 
 
 def fuente_txt(f):
@@ -168,7 +174,9 @@ def fuente_txt(f):
 
 
 def afin_txt(nombre):
-    return AFIN_EN.get(nombre, nombre) if IDIOMA == "en" else nombre
+    if IDIOMA == "en":
+        return AFIN_EN.get(nombre, nombre)
+    return "BEAD (B estándar)" if nombre == BEAD else nombre
 
 
 def si_no(r):
@@ -1125,22 +1133,29 @@ def ajustar_a_rango(q, cuerdas):
 
 def elegir_afinacion(q, pitches_pyin):
     """Afinación de 4 cuerdas: E estándar salvo que haya notas graves que lo impidan de forma repetida.
-    Si las hay, la nota más grave repetida fija la cuerda grave; entre 'drop' y estándar decide la digitación."""
+    Si las hay, la nota más grave repetida fija la cuerda grave; entre 'drop' y estándar decide la digitación.
+    BEAD (B standard) competes too whenever the song goes below E1, and with five_string = yes it is the only
+    candidate then (a 5-string bass plays it without retuning)."""
     # la evidencia de notas graves sale SOLO de pYIN (el respaldo CQT puede equivocarse de octava)
     pitches = np.array(pitches_pyin if len(pitches_pyin) else [p for _, _, p in q])
     umbral = max(4, int(0.01 * len(pitches)))
     cuenta = {p: int((pitches == p).sum()) for p in np.unique(pitches)}
     graves = [p for p in sorted(cuenta) if cuenta[p] >= umbral]
     L = graves[0] if graves else int(pitches.min())
+    bead = [a for a in AFINACIONES if a[0] == BEAD]
     if L >= 28:
         candidatas = [a for a in AFINACIONES if a[0] == "E estándar"]
+    elif CINCO_CUERDAS:
+        candidatas = bead
     else:
         candidatas = [a for a in AFINACIONES if a[1][0] == L] or [a for a in AFINACIONES if a[1][0] == 23]
+        candidatas += [a for a in bead if a not in candidatas]
     mejor, evaluadas = None, []
     for nombre, cuerdas, prior in candidatas:
         qa, movidas = ajustar_a_rango(q, cuerdas)
         tab, coste = digitar(qa, list(reversed(cuerdas)))
-        puntos = coste / max(1, len(qa)) + prior
+        # notes moved an octave to fit count against the tuning: BEAD reaches 5 semitones less at the top
+        puntos = coste / max(1, len(qa)) + prior + 2.0 * movidas / max(1, len(qa))
         evaluadas.append({"afinacion": nombre, "puntos": round(puntos, 3), "notas_movidas_de_octava": movidas})
         if mejor is None or puntos < mejor[0]:
             mejor = (puntos, nombre, cuerdas, tab, movidas)
@@ -2483,7 +2498,12 @@ def procesar(ruta, salida, forzar):
                 + T(f"  Nota grave repetida más baja: {nom(nota_grave)}", f"  Lowest repeated low note: {nom(nota_grave)}")
                 + (T(f" | {movidas} notas sueltas cambiadas de octava para que quepan",
                      f" | {movidas} stray notes moved an octave to fit") if movidas else "") + "\n")
-    if afin_nombre != "E estándar":
+    if afin_nombre == BEAD:
+        txt_afin += T("  -> Con un bajo de 5 cuerdas, toca en las cuatro graves (B, E, A, D) sin reafinar; con uno de 4,\n"
+                      "     afínalo así (mejor con cuerdas más gruesas). El afinador de Rocksmith te la pedirá al empezar.\n",
+                      "  -> On a 5-string bass, play it on the four low strings (B, E, A, D) without retuning; on a 4-string,\n"
+                      "     tune it like this (heavier strings help). Rocksmith's tuner will ask for it when the song starts.\n")
+    elif afin_nombre != "E estándar":
         txt_afin += T("  -> Ya va en el proyecto (y en el .gp5). Reafina el bajo antes de tocar;\n"
                       "     el afinador de Rocksmith te la pedirá al empezar la canción.\n",
                       "  -> It's already in the project (and in the .gp5). Retune your bass before playing;\n"
@@ -3182,7 +3202,8 @@ class Registro:
             self.cabecera += (f"Configuración: psarc={'si' if COMPILAR else 'no'} | carpeta={CARPETA_PSARC} | "
                               f"carátulas={'no' if SIN_INTERNET else 'si'} | umbral_cents={UMBRAL_CENTS} | dificultad={DD_MODO} (inicial {DD_INICIAL:.0f} %) | "
                               f"wwise={WWISE or 'automático'} | partir_repetidas={'si' if PARTIR_REPETIDAS else 'no'} "
-                              f"({UMBRAL_REATAQUE_DB} dB) | tono_crepe={'si' if TONO_CREPE else 'no'} | tono_bajo={TONO_MODO} | velocidad_scroll={('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)} | letra={'si' if LETRA else 'no'} | arreglo_simple={NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')}\n")
+                              f"({UMBRAL_REATAQUE_DB} dB) | tono_crepe={'si' if TONO_CREPE else 'no'} | tono_bajo={TONO_MODO} | velocidad_scroll={('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)} | letra={'si' if LETRA else 'no'} | arreglo_simple={NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')}"
+                              f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'}\n")
         except Exception:
             pass
         self._guardar()
@@ -3588,7 +3609,8 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
              "sistema": platform.platform(), "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"),
              "configuracion": {"dificultad": DD_MODO, "dificultad_inicial": DD_INICIAL, "tono_bajo": TONO_MODO,
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
-                               "partir_repetidas": PARTIR_REPETIDAS, "tono_crepe": TONO_CREPE},
+                               "partir_repetidas": PARTIR_REPETIDAS, "tono_crepe": TONO_CREPE,
+                               "cinco_cuerdas": CINCO_CUERDAS},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     try:
         if carpeta and Path(carpeta).is_dir():
@@ -3837,6 +3859,8 @@ def main():
         return conf.get(clave, "yes").strip().lower() not in no
     PARTIR_REPETIDAS = si("split_repeated")
     TONO_CREPE = si("crepe_pitch")
+    global CINCO_CUERDAS
+    CINCO_CUERDAS = conf.get("five_string", "no").strip().lower() not in no
     global MODELO_BAJO
     m = conf.get("separation_model", "mdx").strip()
     MODELO_BAJO = MODELOS_SEPARACION.get(m.lower(), m or MODELOS_SEPARACION["mdx"])
