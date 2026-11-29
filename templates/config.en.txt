@@ -43,10 +43,10 @@ start_difficulty = 0
 split_repeated = yes
 reattack_threshold_db = 3
 
-# Onset detector. mixed: librosa finds the notes and madmom's onset network splits the ones where
-# the string is plucked again while it still rings. neural: only the network. librosa: as before 0.8
-# (try it if a song gets split notes that are really one long note).
-onset_detector = mixed
+# Onset detector. auto: the recommended one (for now librosa, as before 0.8). mixed: librosa finds the
+# notes and madmom's onset network splits the ones plucked again while the string still rings (being
+# measured; try it if repeated notes come out as one long note). neural: only the network.
+onset_detector = auto
 
 # Pitch of each note with CREPE (neural network, more reliable on low notes).
 crepe_pitch = yes

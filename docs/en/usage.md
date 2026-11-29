@@ -84,7 +84,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `difficulty` | `own` / `dlcbuilder` / `none` | Type of dynamic difficulty (see below). |
 | `start_difficulty` | 0–95 | % of notes each phrase starts with. Asked for each batch. |
 | `split_repeated`, `reattack_threshold_db` | `yes` / `no`, dB (3) | Split repeated notes that come out as one long note. |
-| `onset_detector` | `mixed` / `neural` / `librosa` | How note attacks are found. `mixed` (default): librosa plus madmom's onset network to split re-plucked notes. `librosa`: as before 0.8. |
+| `onset_detector` | `auto` / `mixed` / `neural` / `librosa` | How note attacks are found. `auto` (default): the recommended one, for now `librosa` as before 0.8. `mixed`: librosa plus madmom's onset network to split re-plucked notes (being measured on the bench). `neural`: only the network. Also `--onset-detector`. |
 | `crepe_pitch` | `yes` / `no` | Pitch of each note with the CREPE network. |
 | `five_string` | `yes` / `no` (`no`) | 5-string bass: songs that go below E use BEAD, so you don't retune. |
 | `bass_tone` | `auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` or an official tone | Bass tone. It's the default for each album's question. |

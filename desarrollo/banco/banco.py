@@ -444,7 +444,8 @@ def cmd_run(a):
             f"Processing {n} songs with auto-cdlc {c.VERSION} into {salida}\n"
             f"(about 3-4 minutes each; no .psarc is built and nothing is sent)"), flush=True)
     orden = [sys.executable, str(RAIZ / "auto_cdlc.py"), str(audio), "--output", str(salida), "--no-psarc",
-             "--offline", "--no-questions", "--no-update", "--force", "--send", "no"]
+             "--offline", "--no-questions", "--no-update", "--force", "--send", "no",
+             "--onset-detector", a.onset_detector]
     entorno = dict(os.environ, PYTHONUTF8="1")
     entorno.pop("AUTO_CDLC_BAT", None)
     subprocess.run(orden, cwd=str(RAIZ), env=entorno)
@@ -780,6 +781,8 @@ def main():
     s.add_argument("--again", action="store_true", help="take out again songs that are already in the bench")
     s = sub.add_parser("run", help="process the bench audio with this version and score it")
     s.add_argument("--label", help="name of the result (default: the program's version)")
+    s.add_argument("--onset-detector", default="mixed", choices=["auto", "mixed", "neural", "librosa"],
+                   help="onset detector to measure (default: mixed, the one not yet on by default)")
     a = ap.parse_args()
     {"reference": cmd_reference, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
      "idmt": cmd_idmt, "prepare": cmd_prepare, "run": cmd_run}[a.cmd](a)

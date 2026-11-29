@@ -9,11 +9,14 @@ files: code, configuration, README and installers.
 
 - **0.8.0**: repeated notes.
   - Notes plucked again while the string still rings (A-A-A-A) were coming out as one long note: in the bench,
-    Paint It, Black had 186 notes where the game has 701. madmom's onset network now splits them, on top of the
+    Paint It, Black had 186 notes where the game has 701. madmom's onset network can now split them, on top of the
     energy check. It only splits notes already found, so it doesn't add notes in silences. On the synthetic
     test songs, onset F1 goes from 0.72–0.86 to 0.93–0.99, and from 0.53–0.57 to 0.84–0.91 when the bass is played
-    legato. New `onset_detector` key (`mixed` by default, `neural`, or `librosa` as before).
-  - Bench: new `repeat` column, the share of the official repeated notes that we found.
+    legato (bass alone; on separated synthetic stems it ties with librosa). New `onset_detector` key and
+    `--onset-detector` option: `auto` (default, for now librosa as before), `mixed` or `neural`. It will be
+    on by default once the bench shows it is better on real songs.
+  - Bench: `medir.bat` measures with `mixed`; new `repeat` column, the share of the official repeated notes
+    that we found.
   - Synthetic test songs: three new cases with legato repeated notes and a compressed bass.
   - Also includes the bench changes of 0.7.2, which was not published:
 - **0.7.2**: evaluation bench.

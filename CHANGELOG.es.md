@@ -9,12 +9,15 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 
 - **0.8.0**: notas repetidas.
   - Las notas que se vuelven a pulsar mientras la cuerda aún suena (La-La-La-La) salían como una sola nota
-    larga: en el banco, Paint It, Black tenía 186 notas donde el juego tiene 701. Ahora las parte la red de
+    larga: en el banco, Paint It, Black tenía 186 notas donde el juego tiene 701. Ahora las puede partir la red de
     ataques de madmom, además de la comprobación de energía. Solo parte notas ya encontradas, así que no añade
     notas en los silencios. En las canciones sintéticas de prueba, la F1 de ataques pasa de 0,72–0,86 a
-    0,93–0,99, y de 0,53–0,57 a 0,84–0,91 cuando el bajo toca ligado. Clave nueva `onset_detector` (`mixed` por
-    defecto, `neural`, o `librosa` como antes).
-  - Banco: columna nueva `repeat`, la parte de las notas repetidas oficiales que hemos encontrado.
+    0,93–0,99, y de 0,53–0,57 a 0,84–0,91 cuando el bajo toca ligado (bajo solo; en stems sintéticos separados
+    empata con librosa). Clave nueva `onset_detector` y opción `--onset-detector`: `auto` (por defecto, de
+    momento librosa como antes), `mixed` o `neural`. Se activará por defecto cuando el banco demuestre que es
+    mejor en canciones reales.
+  - Banco: `medir.bat` mide con `mixed`; columna nueva `repeat`, la parte de las notas repetidas oficiales
+    que hemos encontrado.
   - Canciones sintéticas de prueba: tres casos nuevos con notas repetidas ligadas y el bajo comprimido.
   - Incluye también los cambios del banco de la 0.7.2, que no se publicó:
 - **0.7.2**: banco de evaluación.

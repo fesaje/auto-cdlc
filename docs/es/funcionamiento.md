@@ -50,8 +50,9 @@ arreglos y su propio título y clave DLC.
   Las parten dos cosas: la red de ataques de madmom (RNN), que oye cuando se vuelve a pulsar una cuerda que
   aún suena, y las subidas rápidas de energía por debajo de 400 Hz que vienen tras una caída y están cerca
   del pico de la nota. La red solo parte notas que librosa ya ha encontrado, así que no añade notas en los
-  silencios. `onset_detector` lo cambia: `neural` usa solo la red para todos los ataques y `librosa`
-  funciona como antes de la 0.8.
+  silencios. La red se usa con `onset_detector = mixed` (o `neural`, solo la red para todos los ataques);
+  `auto`, el valor por defecto, sigue siendo solo `librosa` hasta que el banco demuestre que la red es mejor
+  en canciones reales.
 
 ## 5. Cuantización, afinación y digitación
 
