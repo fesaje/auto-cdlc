@@ -45,9 +45,11 @@ its own title and DLC key.
   - the audio is fed to it one octave higher, because CREPE fails on low bass notes;
   - when CREPE and pYIN disagree by one or two semitones, the note in the song's own scale wins (so modes
     are respected).
-- **Repeated notes**: the string keeps ringing, so two hits on the same note look like one. It looks for
-  fast energy rises below 400 Hz that come after a dip and are close to the note's peak, and splits the
-  note there.
+- **Repeated notes**: the string keeps ringing, so two hits on the same note look like one. Two things split
+  them: madmom's onset network (RNN), which hears a string plucked again while it still rings, and fast
+  energy rises below 400 Hz that come after a dip and are close to the note's peak. The network only splits
+  notes librosa already found, so it doesn't add notes in silences. `onset_detector` changes this: `neural`
+  uses only the network for every onset, `librosa` works as before 0.8.
 
 ## 5. Quantisation, tuning and fingering
 

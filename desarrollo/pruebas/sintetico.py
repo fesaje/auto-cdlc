@@ -46,7 +46,9 @@ def charles(rng):
     return 0.3 * x * np.exp(-t * 80)
 
 
-def generar(dest, semilla=0, bpm=118, compases=None, pulsar="dedos", efecto=None):
+def generar(dest, semilla=0, bpm=118, compases=None, pulsar="dedos", efecto=None, ligado=False):
+    """ligado: repeated notes are plucked again while the string still rings (no gap before the new
+    pluck), as a real bassist does, and the bass is compressed: the hard case for re-attack detection."""
     rng = np.random.default_rng(semilla)
     dest = Path(dest); dest.mkdir(parents=True, exist_ok=True)
     if compases is None:
@@ -106,6 +108,8 @@ def generar(dest, semilla=0, bpm=118, compases=None, pulsar="dedos", efecto=None
     for i, (t0, d, p) in enumerate(notas):
         sig = notas[i + 1][0] if i + 1 < len(notas) else t0 + d
         fin_nota = min(t0 + d * (0.9 + 0.1 * rng.random()), sig) + 0.01
+        if ligado and i + 1 < len(notas) and notas[i + 1][2] == p:
+            fin_nota = sig + 0.03          # still ringing when the next pluck arrives
         f0 = 440 * 2 ** ((p - 69) / 12)
         vel = rng.uniform(0.55, 1.0)
         x = ks(f0, fin_nota - t0 + 0.02, vel, rng, brillo=0.9 if pulsar == "pua" else 0.4)
@@ -122,6 +126,9 @@ def generar(dest, semilla=0, bpm=118, compases=None, pulsar="dedos", efecto=None
         poner(pad, 0.05 * acorde * np.minimum(1, tt * 4), db)
     if efecto is not None:
         bajo = efecto(bajo)
+    if ligado:                             # heavy compression: flattens the dips between plucks
+        env = np.convolve(np.abs(bajo), np.ones(int(0.01 * SR)) / int(0.01 * SR), "same")
+        bajo = bajo / np.maximum(env, 0.15 * env.max()) * 0.15 * env.max()
     mezcla = 0.5 * bajo + 0.35 * bat + pad
     mezcla /= np.abs(mezcla).max() * 1.1
     stem = bajo + 0.03 * bat           # stem separado "imperfecto"
@@ -140,3 +147,5 @@ if __name__ == "__main__":
              (7, 138, [3] * 40, "dedos"), (8, 96, [3] * 12 + [2] + [3] * 20, "dedos")]
     for s, bpm, comp, pul in casos:
         print(generar(base / f"caso{s}_{bpm}bpm", s, bpm, comp, pul))
+    for s, bpm, pul in [(10, 120, "dedos"), (11, 160, "pua"), (12, 140, "dedos")]:
+        print(generar(base / f"ligado{s}_{bpm}bpm", s, bpm, None, pul, ligado=True))

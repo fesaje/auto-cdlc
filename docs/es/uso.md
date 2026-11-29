@@ -85,6 +85,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `difficulty` | `own` (propia) / `dlcbuilder` / `none` (ninguna) | Tipo de dificultad dinámica (ver abajo). |
 | `start_difficulty` | 0–95 | % de notas con que empieza cada frase. Se pregunta en cada tanda. |
 | `split_repeated`, `reattack_threshold_db` | `yes` / `no`, dB (3) | Cortar las notas repetidas que salen como una larga. |
+| `onset_detector` | `mixed` / `neural` / `librosa` | Cómo se encuentran los ataques. `mixed` (por defecto): librosa más la red de ataques de madmom para partir las notas que se vuelven a pulsar. `librosa`: como antes de la 0.8. |
 | `crepe_pitch` | `yes` / `no` | Tono de cada nota con la red CREPE. |
 | `five_string` | `yes` / `no` (`no`) | Bajo de 5 cuerdas: las canciones que bajan de Mi van en BEAD y no hay que reafinar. |
 | `bass_tone` | `auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` o un tono oficial | Sonido del bajo. Es el valor por defecto de la pregunta de cada disco. |

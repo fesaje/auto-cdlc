@@ -7,6 +7,15 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.8.0**: repeated notes.
+  - Notes plucked again while the string still rings (A-A-A-A) were coming out as one long note: in the bench,
+    Paint It, Black had 186 notes where the game has 701. madmom's onset network now splits them, on top of the
+    energy check. It only splits notes already found, so it doesn't add notes in silences. On the synthetic
+    test songs, onset F1 goes from 0.72–0.86 to 0.93–0.99, and from 0.53–0.57 to 0.84–0.91 when the bass is played
+    legato. New `onset_detector` key (`mixed` by default, `neural`, or `librosa` as before).
+  - Bench: new `repeat` column, the share of the official repeated notes that we found.
+  - Synthetic test songs: three new cases with legato repeated notes and a compressed bass.
+  - Also includes the bench changes of 0.7.2, which was not published:
 - **0.7.2**: evaluation bench.
   - Pitches are compared as they sound (each side's note plus its cent offset): a recording a little off
     A440 can be written a semitone apart and still be right.

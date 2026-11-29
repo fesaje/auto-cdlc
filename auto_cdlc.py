@@ -42,7 +42,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import numpy as np
 
 AQUI = Path(__file__).resolve().parent
-VERSION = "0.7.2"
+VERSION = "0.8.0"
 REPO = "https://github.com/fesaje/auto-cdlc"
 UA = f"auto-cdlc/{VERSION} (+{REPO})"
 ENVIOS_URL = "https://auto-cdlc-envios.auto-cdlc.workers.dev"
@@ -82,6 +82,8 @@ def motivos_revisar(diag):
 ATAQUE_POR_PICO = True     # ritmo de cada nota desde el pico del ataque (ver transcribir)
 PARTIR_REPETIDAS = True    # split long notes where the bass plucks again; config.txt: split_repeated
 UMBRAL_REATAQUE_DB = 3.0   # minimum energy rise to count as a new pluck; config.txt: reattack_threshold_db
+DETECTOR_ATAQUES = "mixed"   # mixed | neural (madmom RNN only) | librosa (before 0.8); config.txt: onset_detector
+UMBRAL_ATAQUE_NEURAL = 0.15  # peak threshold of the neural onset activation (0-1)
 LETRA = True               # look up lyrics on LRCLIB; config.txt: lyrics
 ARREGLO_SIMPLE = 2         # None = sin segundo arreglo; 0 compás, 1 medio compás, 2 tiempo, 3 corchea
 NOMBRES_SIMPLE = {0: "una nota por compás", 1: "una por medio compás", 2: "una por tiempo", 3: "una por corchea"}
@@ -965,19 +967,59 @@ def tonalidad(notas):
     return {(k + g) % 12 for g in grados}, f"{nombres[k]} {modo}"
 
 
+def partir_con_red(notas, red, min_dur=0.12, borde=0.06):
+    """Splits a note where the onset network hears a new pluck inside it (a string plucked again while it
+    still rings). The note's own attack and the next one are left alone. Returns (notes, new start times)."""
+    red = np.asarray(sorted(red))
+    out, cortes = [], []
+    for t0, t1, p in notas:
+        bordes = [t0]
+        for t in red[(red >= t0 + min_dur) & (red <= t1 - borde)]:
+            if t - bordes[-1] >= min_dur:
+                bordes.append(float(t))
+        bordes.append(t1)
+        out += [(bordes[k], bordes[k + 1], p) for k in range(len(bordes) - 1)]
+        cortes += bordes[1:-1]
+    return out, cortes
+
+
+def ataques_neurales(bajo_wav):
+    """Attacks of the bass stem with madmom's onset network (RNN), or None if it can't run."""
+    try:
+        from madmom.features.onsets import RNNOnsetProcessor, OnsetPeakPickingProcessor
+        act = RNNOnsetProcessor()(str(bajo_wav))
+        pp = OnsetPeakPickingProcessor(threshold=UMBRAL_ATAQUE_NEURAL, combine=0.04, pre_max=0.03,
+                                       post_max=0.03, fps=100)
+        return [float(t) for t in pp(act)]
+    except Exception as ex:
+        DIAG.setdefault("avisos", []).append(f"ataques neurales: {ex}"[:200])
+        return None
+
+
 def transcribir(bajo_wav, semicorchea=None):
     import librosa
     y, _ = librosa.load(str(bajo_wav), sr=SR, mono=True)
     o_env = librosa.onset.onset_strength(y=y, sr=SR, hop_length=HOP)
     ataques = librosa.onset.onset_detect(onset_envelope=o_env, sr=SR, hop_length=HOP,
                                          backtrack=True, units="time")
+    neural = ataques_neurales(bajo_wav) if DETECTOR_ATAQUES in ("neural", "mixed") else None
+    red = neural if DETECTOR_ATAQUES == "mixed" else None
+    if DETECTOR_ATAQUES == "mixed":
+        neural = None
     # Para el RITMO no sirve el inicio "retrocedido" (backtrack): retrocede hasta el mínimo de energía
     # anterior, y cuando la nota previa sigue sonando ese mínimo puede estar muy atrás. La nota acababa
     # una semicorchea antes (en la "a" del tiempo anterior) en vez de en el tiempo. Se usa el pico del
     # ataque menos el retroceso típico de la canción: mismo punto de referencia, sin los casos extremos.
     picos_on = librosa.onset.onset_detect(onset_envelope=o_env, sr=SR, hop_length=HOP,
                                           backtrack=False, units="time")
-    if ATAQUE_POR_PICO and len(picos_on) == len(ataques) and len(ataques) > 4:
+    if neural is not None and len(neural) > 4:
+        # the neural detector also hears a string plucked again while it still rings (La-La-La-La), which
+        # the energy-based one mostly missed. Its times are already the attack, so they are the rhythm;
+        # each note's audio starts a little before (the pitch is measured from there)
+        retroceso = None
+        t_ritmo = list(neural)
+        ataques = np.maximum(np.asarray(neural) - 0.02, 0.0)
+    elif ATAQUE_POR_PICO and len(picos_on) == len(ataques) and len(ataques) > 4:
         retroceso = float(np.median(picos_on - ataques))
         t_ritmo = list(picos_on - retroceso)
     else:
@@ -1030,11 +1072,15 @@ def transcribir(bajo_wav, semicorchea=None):
         else:
             descartes["fuera_de_rango"] += 1
     n_antes = len(notas)
+    guarda = 0.12
     if PARTIR_REPETIDAS and notas:
         # tras el ataque de una nota grave hay un pico, un bajón y luego el cuerpo de la nota: en ese tramo
         # no se corta (como mínimo 120 ms, o 3/4 de semicorchea si la canción es lenta)
         guarda = max(0.12, 0.75 * semicorchea) if semicorchea else 0.12
         notas, cortes = partir_reataques(notas, y, UMBRAL_REATAQUE_DB, min_dur=guarda)
+    if red:
+        notas, cortes_red = partir_con_red(notas, red, guarda if PARTIR_REPETIDAS else 0.12)
+        cortes += cortes_red
     info_crepe, crepe_segura = {}, [False] * len(notas)
     if TONO_CREPE and notas:
         notas, info_crepe, crepe_segura = retonar_crepe(notas, y, cents)
@@ -1042,7 +1088,8 @@ def transcribir(bajo_wav, semicorchea=None):
     DIAG["transcripcion"] = {
         "retroceso_tipico_ms": round(retroceso * 1000) if retroceso is not None else None,
         "notas_antes_de_partir": n_antes, "cortes_por_reataque": len(notas) - n_antes, "crepe": info_crepe,
-        "ataques": len(ataques), "notas": len(notas), "por_pyin": len(pitches_pyin), "por_cqt": n_cqt,
+        "ataques": len(ataques), "detector_ataques": DETECTOR_ATAQUES if (neural is not None and len(neural) > 4) or red else "librosa",
+        "notas": len(notas), "por_pyin": len(pitches_pyin), "por_cqt": n_cqt,
         "descartes": descartes,
         "tramas_con_tono_fiable_pct": round(100 * float(fiable.mean()), 1),
         "cents": round(cents, 1), "cents_concentracion": round(float(abs(z)), 3) if fiable.sum() > 50 else None,
@@ -3569,7 +3616,7 @@ class Registro:
             self.cabecera += "Versiones: " + json.dumps(versiones(), ensure_ascii=False) + "\n"
             self.cabecera += (f"Configuración: psarc={'si' if COMPILAR else 'no'} | carpeta={CARPETA_PSARC} | "
                               f"carátulas={'no' if SIN_INTERNET else 'si'} | umbral_cents={UMBRAL_CENTS} | dificultad={DD_MODO} (inicial {DD_INICIAL:.0f} %) | "
-                              f"wwise={WWISE or 'automático'} | partir_repetidas={'si' if PARTIR_REPETIDAS else 'no'} "
+                              f"wwise={WWISE or 'automático'} | partir_repetidas={'si' if PARTIR_REPETIDAS else 'no'} | ataques={DETECTOR_ATAQUES} "
                               f"({UMBRAL_REATAQUE_DB} dB) | tono_crepe={'si' if TONO_CREPE else 'no'} | tono_bajo={TONO_MODO} | velocidad_scroll={('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)} | letra={'si' if LETRA else 'no'} | arreglo_simple={NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')}"
                               f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'} | version_sin_bajo={'si' if VERSION_SIN_BAJO else 'no'}\n")
         except Exception:
@@ -3977,7 +4024,7 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
              "sistema": platform.platform(), "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"),
              "configuracion": {"dificultad": DD_MODO, "dificultad_inicial": DD_INICIAL, "tono_bajo": TONO_MODO,
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
-                               "partir_repetidas": PARTIR_REPETIDAS, "tono_crepe": TONO_CREPE,
+                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "tono_crepe": TONO_CREPE,
                                "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     try:
@@ -4228,6 +4275,10 @@ def main():
     def si(clave):                                   # yes/no keys, yes by default
         return conf.get(clave, "yes").strip().lower() not in no
     PARTIR_REPETIDAS = si("split_repeated")
+    global DETECTOR_ATAQUES
+    DETECTOR_ATAQUES = conf.get("onset_detector", "mixed").strip().lower()
+    if DETECTOR_ATAQUES not in ("mixed", "neural", "librosa"):
+        DETECTOR_ATAQUES = "mixed"
     TONO_CREPE = si("crepe_pitch")
     global CINCO_CUERDAS, VERSION_SIN_BAJO
     CINCO_CUERDAS = conf.get("five_string", "no").strip().lower() not in no

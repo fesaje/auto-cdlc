@@ -78,6 +78,7 @@ All from the Rocksmith 2014 disc, chosen to cover different cases:
 | `string_fret` | Matched notes on the same string and fret |
 | `techniques` | Precision of the technique marks; 1.0 while nothing is marked (a missing technique costs nothing, a wrong one does) |
 | `bars_f` | F-measure of bar starts within 70 ms |
+| `repeated_recall` (`repeat` in the table) | Share of the official notes that repeat the one before (same pitch, at most 0.5 s later) that we found; not part of the score |
 | `score` | 100 × (0.55 notes + 0.2 string/fret + 0.2 bars + 0.05 techniques), spreading the weight of what a reference lacks |
 
 The reference is the complete arrangement: for each phrase, its hardest level (what the game plays at
@@ -177,6 +178,7 @@ Todas del disco de Rocksmith 2014, elegidas para cubrir casos distintos:
 | `string_fret` | Notas emparejadas en la misma cuerda y traste |
 | `techniques` | Precisión de las técnicas marcadas; 1,0 mientras no se marque ninguna (una técnica que falta no resta, una mal puesta sí) |
 | `bars_f` | Medida F de los inicios de compás a menos de 70 ms |
+| `repeated_recall` (`repeat` en la tabla) | Parte de las notas oficiales que repiten la anterior (mismo tono, como mucho 0,5 s después) que hemos encontrado; no cuenta en la puntuación |
 | `score` | 100 × (0,55 notas + 0,2 cuerda/traste + 0,2 compases + 0,05 técnicas), repartiendo el peso de lo que una referencia no tenga |
 
 La referencia es el arreglo completo: de cada frase, su nivel más difícil (lo que el juego toca al 100 %);

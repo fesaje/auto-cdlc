@@ -510,6 +510,14 @@ def medir(ref, est_notas, est_compases, diag, ref_cents=0.0, est_cents=0.0):
          "notes_f": round(f1(len(rn), len(est_notas), len(pares)), 4),
          "onsets_f": round(f1(len(rn), len(est_notas), len(pares_t)), 4),
          "pitch_class_ok": round(sum(misma_clase(rn[i], est_notas[j]) for i, j in pares_t) / max(len(pares_t), 1), 4)}
+    # how many official notes have no note of ours at their time, and how many of those repeat the note just
+    # before (same pitch, at most 0.5 s later): the ones a detector that misses re-plucks loses
+    hallada = {i for i, _ in pares_t}
+    perdidas = [i for i in range(len(rn)) if i not in hallada]
+    repetida = lambda i: i > 0 and rn[i - 1]["midi"] == rn[i]["midi"] and rn[i]["t"] - rn[i - 1]["t"] <= 0.5
+    m["missed"] = len(perdidas)
+    m["missed_repeated"] = sum(1 for i in perdidas if repetida(i))
+    m["repeated_recall"] = round(1 - m["missed_repeated"] / max(sum(1 for i in range(len(rn)) if repetida(i)), 1), 4)
     con_cuerda = [(i, j) for i, j in pares if rn[i].get("string") is not None]
     m["string_fret"] = (round(sum(rn[i]["string"] == est_notas[j]["string"] and rn[i]["fret"] == est_notas[j]["fret"]
                                   for i, j in con_cuerda) / len(con_cuerda), 4) if con_cuerda else None)
@@ -599,12 +607,13 @@ def cmd_evaluate(a):
         offsets, cents = afinacion_xml(xml)
         ref_cents = cents_de_referencia(ref)
         afin = {"tuning_ref": nombre_afinacion(ref.get("tuning")) if ref.get("tuning") is not None else None,
-                "tuning_est": nombre_afinacion(offsets), "cents_ref": round(ref_cents), "cents_est": round(cents)}
+                "tuning_est": nombre_afinacion(offsets), "cents_ref": round(ref_cents), "cents_est": round(cents),
+                "onset_detector": (diag.get("transcripcion") or {}).get("detector_ataques", "librosa")}
         filas.append({"song": ref["song"], "folder": carpeta.name, **afin,
                       **medir(ref, notas, compases[1:], diag, ref_cents, cents)})
     hechas = [f for f in filas if not f.get("missing")]
     total = {k: round(float(np.mean([f[k] for f in hechas if f.get(k) is not None])), 4)
-             for k in ("score", "notes_f", "onsets_f", "string_fret", "bars_f", "techniques")
+             for k in ("score", "notes_f", "onsets_f", "string_fret", "bars_f", "techniques", "repeated_recall")
              if any(f.get(k) is not None for f in hechas)}
     total["songs"], total["missing"] = len(hechas), len(filas) - len(hechas)
     etiqueta = a.label or version or "sin-version"
@@ -620,7 +629,8 @@ def cmd_evaluate(a):
 
 def tabla(filas):
     cols = [("score", "score", "{:5.1f}"), ("notes_f", "notes", "{:5.3f}"), ("onsets_f", "onset", "{:5.3f}"),
-            ("string_fret", "str/fr", "{:6.3f}"), ("bars_f", "bars", "{:5.3f}"), ("techniques", "tech", "{:5.3f}")]
+            ("string_fret", "str/fr", "{:6.3f}"), ("bars_f", "bars", "{:5.3f}"), ("techniques", "tech", "{:5.3f}"),
+            ("repeated_recall", "repeat", "{:6.3f}")]
     afin = lambda f: ("" if f.get("tuning_ref") in (None, f.get("tuning_est"))
                       else f"  tuning {f.get('tuning_est')} (official {f.get('tuning_ref')})")
     ancho = max([len(f["song"]) for f in filas] + [4])

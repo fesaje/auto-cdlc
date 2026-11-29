@@ -44,6 +44,11 @@ start_difficulty = 0
 split_repeated = yes
 reattack_threshold_db = 3
 
+# Detector de ataques. mixed: librosa encuentra las notas y la red de ataques de madmom parte las que
+# se vuelven a pulsar mientras la cuerda aún suena. neural: solo la red. librosa: como antes de la 0.8
+# (pruébalo si en una canción salen partidas notas que en realidad son una sola nota larga).
+onset_detector = mixed
+
 # Tono de cada nota con CREPE (red neuronal, más fiable en notas graves).
 crepe_pitch = yes
 

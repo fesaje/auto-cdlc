@@ -316,6 +316,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("no_bass_version", "bool", None, ("Versión sin bajo (otro .psarc)", "No-bass version (another .psarc)")),
     ("lyrics", "bool", None, ("Letra en pantalla", "On-screen lyrics")),
     ("split_repeated", "bool", None, ("Partir notas repetidas", "Split repeated notes")),
+    ("onset_detector", "select", ["mixed", "neural", "librosa"], ("Detector de ataques (librosa = antes de la 0.8)", "Onset detector (librosa = before 0.8)")),
     ("crepe_pitch", "bool", None, ("Tono de las notas con CREPE", "Note pitch with CREPE")),
     ("five_string", "bool", None, ("Bajo de 5 cuerdas (BEAD sin reafinar)", "5-string bass (BEAD without retuning)")),
     ("separation_model", "select", ["mdx", "demucs"], ("Separación del bajo (modelo)", "Bass separation (model)")),

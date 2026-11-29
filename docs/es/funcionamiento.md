@@ -47,8 +47,11 @@ arreglos y su propio título y clave DLC.
   - cuando CREPE y pYIN discrepan uno o dos semitonos, gana la nota que pertenece a la escala de la
     propia canción (así se respetan los modos).
 - **Notas repetidas**: la cuerda sigue sonando, así que dos golpes seguidos a la misma nota parecen uno.
-  Se buscan subidas rápidas de energía por debajo de 400 Hz que vengan tras una caída y estén cerca del
-  pico de la nota, y se corta ahí.
+  Las parten dos cosas: la red de ataques de madmom (RNN), que oye cuando se vuelve a pulsar una cuerda que
+  aún suena, y las subidas rápidas de energía por debajo de 400 Hz que vienen tras una caída y están cerca
+  del pico de la nota. La red solo parte notas que librosa ya ha encontrado, así que no añade notas en los
+  silencios. `onset_detector` lo cambia: `neural` usa solo la red para todos los ataques y `librosa`
+  funciona como antes de la 0.8.
 
 ## 5. Cuantización, afinación y digitación
 

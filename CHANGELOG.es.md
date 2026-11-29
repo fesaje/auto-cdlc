@@ -7,6 +7,16 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.8.0**: notas repetidas.
+  - Las notas que se vuelven a pulsar mientras la cuerda aún suena (La-La-La-La) salían como una sola nota
+    larga: en el banco, Paint It, Black tenía 186 notas donde el juego tiene 701. Ahora las parte la red de
+    ataques de madmom, además de la comprobación de energía. Solo parte notas ya encontradas, así que no añade
+    notas en los silencios. En las canciones sintéticas de prueba, la F1 de ataques pasa de 0,72–0,86 a
+    0,93–0,99, y de 0,53–0,57 a 0,84–0,91 cuando el bajo toca ligado. Clave nueva `onset_detector` (`mixed` por
+    defecto, `neural`, o `librosa` como antes).
+  - Banco: columna nueva `repeat`, la parte de las notas repetidas oficiales que hemos encontrado.
+  - Canciones sintéticas de prueba: tres casos nuevos con notas repetidas ligadas y el bajo comprimido.
+  - Incluye también los cambios del banco de la 0.7.2, que no se publicó:
 - **0.7.2**: banco de evaluación.
   - Los tonos se comparan como suenan (la nota de cada lado más su desvío en cents): una grabación algo
     desafinada respecto a A440 puede quedar escrita a un semitono en cada lado y estar bien.
