@@ -7,6 +7,8 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.8.1** (sin publicar todavía): banco: si auto-cdlc no procesa ninguna canción, `medir.bat` lo dice y
+  pide el motivo que sale más arriba; `puntuar.bat` se salta las medidas que dejaron la carpeta vacía.
 - **0.8.0**: notas repetidas.
   - Las notas que se vuelven a pulsar mientras la cuerda aún suena (La-La-La-La) salían como una sola nota
     larga: en el banco, Paint It, Black tenía 186 notas donde el juego tiene 701. Ahora las puede partir la red de

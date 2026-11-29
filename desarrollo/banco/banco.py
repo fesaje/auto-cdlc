@@ -448,7 +448,12 @@ def cmd_run(a):
              "--onset-detector", a.onset_detector]
     entorno = dict(os.environ, PYTHONUTF8="1")
     entorno.pop("AUTO_CDLC_BAT", None)
-    subprocess.run(orden, cwd=str(RAIZ), env=entorno)
+    r = subprocess.run(orden, cwd=str(RAIZ), env=entorno)
+    if not list(salida.glob("*/diagnostico.json")):
+        raise SystemExit(T(f"\nauto-cdlc no ha procesado ninguna canción (código {r.returncode}). El motivo está más "
+                           f"arriba en esta ventana: cópiamelo entero.",
+                           f"\nauto-cdlc processed no song (exit code {r.returncode}). The reason is further up in "
+                           f"this window: copy all of it."))
     cmd_evaluate(argparse.Namespace(output=str(salida), label=etiqueta))
 
 
@@ -588,7 +593,9 @@ def cmd_evaluate(a):
     if not refs:
         raise SystemExit(f"No references in {DATOS / 'references'} (see 'reference' and 'synthetic').")
     if not a.output:      # the latest bench run
-        hechas_ = sorted((DATOS / "outputs").glob("*"), key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
+        # the latest run that processed something (a run that failed at once leaves an empty folder)
+        hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/diagnostico.json"))),
+                         key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
         if not hechas_:
             raise SystemExit("No bench run to score yet (run medir.bat first).")
         a.output = str(hechas_[-1])
