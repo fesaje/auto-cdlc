@@ -60,8 +60,9 @@ arreglos y su propio título y clave DLC.
   semicorcheas, corcheas y negras, en una ventana física acotada.
 - **Afinación**: se elige la que da cabida a las notas graves repetidas (E estándar hasta BEAD, incluidas
   las Drop). Entre las candidatas gana la de digitación más barata (cada afinación lleva una pequeña
-  penalización previa, y las notas que hay que mover de octava para que quepan cuentan en contra). BEAD es
-  candidata siempre que la canción baja de Mi; con `five_string = yes`, la única.
+  penalización previa, y las notas que hay que mover de octava para que quepan cuentan en contra). BEAD se usa
+  cuando la nota más grave es Si (ninguna otra llega); con `five_string = yes` es la única candidata siempre
+  que la canción baja de Mi.
 - **Digitación**: programación dinámica sobre cuerda y traste que minimiza los saltos de mano.
   Después se calculan las posiciones de mano (anclas).
 

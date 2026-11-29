@@ -53,7 +53,7 @@ onset_detector = auto
 crepe_pitch = yes
 
 # Bajo de 5 cuerdas: las canciones que bajan de Mi van en BEAD (tus cuerdas B, E, A y D), sin reafinar.
-# Con "no" se elige la afinación que mejor encaja con las notas graves (BEAD entre ellas).
+# Con "no" se elige la afinación que mejor encaja con las notas graves (BEAD solo si la más grave es Si).
 five_string = no
 
 # Modelo que separa el bajo de la mezcla:

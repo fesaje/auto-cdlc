@@ -174,8 +174,9 @@ Nunca se envían el audio ni la letra, y las rutas de tu ordenador se quitan ant
 ## Lo que detecta solo
 
 - **Afinación**: E estándar, Eb, Drop D, D, Drop C#, C#, Drop C, C, Drop B o BEAD (B estándar). Se queda en E
-  estándar salvo que haya notas graves que no quepan. Cuando la canción baja de Mi, BEAD compite con las
-  afinaciones drop y las bajadas y decide la digitación. El afinador de Rocksmith te pide la correcta.
+  estándar salvo que haya notas graves que no quepan. Cuando la canción baja de Mi, compiten las
+  afinaciones drop y las bajadas que llegan a su nota más grave y decide la digitación; BEAD, solo si esa nota
+  es Si. El afinador de Rocksmith te pide la correcta.
 - **Bajo de 5 cuerdas**: con `five_string = yes`, toda canción que baje de Mi sale en BEAD, que tocas en tus
   cuerdas B, E, A y D sin reafinar.
 - **Referencia de afinación de la grabación**: muchos discos no están a La = 440 Hz. Si el desvío es

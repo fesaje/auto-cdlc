@@ -52,7 +52,7 @@ onset_detector = auto
 crepe_pitch = yes
 
 # 5-string bass: songs that go below E use BEAD (your B, E, A and D strings), so you don't retune.
-# With "no", the tuning that best fits the low notes is chosen (BEAD among them).
+# With "no", the tuning that best fits the low notes is chosen (BEAD only when the lowest is B).
 five_string = no
 
 # Model that separates the bass from the mix:

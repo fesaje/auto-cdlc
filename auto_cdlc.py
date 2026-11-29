@@ -122,9 +122,9 @@ AFINACIONES = [
     ("Drop C",      [24, 31, 36, 41], 0.10),
     ("C estándar",  [24, 29, 34, 39], 0.12),
     ("Drop B",      [23, 30, 35, 40], 0.12),
-    # B standard = BEAD: the four low strings of a 5-string bass. Since 0.7 it also competes whenever the song
-    # goes below E1 (not only when its lowest note is B0): a line that dips to D or C now and then often sits
-    # better on BEAD than on a whole drop tuning. Named "B estándar" up to 0.6.x.
+    # B standard = BEAD: the four low strings of a 5-string bass, used when the lowest note is B0 or with
+    # five_string = yes (0.7.x also let it compete below E1; the bench showed it beat the official tunings).
+    # Named "B estándar" up to 0.6.x.
     ("BEAD",        [23, 28, 33, 38], 0.15),
 ]
 BEAD = "BEAD"
@@ -1222,8 +1222,8 @@ def ajustar_a_rango(q, cuerdas):
 def elegir_afinacion(q, pitches_pyin):
     """Afinación de 4 cuerdas: E estándar salvo que haya notas graves que lo impidan de forma repetida.
     Si las hay, la nota más grave repetida fija la cuerda grave; entre 'drop' y estándar decide la digitación.
-    BEAD (B standard) competes too whenever the song goes below E1, and with five_string = yes it is the only
-    candidate then (a 5-string bass plays it without retuning)."""
+    BEAD (B standard) is the choice when the lowest note is B0 (or lower), and with five_string = yes it is the
+    only candidate whenever the song goes below E1 (a 5-string bass plays it without retuning)."""
     # la evidencia de notas graves sale SOLO de pYIN (el respaldo CQT puede equivocarse de octava)
     pitches = np.array(pitches_pyin if len(pitches_pyin) else [p for _, _, p in q])
     umbral = max(4, int(0.01 * len(pitches)))
@@ -1236,8 +1236,9 @@ def elegir_afinacion(q, pitches_pyin):
     elif CINCO_CUERDAS:
         candidatas = bead
     else:
+        # BEAD only when nothing else reaches the lowest note (0.8.1: back to the 0.6 rule; in the bench, letting
+        # BEAD compete whenever the song went below E1 chose it over the official Drop C# and Eb charts)
         candidatas = [a for a in AFINACIONES if a[1][0] == L] or [a for a in AFINACIONES if a[1][0] == 23]
-        candidatas += [a for a in bead if a not in candidatas]
     mejor, evaluadas = None, []
     for nombre, cuerdas, prior in candidatas:
         qa, movidas = ajustar_a_rango(q, cuerdas)

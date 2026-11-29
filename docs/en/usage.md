@@ -173,8 +173,8 @@ about 10 KB per song. It helps find the cases where the program fails and improv
 ## What it detects on its own
 
 - **Tuning**: E standard, Eb, Drop D, D, Drop C#, C#, Drop C, C, Drop B or BEAD (B standard). It stays in E
-  standard unless there are low notes that don't fit. When the song goes below E, BEAD competes with the
-  drop and lowered tunings and the fingering decides. Rocksmith's tuner asks for the right one.
+  standard unless there are low notes that don't fit. When the song goes below E, the drop and lowered
+  tunings that reach its lowest note compete and the fingering decides; BEAD only when that note is B. Rocksmith's tuner asks for the right one.
 - **5-string bass**: with `five_string = yes`, every song that goes below E comes out in BEAD, which you play
   on your B, E, A and D strings without retuning.
 - **Recording's tuning reference**: many records aren't at A = 440 Hz. If the deviation is large

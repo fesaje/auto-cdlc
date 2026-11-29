@@ -58,8 +58,9 @@ its own title and DLC key.
   with sixteenths, eighths and quarters, within a bounded physical window.
 - **Tuning**: the one that fits the repeated low notes is chosen (E standard down to BEAD, including Drop
   tunings). Among the candidates, the one whose fingering costs least wins (each tuning has a small prior
-  penalty, and notes that have to be moved an octave to fit count against it). BEAD is a candidate whenever
-  the song goes below E; with `five_string = yes` it is the only one.
+  penalty, and notes that have to be moved an octave to fit count against it). BEAD is used when the lowest
+  note is B (nothing else reaches it); with `five_string = yes` it is the only candidate whenever the song
+  goes below E.
 - **Fingering**: dynamic programming over string and fret that minimises hand jumps. Hand positions
   (anchors) are computed afterwards.
 

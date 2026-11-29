@@ -7,8 +7,13 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.8.1** (not published yet): bench: if auto-cdlc processes no song, `medir.bat` says so and asks for the
-  reason shown above; `puntuar.bat` skips runs that left an empty folder.
+- **0.8.1**: tuning and bench.
+  - BEAD is again used only when the song's lowest note is B (or with `five_string = yes`), as in 0.6. Since
+    0.7 it competed whenever a song went below E, and in the bench it won in three songs whose official
+    charts are in Drop C# or Eb (Stone, Hypnotize, Say It Ain't So), so their string and fret were all wrong.
+  - Bench: string and fret are compared by the position that gives the same sound, with each side's tuning
+    and cent offset (a recording a semitone flat is charted one fret apart). If auto-cdlc processes no song,
+    `medir.bat` says so; `puntuar.bat` skips runs that left an empty folder.
 - **0.8.0**: repeated notes.
   - Notes plucked again while the string still rings (A-A-A-A) were coming out as one long note: in the bench,
     Paint It, Black had 186 notes where the game has 701. madmom's onset network can now split them, on top of the
