@@ -60,6 +60,11 @@ En su carpeta dentro de `output`:
 - Si las notas no se parecen a lo que suena, es un fallo de transcripción: dime qué canción y en qué
   momento (mira "¿Cómo aviso de un problema?").
 
+### ¿Puedo tocar sobre la canción sin su bajo?
+Sí: pon `no_bass_version = yes` y cada canción sale también como "Título (sin bajo)", con el bajo quitado
+de la mezcla. Para canciones ya procesadas: la **e** de la interfaz, o
+`process.bat --regenerate "output\Artista - Título" --no-bass-version yes`.
+
 ### Rocksmith me pide reafinar
 El programa detectó una afinación distinta de Mi estándar porque encontró notas por debajo del Mi grave. A
 veces bastan unas pocas notas mal detectadas para engañarlo. Mira `informe.txt`; si el grupo toca en Mi

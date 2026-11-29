@@ -60,6 +60,11 @@ In its folder inside `output`:
 - If the notes don't match what you hear, it's a transcription problem: tell me which song and where
   (see "How do I report a problem?").
 
+### Can I play along with the song without its bass?
+Yes: set `no_bass_version = yes` and each song also comes as "Title (no bass)", with the bass taken out
+of the mix. For songs already processed: **e** in the interface, or
+`process.bat --regenerate "output\Artist - Title" --no-bass-version yes`.
+
 ### Rocksmith asks me to retune
 The program detected a tuning other than E standard because it found low notes below E. Sometimes a few
 wrong notes are enough to fool it. Check `informe.txt`; if the band plays in E standard, tell me the song.

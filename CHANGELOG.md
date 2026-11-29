@@ -18,6 +18,10 @@ files: code, configuration, README and installers.
   - Per-bar confidence map: the reliability warnings, bar by bar (unsure beat, doubtful downbeat, odd bar,
     notes off the grid, unclear pitch), listed in `informe.txt` with their minute and shown in the
     interface as a coloured map, one square per bar.
+  - No-bass version: with `no_bass_version = yes` (or `--no-bass-version yes`), each song also gets a
+    second `.psarc`, "Title (no bass)", with the same tab over the song without its bass, to play along
+    with the band. For songs already processed, `--regenerate … --no-bass-version yes|no` (or **e** in the
+    interface) adds it (separating the audio again) or removes it.
 - **0.6.0**: Linux and macOS (beta).
   - Linux (x86_64, Rocksmith through Steam/Proton, Wwise through Wine) and macOS in beta (Apple Silicon,
     macOS 14+, Mac `.psarc`): `install.sh` / `process.sh` / `auto-cdlc.sh` (`.command` on Mac), Steam

@@ -249,6 +249,10 @@ class Retocar(ModalScreen):
             dd = (f["info"]["dd_inicial"] if completo else None)
             yield Label(T("Dificultad inicial (%)", "Starting difficulty (%)") + aviso)
             yield Input("" if dd is None else f"{dd:.0f}", id="dd", disabled=not completo)
+            yield Label(T("Versión sin bajo (otro .psarc; crearla vuelve a separar el bajo, tarda)",
+                          "No-bass version (another .psarc; adding it separates the bass again, it takes a while)"))
+            yield Select([(T("sí", "yes"), "yes"), ("no", "no")], value="yes" if f["info"].get("sin_bajo") else "no",
+                         id="sin_bajo", allow_blank=False)
             with Horizontal(id="botones"):
                 yield Button(T("Aplicar y crear .psarc", "Apply and build .psarc"), variant="primary", id="aplicar")
                 yield Button(T("Cancelar", "Cancel"), id="cancelar")
@@ -277,6 +281,9 @@ class Retocar(ModalScreen):
         except ValueError:
             self.notify(T("La velocidad tiene que ser un número", "The speed must be a number"), severity="error")
             return
+        sin_bajo = self.query_one("#sin_bajo", Select).value == "yes"
+        if sin_bajo != bool(f["info"].get("sin_bajo")):
+            cambios["sin_bajo"] = sin_bajo
         if f["completo"]:
             s = SIMPLE[self.query_one("#simple", Select).value]
             if s != f["simple"]:
@@ -306,6 +313,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("bass_tone", "select", TONOS, ("Tono del bajo por defecto", "Default bass tone")),
     ("scroll_speed", "text", None, ("Velocidad de scroll (número o 'auto 1.3')", "Scroll speed (number or 'auto 1.3')")),
     ("simple_arrangement", "select", list(SIMPLE), ("Arreglo simplificado", "Simplified arrangement")),
+    ("no_bass_version", "bool", None, ("Versión sin bajo (otro .psarc)", "No-bass version (another .psarc)")),
     ("lyrics", "bool", None, ("Letra en pantalla", "On-screen lyrics")),
     ("split_repeated", "bool", None, ("Partir notas repetidas", "Split repeated notes")),
     ("crepe_pitch", "bool", None, ("Tono de las notas con CREPE", "Note pitch with CREPE")),
@@ -317,7 +325,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("send_results", "select", ["ask", "yes", "no"], ("Enviar resultados anónimos", "Send anonymous results")),
 ]
 SI = ("yes", "si", "sí", "true", "1", "on")
-NO_POR_DEFECTO = {"five_string"}        # yes/no keys that are "no" when missing from config.txt
+NO_POR_DEFECTO = {"five_string", "no_bass_version"}        # yes/no keys that are "no" when missing from config.txt
 
 
 # ---------------------------------------------------------------- the app

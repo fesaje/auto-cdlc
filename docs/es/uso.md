@@ -64,6 +64,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `*.rs2dlc` | Proyecto de DLC Builder, por si quieres recompilar o retocar a mano. |
 | `*_bass_RS2.xml`, `*_bass2_RS2.xml`, `*_vocals_RS2.xml` | Arreglo de bajo, arreglo simplificado y letra en formato Rocksmith. |
 | `*.ogg`, `*_preview.ogg` | Audio con silencio inicial para el compás de cuenta, y vista previa. |
+| `*_nobass.ogg`, `*_nobass.rs2dlc` | Con `no_bass_version = yes`: la canción sin bajo y su proyecto. |
 | `portada.png` | Carátula. |
 | `*_AB.mp3` | **Con cascos**: izquierda = bajo real, derecha = tablatura sintetizada. |
 | `*_clics.mp3` | La canción con un clic en cada pulso, más agudo en el tiempo 1. |
@@ -89,6 +90,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `bass_tone` | `auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` o un tono oficial | Sonido del bajo. Es el valor por defecto de la pregunta de cada disco. |
 | `scroll_speed` | 0.5–5, o `auto 1.3` | Velocidad de las notas por el mástil (ver abajo). |
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Segundo arreglo simplificado. Se pregunta en cada tanda. |
+| `no_bass_version` | `yes` / `no` (`no`) | Crear también un `.psarc` con la canción sin bajo (ver abajo). |
 | `lyrics` | `yes` / `no` | Letra en pantalla desde LRCLIB. |
 | `question_timeout` | segundos (60) | Tiempo sin respuesta antes de arrancar con los valores por defecto. |
 | `language` | `es` / `en` | Idioma de menús, preguntas e informes. Lo pregunta `install.bat`. |
@@ -244,17 +246,17 @@ lo pregunta.
 
 ## Retocar una canción sin volver a analizarla
 
-Tono, púa, velocidad de scroll, arreglo simplificado y dificultad inicial se pueden cambiar después en unos
-segundos, sin volver a analizar el audio. Desde la interfaz (**e** sobre la canción) o desde la línea de
-comandos:
+Tono, púa, velocidad de scroll, arreglo simplificado, dificultad inicial y la versión sin bajo se pueden
+cambiar después en unos segundos, sin volver a analizar el audio. Desde la interfaz (**e** sobre la
+canción) o desde la línea de comandos:
 
 ```
 process.bat --regenerate "output\Artista - Título" --tone fuzz --pick yes --scroll 1.6
 ```
 
 Opciones: `--tone` (`auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` o el nombre de un tono
-oficial), `--pick yes|no`, `--scroll` (0,5–5), `--simple no|bar|half|beat|eighth` y `--start-difficulty`
-(%). Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
+oficial), `--pick yes|no`, `--scroll` (0,5–5), `--simple no|bar|half|beat|eighth`, `--start-difficulty`
+(%) y `--no-bass-version yes|no`. Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
 el `.psarc`; el cambio queda apuntado al final de `informe.txt`.
 
 Las canciones procesadas antes de la 0.5.1 no tienen el análisis guardado (`analisis.json`), así que en
@@ -262,6 +264,19 @@ ellas solo se pueden cambiar tono, púa y velocidad.
 
 Las mismas opciones sin `--regenerate` valen para toda una tanda y se saltan esas preguntas:
 `process.bat --tone overdrive --pick no --simple bar`. También `--send yes|no`.
+
+### La versión sin bajo
+
+Con `no_bass_version = yes` (o `--no-bass-version yes` para una tanda), cada canción trae además un segundo
+`.psarc` con la misma tablatura sobre la canción **sin el bajo** (el resto de la mezcla que deja la
+separación). En el juego sale como una canción aparte, "Título (sin bajo)", con sus propias puntuaciones,
+para que toques la línea de bajo con el grupo y solo te oigas a ti. Tarda un poco más (Wwise convierte un
+audio más) y el `.psarc` pesa más o menos como el de la canción.
+
+Para una canción ya procesada, `--regenerate "output\Artista - Título" --no-bass-version yes` (o la **e** de
+la interfaz) vuelve a separar su audio (tarda lo mismo que separar una canción nueva) y la crea;
+`--no-bass-version no` la quita, junto con el `.psarc` que creó. Si después retocas la canción (tono, púa,
+velocidad…), su versión sin bajo se actualiza también.
 
 ## Compilar o retocar a mano
 

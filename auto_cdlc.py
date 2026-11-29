@@ -126,6 +126,8 @@ AFINACIONES = [
 ]
 BEAD = "BEAD"
 CINCO_CUERDAS = False      # 5-string bass: BEAD whenever the song goes below E1, no retuning; config.txt: five_string
+VERSION_SIN_BAJO = False   # extra .psarc with the song without bass, to play along with it; config.txt: no_bass_version
+SUFIJO_SIN_BAJO = "_nobass"   # its audio and project in the song's folder: <name>_nobass.ogg / .rs2dlc
 # Índice de púa (contraste agudo ataque/sostenido, dB). Umbral calibrado con canciones conocidas:
 # con púa 'Qué puedo hacer' 10.3 y 'Un buen día' 7.1 (Los Planetas); con dedos 'Me agarraste' 6.3 (Quique González).
 PUA_UMBRAL_DB = 7.0
@@ -511,18 +513,35 @@ class SinBajo(RuntimeError):
 
 
 def separar_bajo(wav_mezcla, tmp):
+    """Returns (bass stem, the other stems): MDX gives one 'No Bass' stem, Demucs one per instrument."""
     from audio_separator.separator import Separator
     modelos = AQUI / "models"
     modelos.mkdir(exist_ok=True)
     sep = Separator(output_dir=str(tmp), model_file_dir=str(modelos), output_format="WAV",
                     log_level=40)
     sep.load_model(model_filename=MODELO_BAJO)
-    salidas = sep.separate(str(wav_mezcla))
-    for s in salidas:
-        p = Path(s) if Path(s).is_absolute() else Path(tmp) / s
-        if "(Bass)" in p.name:
-            return p
-    raise RuntimeError(f"No se generó el stem de bajo: {salidas}")
+    salidas = [Path(s) if Path(s).is_absolute() else Path(tmp) / s for s in sep.separate(str(wav_mezcla))]
+    bajo = next((p for p in salidas if "(Bass)" in p.name), None)
+    if bajo is None:
+        raise RuntimeError(f"No se generó el stem de bajo: {salidas}")
+    return bajo, [p for p in salidas if p != bajo]
+
+
+def pista_sin_bajo(resto, destino_wav):
+    """The song without bass (roadmap A1): MDX's 'No Bass' stem, or the sum of Demucs' other stems."""
+    import soundfile as sf
+    unico = next((p for p in resto if "(No Bass)" in p.name or "(Instrumental)" in p.name), None)
+    if unico is not None or len(resto) == 1:
+        return unico or resto[0]
+    if not resto:
+        return None
+    suma, sr = None, 44100
+    for p in resto:
+        d, sr = sf.read(str(p), always_2d=True)
+        suma = d if suma is None else suma[:len(d)] + d[:len(suma)]
+    pico = float(np.abs(suma).max())
+    sf.write(str(destino_wav), suma / pico * 0.98 if pico > 0.98 else suma, sr)
+    return Path(destino_wav)
 
 
 # ---------------- 2. beats y compases (madmom) ----------------
@@ -2177,6 +2196,128 @@ def escribir_proyecto(ruta, meta, xml, ogg, preview, inicio_preview, portada, cu
     return proyecto
 
 
+# ---------------- no-bass version (roadmap A1) ----------------
+def es_proyecto_sin_bajo(ruta):
+    return Path(ruta).stem.endswith(SUFIJO_SIN_BAJO)
+
+
+def escribir_proyecto_sin_bajo(proyecto_path):
+    """Writes <name>_nobass.rs2dlc next to the song's project: the same arrangements, art, tone and lyrics with the
+    audio without bass, its own title ('... (sin bajo)') and its own DLC key, so the game lists it as a song of
+    its own (with its own scores) and you can play the bass line over the rest of the band. Returns its path."""
+    import json
+    proyecto_path = Path(proyecto_path)
+    ogg = proyecto_path.with_name(proyecto_path.stem + SUFIJO_SIN_BAJO + ".ogg")
+    if not ogg.exists():
+        return None
+    destino = proyecto_path.with_name(proyecto_path.stem + SUFIJO_SIN_BAJO + ".rs2dlc")
+    pr = json.loads(proyecto_path.read_text(encoding="utf-8"))
+    titulo = pr["Title"]["Value"] + T(" (sin bajo)", " (no bass)")
+    pr["Title"] = {"Value": titulo, "SortValue": a_ascii(titulo)}
+    pr["AudioFile"] = {"Path": ogg.name, "Volume": volumen_rocksmith(ogg)}
+    meta = {"artista": pr["ArtistName"]["Value"], "titulo": titulo, "album": (pr.get("AlbumName") or {}).get("Value", "")}
+    poner_ids(pr, clave_dlc(destino, meta))
+    destino.write_text(json.dumps(pr, ensure_ascii=False, indent=2), encoding="utf-8")
+    return destino
+
+
+def compilar_sin_bajo(proyecto_sb):
+    """Builds the no-bass version's .psarc, keeping the main one's build details in DIAG['psarc']."""
+    if proyecto_sb is None:
+        return [], None
+    if not COMPILAR:
+        return [], T("desactivada (--no-psarc)", "disabled (--no-psarc)")
+    problemas = comprobar_dlc_builder(proyecto_sb)
+    if problemas:
+        return [], T("el proyecto tiene problemas: ", "the project has problems: ") + "; ".join(problemas)
+    principal = DIAG.get("psarc")
+    log(T("  Compilando la versión sin bajo...", "  Building the no-bass version..."))
+    rutas, error = compilar_psarc(proyecto_sb, CARPETA_PSARC, WWISE)
+    DIAG["psarc_sin_bajo"] = DIAG.pop("psarc", None)
+    if principal is not None:
+        DIAG["psarc"] = principal
+    _anotar_analisis(Path(proyecto_sb).parent, psarc_sin_bajo=[str(x) for x in rutas])
+    return rutas, error
+
+
+def quitar_version_sin_bajo(proyecto_path, con_psarc=True):
+    """Removes the no-bass version of a song: its project, audio and converted audio in the song's folder and,
+    with con_psarc, the .psarc files it built (their paths are kept in analisis.json). Returns what it removed."""
+    import json
+    proyecto_path = Path(proyecto_path)
+    base = proyecto_path.with_name(proyecto_path.stem + SUFIJO_SIN_BAJO)
+    quitados = []
+    for ext in (".rs2dlc", ".ogg", ".wem"):
+        f = base.with_suffix(ext)
+        if f.exists():
+            f.unlink(); quitados.append(f.name)
+    an = proyecto_path.parent / ANALISIS
+    if con_psarc and an.exists():
+        try:
+            datos = json.loads(an.read_text(encoding="utf-8"))
+        except Exception:
+            datos = {}
+        for x in datos.get("psarc_sin_bajo") or []:
+            if Path(x).suffix == ".psarc" and Path(x).exists():
+                Path(x).unlink(); quitados.append(Path(x).name)
+        if datos.get("psarc_sin_bajo"):
+            _anotar_analisis(proyecto_path.parent, psarc_sin_bajo=[])
+    return quitados
+
+
+def crear_ogg_sin_bajo(carpeta, nombre):
+    """For a song processed without the no-bass version: separates its game audio (<name>.ogg, which already has
+    the lead-in silence) again and keeps the rest of the mix as <name>_nobass.ogg. Takes as long as separating
+    the bass of a new song."""
+    import tempfile
+    ogg = Path(carpeta) / f"{nombre}.ogg"
+    if not ogg.exists():
+        return None
+    destino = Path(carpeta) / f"{nombre}{SUFIJO_SIN_BAJO}.ogg"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        tmp = Path(tmp)
+        wav = tmp / "mezcla.wav"
+        ffmpeg("-i", str(ogg), "-ac", "2", "-ar", "44100", str(wav))
+        log(T("  Separando el bajo otra vez para la versión sin bajo...", "  Separating the bass again for the no-bass version..."))
+        _, resto = separar_bajo(wav, tmp)
+        wav_sb = pista_sin_bajo(resto, tmp / "sin_bajo.wav")
+        if wav_sb is None:
+            return None
+        ffmpeg("-i", str(wav_sb), "-ar", "44100", "-ac", "2", "-c:a", "libvorbis", "-q:a", "6", str(destino))
+    return destino
+
+
+def texto_sin_bajo(proyecto_sb, psarcs_sb, error_sb):
+    if proyecto_sb is None:
+        return (T("no (actívala con no_bass_version = yes en config.txt, o con --regenerate --no-bass-version yes)",
+                  "no (turn it on with no_bass_version = yes in config.txt, or --regenerate --no-bass-version yes)")
+                if not VERSION_SIN_BAJO else T("no (no se pudo separar el resto de la mezcla)",
+                                               "no (the rest of the mix couldn't be separated)"))
+    import json
+    try:
+        titulo = json.loads(Path(proyecto_sb).read_text(encoding="utf-8"))["Title"]["Value"]
+    except Exception:
+        titulo = Path(proyecto_sb).stem
+    txt = T(f"sí, '{titulo}' en el juego", f"yes, '{titulo}' in the game")
+    if psarcs_sb:
+        return txt + " (" + ", ".join(Path(x).name for x in psarcs_sb) + ")"
+    return txt + T(f"; .psarc no generado ({error_sb})", f"; .psarc not built ({error_sb})") if error_sb else txt
+
+
+def _anotar_analisis(carpeta, **campos):
+    """Updates some fields of a song's analisis.json (if it has one)."""
+    import json
+    an = Path(carpeta) / ANALISIS
+    if not an.exists():
+        return
+    try:
+        datos = json.loads(an.read_text(encoding="utf-8"))
+        datos.update(campos)
+        guardar_analisis(carpeta, datos)
+    except Exception:
+        pass
+
+
 def comprobar_dlc_builder(proyecto_path):
     """Repite las comprobaciones de DLC Builder (BuildValidator + InstrumentalChecker) sobre lo generado.
     Devuelve la lista de problemas (vacía si todo pasaría)."""
@@ -2504,7 +2645,7 @@ def procesar(ruta, salida, forzar):
         hilo.start()
         log(T("  [1/6] Separando el bajo y detectando beats...", "  [1/6] Separating the bass and detecting beats..."))
         try:
-            bajo = separar_bajo(mezcla, tmp)
+            bajo, resto_mezcla = separar_bajo(mezcla, tmp)
         finally:
             hilo.join()                      # nunca dejarlo vivo: escribe en DIAG y usa la carpeta temporal
         marca("separar_bajo_y_beats")
@@ -2565,6 +2706,16 @@ def procesar(ruta, salida, forzar):
         pad_ms = int(round(pad * 1000))
         ffmpeg("-i", str(mezcla), "-af", f"adelay={pad_ms}|{pad_ms},apad=pad_dur={cola:.2f}",
                "-ar", "44100", "-c:a", "libvorbis", "-q:a", "6", str(dest / f"{nombre}.ogg"))
+        ogg_sin_bajo = dest / f"{nombre}{SUFIJO_SIN_BAJO}.ogg"
+        if VERSION_SIN_BAJO:
+            # the song without bass, with the same lead-in silence so it fits the same arrangement
+            wav_sb = pista_sin_bajo(resto_mezcla, tmp / "sin_bajo.wav")
+            if wav_sb is not None:
+                ffmpeg("-i", str(wav_sb), "-af", f"adelay={pad_ms}|{pad_ms},apad=pad_dur={cola:.2f}",
+                       "-ar", "44100", "-ac", "2", "-c:a", "libvorbis", "-q:a", "6", str(ogg_sin_bajo))
+        elif quitar_version_sin_bajo(dest / f"{nombre}.rs2dlc", con_psarc=False):
+            log(T("  (quito la versión sin bajo anterior: no_bass_version está desactivada)",
+                  "  (removing the earlier no-bass version: no_bass_version is off)"))
 
         # proyecto listo para DLC Builder: XML del arreglo, preview, portada y .rs2dlc
         meta = {"artista": artista, "titulo": titulo, **album_y_anio(ruta)}
@@ -2655,19 +2806,24 @@ def procesar(ruta, salida, forzar):
                           es_pua(pua), tono,
                           xml_simple=xml_simple, xml_letra=xml_letra, velocidad=velocidad)
         problemas = comprobar_dlc_builder(dest / f"{nombre}.rs2dlc")
+        proyecto_sb = escribir_proyecto_sin_bajo(dest / f"{nombre}.rs2dlc") if ogg_sin_bajo.exists() else None
         guardar_analisis(dest, {
             "version": VERSION, "nombre": nombre, "completo": completo, "compases": compases, "tab": tab,
             "cuerdas": cuerdas, "cents": cents_aplicado, "indice_pua": pua, "pua": con_pua, "meta": meta,
             "duracion_ogg": duracion_ogg, "bpm": bpm, "inicio_preview": inicio_prev,
             "portada": Path(portada).name, "letra": xml_letra.name if xml_letra else None,
             "tono": tono, "origen_tono": origen_tono, "velocidad": velocidad,
-            "arreglo_simple": ARREGLO_SIMPLE, "dd_inicial": DD_INICIAL, "dd_modo": DD_MODO})
+            "arreglo_simple": ARREGLO_SIMPLE, "dd_inicial": DD_INICIAL, "dd_modo": DD_MODO,
+            "pad": pad, "sin_bajo": proyecto_sb is not None})
         marca("escribir_archivos")
         psarcs, error_psarc = [], T("desactivada (--no-psarc)", "disabled (--no-psarc)")
         if COMPILAR and not problemas:
             log(T("  [6/6] Compilando el .psarc (Wwise + DD)...", "  [6/6] Building the .psarc (Wwise + DD)..."))
             psarcs, error_psarc = compilar_psarc(dest / f"{nombre}.rs2dlc", CARPETA_PSARC, WWISE)
             marca("compilar_psarc")
+        psarcs_sb, error_sb = compilar_sin_bajo(proyecto_sb)
+        if proyecto_sb is not None:
+            marca("compilar_psarc_sin_bajo")
         elif problemas:
             error_psarc = T("no se compila: el proyecto tiene problemas", "not built: the project has problems")
 
@@ -2775,6 +2931,7 @@ def procesar(ruta, salida, forzar):
                + txt_afin + txt_cents + txt_pua + T("TONO DEL BAJO EN EL JUEGO", "IN-GAME BASS TONE") + f": {origen_tono}\n"
                + T("VELOCIDAD DE SCROLL", "SCROLL SPEED") + f": {txt_vel}\n"
                + T("ARREGLO SIMPLIFICADO", "SIMPLIFIED ARRANGEMENT") + f": {txt_simple}\n"
+               + T("VERSIÓN SIN BAJO", "NO-BASS VERSION") + f": {texto_sin_bajo(proyecto_sb, psarcs_sb, error_sb)}\n"
                + T("LETRA", "LYRICS") + f": {txt_letra}\n"
                + texto_jugabilidad(DIAG.get("jugabilidad"), xml_simple is not None)
                + texto_compases(DIAG.get("compases_dudosos")) + "\n"
@@ -2798,6 +2955,7 @@ def procesar(ruta, salida, forzar):
                          "tempo": round(bpm, 1), "silencio_inicial_s": round(pad, 3), "portada": origen_portada,
                          "album": meta["album"], "año": meta["year"], "problemas_proyecto": problemas,
                          "psarc": [Path(x).name for x in psarcs], "error_psarc": None if psarcs else error_psarc,
+                         "psarc_sin_bajo": [Path(x).name for x in psarcs_sb], "error_psarc_sin_bajo": error_sb,
                          "compases_irregulares": [f"{c}:{n}/4" for c, n in irregulares]}
     DIAG["tiempos_s"]["total"] = round(time.time() - t_ini, 1)
     motivos = motivos_revisar(DIAG)
@@ -2816,6 +2974,8 @@ def procesar(ruta, salida, forzar):
     if COMPILAR and not psarcs:
         SIN_PSARC.append((ruta.name, error_psarc))
     extra += " | psarc OK" if psarcs else (T(" | sin psarc: ", " | no psarc: ") + f"{error_psarc}" if COMPILAR else "")
+    if psarcs_sb:
+        extra += T(" | + versión sin bajo", " | + no-bass version")
     if motivos:
         nivel = {"media": T("media", "medium"), "baja": T("baja", "low")}[DIAG["fiabilidad"]["nivel"]]
         extra += T(f" | fiabilidad {nivel}: ", f" | {nivel} reliability: ") + ", ".join(motivos)
@@ -3411,7 +3571,7 @@ class Registro:
                               f"carátulas={'no' if SIN_INTERNET else 'si'} | umbral_cents={UMBRAL_CENTS} | dificultad={DD_MODO} (inicial {DD_INICIAL:.0f} %) | "
                               f"wwise={WWISE or 'automático'} | partir_repetidas={'si' if PARTIR_REPETIDAS else 'no'} "
                               f"({UMBRAL_REATAQUE_DB} dB) | tono_crepe={'si' if TONO_CREPE else 'no'} | tono_bajo={TONO_MODO} | velocidad_scroll={('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)} | letra={'si' if LETRA else 'no'} | arreglo_simple={NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')}"
-                              f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'}\n")
+                              f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'} | version_sin_bajo={'si' if VERSION_SIN_BAJO else 'no'}\n")
         except Exception:
             pass
         self._guardar()
@@ -3818,7 +3978,7 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
              "configuracion": {"dificultad": DD_MODO, "dificultad_inicial": DD_INICIAL, "tono_bajo": TONO_MODO,
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
                                "partir_repetidas": PARTIR_REPETIDAS, "tono_crepe": TONO_CREPE,
-                               "cinco_cuerdas": CINCO_CUERDAS},
+                               "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     try:
         if carpeta and Path(carpeta).is_dir():
@@ -4037,6 +4197,8 @@ def main():
     g.add_argument("--scroll", type=float, metavar="SPEED", help="scroll speed (0.5-5)")
     g.add_argument("--simple", choices=["no", "bar", "half", "beat", "eighth"], help="simplified arrangement")
     g.add_argument("--start-difficulty", type=float, metavar="PCT", help="starting difficulty in %%")
+    g.add_argument("--no-bass-version", choices=["yes", "no"],
+                   help="also build a .psarc with the song without bass ('... (no bass)' in the game)")
     g.add_argument("--send", choices=["yes", "no"], help="send the anonymous results of this batch")
     ap.add_argument("--setup", metavar="LANG", help=argparse.SUPPRESS)   # used by install.bat
     ap.add_argument("--update-only", action="store_true",
@@ -4067,8 +4229,9 @@ def main():
         return conf.get(clave, "yes").strip().lower() not in no
     PARTIR_REPETIDAS = si("split_repeated")
     TONO_CREPE = si("crepe_pitch")
-    global CINCO_CUERDAS
+    global CINCO_CUERDAS, VERSION_SIN_BAJO
     CINCO_CUERDAS = conf.get("five_string", "no").strip().lower() not in no
+    VERSION_SIN_BAJO = conf.get("no_bass_version", "no").strip().lower() not in no
     global MODELO_BAJO
     m = conf.get("separation_model", "mdx").strip()
     MODELO_BAJO = MODELOS_SEPARACION.get(m.lower(), m or MODELOS_SEPARACION["mdx"])
@@ -4111,6 +4274,8 @@ def main():
             PUA_BATCH = "pua" if a.pick == "yes" else "dedos"
         if a.send:
             CONF_ENVIO = "si" if a.send == "yes" else "no"
+        if a.no_bass_version:
+            VERSION_SIN_BAJO = a.no_bass_version == "yes"
     CARPETA_PSARC = Path(a.psarc or conf.get("psarc_folder") or (AQUI / "psarc"))
     configurado = a.wwise or conf.get("wwise") or None
     WWISE = buscar_wwise(configurado)
@@ -4145,7 +4310,8 @@ def main():
             log(f"{Path(e).name}:")
             rutas, error, cambios = regenerar(e, tono=a.tone, pua=None if a.pick is None else a.pick == "yes",
                                               velocidad=a.scroll, simple=simple, dd_inicial=a.start_difficulty,
-                                              compilar=COMPILAR)
+                                              compilar=COMPILAR, sin_bajo=None if a.no_bass_version is None
+                                              else a.no_bass_version == "yes")
             if cambios:
                 log("  " + "; ".join(cambios))
             for r in rutas:
@@ -4330,7 +4496,7 @@ def leer_cancion(carpeta):
     without analisis.json (before 0.5.1) only tone, pick and scroll speed can be changed."""
     import json
     carpeta = Path(carpeta)
-    pr = next(iter(sorted(carpeta.glob("*.rs2dlc"))), None)
+    pr = next(iter(sorted(p for p in carpeta.glob("*.rs2dlc") if not es_proyecto_sin_bajo(p))), None)
     if pr is None:
         return None
     proyecto = json.loads(pr.read_text(encoding="utf-8"))
@@ -4349,10 +4515,12 @@ def leer_cancion(carpeta):
             "simple": analisis.get("arreglo_simple") if analisis else (len(bajos) > 1 or None),
             "dd_inicial": analisis.get("dd_inicial") if analisis else None,
             "tono": (analisis or {}).get("origen_tono") or (diag.get("tono") or {}).get("elegido"),
-            "completo": analisis is not None}
+            "completo": analisis is not None,
+            "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists()}
 
 
-def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True):
+def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True,
+              sin_bajo=None):
     """Rewrites a processed song's arrangement and project with other settings and rebuilds its .psarc,
     without analysing the audio again (seconds instead of minutes).
       tono:       bass_tone value (auto, clean, overdrive... or an official tone name)
@@ -4360,6 +4528,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
       velocidad:  scroll speed (0.5-5)
       simple:     simplified arrangement: None (none), 0 bar, 1 half, 2 beat, 3 eighth  [needs analisis.json]
       dd_inicial: starting difficulty in %                                           [needs analisis.json]
+      sin_bajo:   True / False: add or remove the no-bass version (adding it separates the song again
+                  when it has no _nobass.ogg). None: keep it as it is (and rebuild it along with the song)
     Returns (psarc_paths, error, changes)."""
     import json, re as _re
     global PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE
@@ -4451,6 +4621,20 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                 an["velocidad"] = velocidad
             an["pua"] = pua
             guardar_analisis(carpeta, an)
+    proyecto_sb = None
+    if sin_bajo is False and info["sin_bajo"]:
+        quitados = quitar_version_sin_bajo(info["proyecto"])
+        cambios.append(T("versión sin bajo quitada", "no-bass version removed")
+                       + (f" ({', '.join(q for q in quitados if q.endswith('.psarc'))})" if any(
+                           q.endswith(".psarc") for q in quitados) else ""))
+    elif sin_bajo or info["sin_bajo"]:
+        if not (carpeta / f"{nombre}{SUFIJO_SIN_BAJO}.ogg").exists():
+            crear_ogg_sin_bajo(carpeta, nombre)
+        proyecto_sb = escribir_proyecto_sin_bajo(info["proyecto"])   # follows the changes made to the song
+        if sin_bajo and not info["sin_bajo"]:
+            cambios.append(T("versión sin bajo añadida", "no-bass version added") if proyecto_sb else
+                           T("no se pudo crear la versión sin bajo", "couldn't create the no-bass version"))
+        _anotar_analisis(carpeta, sin_bajo=proyecto_sb is not None)
     if not cambios:
         cambios.append(T("sin cambios", "no changes"))
     try:
@@ -4464,6 +4648,11 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
     if not compilar:
         return [], None, cambios
     rutas, error = compilar_psarc(info["proyecto"], CARPETA_PSARC, WWISE)
+    if proyecto_sb is not None:
+        rutas_sb, error_sb = compilar_sin_bajo(proyecto_sb)
+        rutas = list(rutas) + list(rutas_sb)
+        if error_sb and not error:
+            error = T("versión sin bajo: ", "no-bass version: ") + error_sb
     return rutas, error, cambios
 
 
@@ -4523,7 +4712,9 @@ def reempaquetar(entradas, salida=None):
             diag = pr.parent / "diagnostico.json"     # so a later --rebuild doesn't count it as missing
             try:
                 d = json.loads(diag.read_text(encoding="utf-8"))
-                d["psarc"] = DIAG.get("psarc")
+                d["psarc_sin_bajo" if es_proyecto_sin_bajo(pr) else "psarc"] = DIAG.get("psarc")
+                if es_proyecto_sin_bajo(pr):
+                    _anotar_analisis(pr.parent, psarc_sin_bajo=[str(x) for x in rutas])
                 diag.write_text(json.dumps(d, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
             except Exception:
                 pass

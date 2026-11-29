@@ -17,7 +17,10 @@ de cada disco se guardan en `output/album_settings.json`.
 
 Modelo MDX-Net **kuielab_b_bass**, que se ejecuta con
 [audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (ONNX en CPU). Si lo separado
-queda 35 dB o más por debajo de la mezcla, la canción no tiene bajo y se salta.
+queda 35 dB o más por debajo de la mezcla, la canción no tiene bajo y se salta. Con `no_bass_version = yes`
+se guarda el resto de la mezcla (el stem "No Bass" de MDX, o la suma de los demás stems de Demucs), con el
+mismo silencio inicial que el audio del juego, para la versión sin bajo: un segundo proyecto con los mismos
+arreglos y su propio título y clave DLC.
 
 ## 3. Pulso, tiempo 1 y compás
 

@@ -63,6 +63,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `*.rs2dlc` | DLC Builder project, in case you want to rebuild or edit by hand. |
 | `*_bass_RS2.xml`, `*_bass2_RS2.xml`, `*_vocals_RS2.xml` | Bass arrangement, simplified arrangement and lyrics in Rocksmith format. |
 | `*.ogg`, `*_preview.ogg` | Audio with a silent lead-in for the count-in bar, and the preview. |
+| `*_nobass.ogg`, `*_nobass.rs2dlc` | With `no_bass_version = yes`: the song without bass and its project. |
 | `portada.png` | Album art. |
 | `*_AB.mp3` | **With headphones**: left = real bass, right = synthesised tab. |
 | `*_clics.mp3` | The song with a click on every beat, higher-pitched on the downbeat. |
@@ -88,6 +89,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `bass_tone` | `auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` or an official tone | Bass tone. It's the default for each album's question. |
 | `scroll_speed` | 0.5–5, or `auto 1.3` | How fast notes travel down the highway (see below). |
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Simplified second arrangement. Asked for each batch. |
+| `no_bass_version` | `yes` / `no` (`no`) | Also build a `.psarc` with the song without bass (see below). |
 | `lyrics` | `yes` / `no` | On-screen lyrics from LRCLIB. |
 | `question_timeout` | seconds (60) | Time without an answer before starting with the defaults. |
 | `language` | `es` / `en` | Language of menus, questions and reports. Asked by `install.bat`. |
@@ -239,16 +241,17 @@ same from the command line: `process.bat --find-rocksmith`. The installer asks t
 
 ## Retouching a song without analysing it again
 
-Tone, pick, scroll speed, simplified arrangement and starting difficulty can be changed afterwards in a few
-seconds, without analysing the audio again. From the interface (**e** on the song) or from the command line:
+Tone, pick, scroll speed, simplified arrangement, starting difficulty and the no-bass version can be changed
+afterwards in a few seconds, without analysing the audio again. From the interface (**e** on the song) or
+from the command line:
 
 ```
 process.bat --regenerate "output\Artist - Title" --tone fuzz --pick yes --scroll 1.6
 ```
 
 Options: `--tone` (`auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` or an official tone
-name), `--pick yes|no`, `--scroll` (0.5–5), `--simple no|bar|half|beat|eighth` and `--start-difficulty`
-(%). Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
+name), `--pick yes|no`, `--scroll` (0.5–5), `--simple no|bar|half|beat|eighth`, `--start-difficulty`
+(%) and `--no-bass-version yes|no`. Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
 `.psarc` again; the change is noted at the end of `informe.txt`.
 
 Songs processed before 0.5.1 don't have the saved analysis (`analisis.json`), so for those only tone, pick
@@ -256,6 +259,19 @@ and speed can be changed.
 
 The same options without `--regenerate` apply to a whole batch and skip those questions:
 `process.bat --tone overdrive --pick no --simple bar`. `--send yes|no` too.
+
+### The no-bass version
+
+With `no_bass_version = yes` (or `--no-bass-version yes` for one batch), each song also gets a second
+`.psarc` with the same tab over the song **without the bass** (the rest of the mix the separation leaves).
+It shows in the game as a song of its own, "Title (no bass)", with its own scores, so you can play the
+bass line with the band and hear only yourself. It takes a little longer (Wwise converts one more audio
+file) and the `.psarc` is about as big as the song's.
+
+For a song already processed, `--regenerate "output\Artist - Title" --no-bass-version yes` (or **e** in the
+interface) separates its audio again (about as long as separating a new song) and builds it;
+`--no-bass-version no` removes it, along with the `.psarc` it built. Retouching the song afterwards
+(tone, pick, speed…) also updates its no-bass version.
 
 ## Building or editing by hand
 

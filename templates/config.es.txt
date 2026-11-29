@@ -81,6 +81,11 @@ scroll_speed = 1.3
 #   eighth -> una por corchea   | no -> sin segundo arreglo
 simple_arrangement = beat
 
+# Crear también un segundo .psarc con la canción sin bajo ("Título (sin bajo)" en el juego), para tocar
+# la línea de bajo sobre el resto del grupo. Tarda un poco más y el .psarc pesa como el de la canción.
+# Para una canción ya procesada: process.bat --regenerate "output\Artista - Título" --no-bass-version yes
+no_bass_version = no
+
 # Letra en pantalla mientras tocas, si está en LRCLIB (base libre de letras sincronizadas).
 # Va sincronizada por líneas: dentro de cada línea las palabras van repartidas, no clavadas.
 lyrics = yes

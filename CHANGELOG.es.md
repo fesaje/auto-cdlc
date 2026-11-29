@@ -18,6 +18,10 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - Mapa de confianza por compás: los avisos de fiabilidad compás a compás (pulso dudoso, tiempo 1 dudoso,
     compás irregular, notas fuera de la rejilla, tono poco claro), en la lista de `informe.txt` con su minuto
     y en la interfaz como un mapa de colores, un cuadro por compás.
+  - Versión sin bajo: con `no_bass_version = yes` (o `--no-bass-version yes`), cada canción trae además un
+    segundo `.psarc`, "Título (sin bajo)", con la misma tablatura sobre la canción sin su bajo, para tocar
+    con el grupo. Para canciones ya procesadas, `--regenerate … --no-bass-version yes|no` (o la **e** de la
+    interfaz) la añade (volviendo a separar el audio) o la quita.
 - **0.6.0**: Linux y macOS (beta).
   - Linux (x86_64, Rocksmith con Steam/Proton, Wwise con Wine) y macOS en beta (Apple Silicon, macOS 14+,
     `.psarc` de Mac): `install.sh` / `process.sh` / `auto-cdlc.sh` (`.command` en Mac), bibliotecas de Steam
