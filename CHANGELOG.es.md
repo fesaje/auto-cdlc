@@ -22,6 +22,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     segundo `.psarc`, "Título (sin bajo)", con la misma tablatura sobre la canción sin su bajo, para tocar
     con el grupo. Para canciones ya procesadas, `--regenerate … --no-bass-version yes|no` (o la **e** de la
     interfaz) la añade (volviendo a separar el audio) o la quita.
+  - Para el desarrollo (no va en la descarga): un banco de evaluación en `desarrollo/banco/` que puntúa una
+    versión contra tablaturas corregidas a mano (notas, cuerda y traste, técnicas, compases), con un número
+    por canción y un total, y mide la digitación con IDMT-SMT-Bass-Single-Track.
 - **0.6.0**: Linux y macOS (beta).
   - Linux (x86_64, Rocksmith con Steam/Proton, Wwise con Wine) y macOS en beta (Apple Silicon, macOS 14+,
     `.psarc` de Mac): `install.sh` / `process.sh` / `auto-cdlc.sh` (`.command` en Mac), bibliotecas de Steam

@@ -132,3 +132,9 @@ compases de 3/4. El evaluador mide, frente a esa solución:
 uv run python desarrollo/pruebas/sintetico.py CARPETA        # genera los casos
 uv run python desarrollo/pruebas/evaluar.py CARPETA todo      # los evalúa
 ```
+
+Desde la 0.7 está además el **banco de evaluación** de `desarrollo/banco/` (roadmap B1): canciones reales cuya
+tablatura corrigió a mano un bajista, congeladas en tiempo de audio, y un script que puntúa cualquier versión
+contra ellas (notas, cuerda y traste, técnicas, compases) con un número por canción y un total. También mide la
+digitación con el conjunto IDMT-SMT-Bass-Single-Track. Las referencias y el audio no son públicos; mira
+`desarrollo/banco/README.md`.

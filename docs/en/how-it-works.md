@@ -129,3 +129,9 @@ evaluator measures, against that answer:
 uv run python desarrollo/pruebas/sintetico.py FOLDER        # generates the cases
 uv run python desarrollo/pruebas/evaluar.py FOLDER todo      # evaluates them
 ```
+
+Since 0.7 there is also the **evaluation bench** in `desarrollo/banco/` (roadmap B1): real songs whose tab a
+bass player corrected by hand, frozen in audio time, and a script that scores any version against them (notes,
+string and fret, techniques, bars) with one number per song and a total. It also measures the fingering on
+the IDMT-SMT-Bass-Single-Track dataset. The references and the audio are not public; see
+`desarrollo/banco/README.md`.

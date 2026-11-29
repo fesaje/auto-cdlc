@@ -22,6 +22,9 @@ files: code, configuration, README and installers.
     second `.psarc`, "Title (no bass)", with the same tab over the song without its bass, to play along
     with the band. For songs already processed, `--regenerate … --no-bass-version yes|no` (or **e** in the
     interface) adds it (separating the audio again) or removes it.
+  - For development (not in the download): an evaluation bench in `desarrollo/banco/` that scores a
+    version against hand-corrected tabs (notes, string and fret, techniques, bars), one number per song and
+    a total, and measures the fingering on IDMT-SMT-Bass-Single-Track.
 - **0.6.0**: Linux and macOS (beta).
   - Linux (x86_64, Rocksmith through Steam/Proton, Wwise through Wine) and macOS in beta (Apple Silicon,
     macOS 14+, Mac `.psarc`): `install.sh` / `process.sh` / `auto-cdlc.sh` (`.command` on Mac), Steam
