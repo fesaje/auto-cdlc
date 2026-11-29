@@ -12,6 +12,12 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     baja de Mi, y decide la digitación. Clave nueva `five_string`: con `yes`, esas canciones salen siempre en
     BEAD, que un bajo de 5 cuerdas toca en sus cuatro cuerdas graves sin reafinar. Las notas que hay que
     mover de octava para que quepan cuentan ahora en contra de una afinación.
+  - Índice de jugabilidad en `informe.txt` y `diagnostico.json`: notas por segundo y cambios de posición de
+    la mano por segundo en cada frase, las frases exigentes y una sugerencia de usar el arreglo
+    simplificado cuando hay muchas. Dice también cuántas de sus notas salen de partir notas repetidas.
+  - Mapa de confianza por compás: los avisos de fiabilidad compás a compás (pulso dudoso, tiempo 1 dudoso,
+    compás irregular, notas fuera de la rejilla, tono poco claro), en la lista de `informe.txt` con su minuto
+    y en la interfaz como un mapa de colores, un cuadro por compás.
 - **0.6.0**: Linux y macOS (beta).
   - Linux (x86_64, Rocksmith con Steam/Proton, Wwise con Wine) y macOS en beta (Apple Silicon, macOS 14+,
     `.psarc` de Mac): `install.sh` / `process.sh` / `auto-cdlc.sh` (`.command` en Mac), bibliotecas de Steam

@@ -12,6 +12,12 @@ files: code, configuration, README and installers.
     and the fingering decides. New `five_string` key: with `yes`, those songs always come out in BEAD, which
     a 5-string bass plays on its four low strings without retuning. Notes that have to be moved an octave
     to fit now count against a tuning.
+  - Playability index in `informe.txt` and `diagnostico.json`: notes per second and hand position changes
+    per second in each phrase, the demanding phrases, and a suggestion to use the simplified arrangement
+    when there are many. It also says how many of their notes come from splitting repeated notes.
+  - Per-bar confidence map: the reliability warnings, bar by bar (unsure beat, doubtful downbeat, odd bar,
+    notes off the grid, unclear pitch), listed in `informe.txt` with their minute and shown in the
+    interface as a coloured map, one square per bar.
 - **0.6.0**: Linux and macOS (beta).
   - Linux (x86_64, Rocksmith through Steam/Proton, Wwise through Wine) and macOS in beta (Apple Silicon,
     macOS 14+, Mac `.psarc`): `install.sh` / `process.sh` / `auto-cdlc.sh` (`.command` on Mac), Steam

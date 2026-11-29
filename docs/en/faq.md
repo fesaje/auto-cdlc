@@ -50,7 +50,7 @@ In its folder inside `output`:
   don't match, the tab is wrong there.
 - **`_clics.mp3`**: the song with a click on every beat, higher on beat 1. If the high click doesn't fall at
   the start of the bar, the bars are shifted.
-- **`informe.txt`**: tuning, time signature, tone, lyrics and warnings.
+- **`informe.txt`**: tuning, time signature, tone, lyrics, warnings, playability and the bars worth checking.
 
 ### It's too hard to play
 - Lower `start_difficulty` (or answer lower when it asks): the song starts with fewer notes and Rocksmith

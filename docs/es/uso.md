@@ -185,6 +185,19 @@ Nunca se envían el audio ni la letra, y las rutas de tu ordenador se quitan ant
 
 ## Revisar el resultado
 
+`informe.txt` tiene dos bloques que te dicen dónde mirar (desde la 0.7):
+
+- **Jugabilidad**: notas por segundo y cambios de posición de la mano por segundo en cada frase (4
+  compases), con las frases exigentes (desde 6 notas/s o 1 cambio de posición/s). Cuando lo es una cuarta
+  parte de las frases o más, sugiere el arreglo simplificado. Si muchas notas de esas frases salen de partir
+  notas repetidas, lo dice: si en el disco suena una nota larga, prueba `split_repeated = no` o sube
+  `reattack_threshold_db`.
+- **Compases que conviene revisar**: los compases donde algo no cuadra, con su minuto en la canción
+  original: pulso dudoso (irregular, o rellenado porque el detector se calló), tiempo 1 dudoso (otro tiempo
+  del compás pesa más), compás irregular, notas fuera de la rejilla (la mayoría entre dos semicorcheas,
+  típico del swing y los tresillos) y tono del bajo poco claro (la mayoría de las notas con un tono que ni
+  pYIN ni CREPE pudieron medir). La interfaz enseña lo mismo como un mapa de colores, un cuadro por compás.
+
 1. Escucha `_clics.mp3`: los clics deben ir con la batería y el agudo caer en el tiempo 1. Si el
    informe dice "tiempo 1 dudoso", empieza por aquí.
 2. Escucha `_AB.mp3` con cascos:
@@ -205,7 +218,8 @@ Desde la 0.5.1 hay también una interfaz de texto, al estilo de Midnight Command
 
 - **Canciones**: todas las procesadas por artista, álbum y título (pulsa una cabecera para ordenar por esa
   columna, **/** para filtrar), con fiabilidad, BPM, afinación, tono, púa, velocidad de scroll y
-  arreglo. Al seleccionar una ves su informe. Teclas: **e** retocar (tono, púa, velocidad… ver abajo),
+  arreglo. Al seleccionar una ves su informe, debajo de un mapa de sus compases (verde bien, amarillo o
+  rojo para revisar). Teclas: **e** retocar (tono, púa, velocidad… ver abajo),
   **b** volver a compilar el `.psarc`, **o** abrir su carpeta, **c** oír los clics, **a** oír el A/B,
   **r** recargar.
 - **Tanda**: las canciones de `input` y sus subcarpetas, agrupadas por artista y álbum (de las etiquetas),

@@ -672,11 +672,17 @@ def detectar_beats(wav_mezcla):
     if act is None:
         from madmom.features.downbeats import RNNDownBeatProcessor
         act = np.asarray(RNNDownBeatProcessor()(str(wav_mezcla)))
+    detectados = np.asarray(beats, dtype=float)
     beats, o_puestos, o_quitados = unificar_octava(beats)
     if o_puestos or o_quitados:
         info["octava_unificada"] = {"beats_puestos": o_puestos, "beats_quitados": o_quitados}
     beats, puestos, quitados = reparar_beats(beats)
     info["beats_rellenados"], info["beats_quitados"] = puestos, quitados
+    # beats the tracker didn't give (added to fill gaps or to keep the pulse level): the per-bar map marks
+    # the bars that have them
+    if len(detectados) and len(beats):
+        lejos = np.abs(beats[:, None] - detectados[None, :]).min(axis=1) > 0.01
+        info["beats_puestos_s"] = [round(float(x), 2) for x in beats[lejos][:300]]
     DIAG["deteccion_pulso"] = info
     return beats, act, act_alt
 
@@ -840,7 +846,7 @@ def fase_por_bajo(grid, barras, metro, notas, conf, umbral_conf=0.7, margen=0.15
 def partir_reataques(notas, y, desde=3.0, sep=0.06, min_dur=0.12):
     """El detector de ataques no ve bien los golpes repetidos sobre la misma nota (La-La-La-La): la cuerda
     sigue sonando y apenas cambia nada. Aquí se buscan subidas rápidas de energía en la banda del bajo
-    (hasta 400 Hz) dentro de cada nota y se corta en ellas."""
+    (hasta 400 Hz) dentro de cada nota y se corta en ellas. Returns (notes, start times of the new pieces)."""
     import librosa, scipy.signal as ss
     hop = 64
     b, a = ss.butter(4, 400 / (SR / 2), "low")
@@ -853,7 +859,7 @@ def partir_reataques(notas, y, desde=3.0, sep=0.06, min_dur=0.12):
     t_re = librosa.frames_to_time(picos, sr=SR, hop_length=hop)
     fr = lambda t: int(round(t * SR / hop))
     techo = e.max()
-    out = []
+    out, cortes = [], []
     for t0, t1, p in notas:
         pico_nota = e[fr(t0):max(fr(t1), fr(t0) + 1)].max()
         dentro = []
@@ -875,17 +881,19 @@ def partir_reataques(notas, y, desde=3.0, sep=0.06, min_dur=0.12):
                 dentro.append(float(t))
         bordes = [t0] + dentro + [t1]
         out += [(bordes[k], bordes[k + 1], p) for k in range(len(bordes) - 1)]
-    return out
+        cortes += dentro
+    return out, cortes
 
 
 def retonar_crepe(notas, y, cents):
     """Tono de cada nota con CREPE (red neuronal de tono, modelo 'tiny'). CREPE falla en las notas más
     graves del bajo, así que se le pasa el audio una octava más alto (se reproduce al doble de velocidad)
-    y luego se baja la octava. Donde CREPE no está seguro se queda el tono de pYIN."""
+    y luego se baja la octava. Donde CREPE no está seguro se queda el tono de pYIN.
+    Also returns, for each note, whether CREPE was sure of it."""
     try:
         import librosa, torch, torchcrepe
     except Exception as ex:
-        return notas, {"error": f"CREPE no disponible: {ex}"[:200]}
+        return notas, {"error": f"CREPE no disponible: {ex}"[:200]}, [False] * len(notas)
     y8 = librosa.resample(y, orig_sr=SR, target_sr=8000)
     with torch.no_grad():
         f, per = torchcrepe.predict(torch.tensor(y8, dtype=torch.float32)[None], 16000, hop_length=80,
@@ -901,24 +909,25 @@ def retonar_crepe(notas, y, cents):
         peso[int(p) % 12] += max(t1 - t0, 0.05)
     peso /= max(peso.sum(), 1e-9)
     escala = {k for k in range(12) if peso[k] >= 0.04} | ({k for k in escala if peso[k] >= 0.02})
-    out, usadas, cambiadas, por_tonalidad = [], 0, 0, 0
+    out, usadas, cambiadas, por_tonalidad, seguras = [], 0, 0, 0, []
     for t0, t1, p in notas:
         a = int(t0 * 100); b = max(a + 1, int((t0 + 0.6 * (t1 - t0)) * 100))
         ok = per[a:b] > 0.3
+        segura = False
         if ok.sum() >= 1:
             q = int(round(float(np.median(midi[a:b][ok]))))
             if 20 <= q <= 43 + TRASTE_MAX:
-                usadas += 1
+                usadas += 1; segura = True
                 if q != p and abs(q - p) <= 2 and (p % 12) in escala and (q % 12) not in escala:
                     # pYIN y CREPE discrepan un semitono o dos y solo pYIN cae en la tonalidad: suele ser
                     # un deslizamiento o una nota algo desafinada; se queda la de la tonalidad
                     por_tonalidad += 1
                 else:
                     cambiadas += q != p; p = q
-        out.append((t0, t1, p))
+        out.append((t0, t1, p)); seguras.append(segura)
     return out, {"notas_con_tono_crepe": usadas, "distintas_de_pyin": cambiadas,
                  "tonalidad_estimada": nombre_ton, "dudas_resueltas_por_tonalidad": por_tonalidad,
-                 "periodicidad_media": round(float(np.mean(per)), 3)}
+                 "periodicidad_media": round(float(np.mean(per)), 3)}, seguras
 
 
 def tonalidad(notas):
@@ -979,7 +988,7 @@ def transcribir(bajo_wav, semicorchea=None):
         return nota
 
     limites = list(ataques) + [len(y) / SR]
-    notas, n_cqt, pitches_pyin = [], 0, []
+    notas, n_cqt, pitches_pyin, cortes = [], 0, [], []
     descartes = {"segmento_vacio": 0, "silencio": 0, "demasiado_corta": 0, "fuera_de_rango": 0}
     for i in range(len(ataques)):
         t0, t1 = limites[i], limites[i + 1]
@@ -1006,10 +1015,10 @@ def transcribir(bajo_wav, semicorchea=None):
         # tras el ataque de una nota grave hay un pico, un bajón y luego el cuerpo de la nota: en ese tramo
         # no se corta (como mínimo 120 ms, o 3/4 de semicorchea si la canción es lenta)
         guarda = max(0.12, 0.75 * semicorchea) if semicorchea else 0.12
-        notas = partir_reataques(notas, y, UMBRAL_REATAQUE_DB, min_dur=guarda)
-    info_crepe = {}
+        notas, cortes = partir_reataques(notas, y, UMBRAL_REATAQUE_DB, min_dur=guarda)
+    info_crepe, crepe_segura = {}, [False] * len(notas)
     if TONO_CREPE and notas:
-        notas, info_crepe = retonar_crepe(notas, y, cents)
+        notas, info_crepe, crepe_segura = retonar_crepe(notas, y, cents)
     dur = np.array([t1 - t0 for t0, t1, _ in notas]) if notas else np.zeros(1)
     DIAG["transcripcion"] = {
         "retroceso_tipico_ms": round(retroceso * 1000) if retroceso is not None else None,
@@ -1022,7 +1031,14 @@ def transcribir(bajo_wav, semicorchea=None):
                              "p90": round(float(np.percentile(dur, 90)), 3)},
         "rango_dinamico_db": round(float(pico - np.percentile(rms_db, 10)), 1),
     }
-    return y, notas, len(ataques), n_cqt, cents, indice_pua(y), pitches_pyin
+    # for the per-bar map, the notes whose pitch neither pYIN nor CREPE could measure (it comes from the CQT
+    # fallback); for the playability index, the notes that came from splitting repeated ones
+    medible = (~np.isnan(f0)) & (vp > PYIN_MIN_PROB)
+    sin_tono = [t0 for (t0, t1, _), segura in zip(notas, crepe_segura)
+                if not segura and int(medible[(tiempos >= t0) & (tiempos < t1)].sum()) < 2]
+    extra = {"cortes": cortes, "sin_tono": sin_tono}
+    DIAG["transcripcion"]["notas_sin_tono_medido"] = len(sin_tono)
+    return y, notas, len(ataques), n_cqt, cents, indice_pua(y), pitches_pyin, extra
 
 
 def es_pua(indice):
@@ -1058,10 +1074,15 @@ def indice_pua(y):
 
 
 # ---------------- 4. cuantización + digitación ----------------
+def posicion_en_grid(grid, t):
+    """Position of instant t in beats of the grid (beat index + fraction)."""
+    i = int(np.clip(np.searchsorted(grid, t) - 1, 0, len(grid) - 2))
+    return i + (t - grid[i]) / (grid[i + 1] - grid[i])
+
+
 def cuantizar(notas, grid):
     def pos(t):
-        i = int(np.clip(np.searchsorted(grid, t) - 1, 0, len(grid) - 2))
-        return i + (t - grid[i]) / (grid[i + 1] - grid[i])
+        return posicion_en_grid(grid, t)
     # Desfase entre los ataques detectados y la rejilla. Medir solo el encaje en semicorcheas es ambiguo:
     # d y d - 1 semicorchea encajan igual de bien, y elegir mal corre TODA la tablatura una casilla
     # (las notas del tiempo y del "y" acaban en la "e" y la "a"). Para desempatar se suma, con menos peso,
@@ -1733,6 +1754,10 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
         secciones = [t_musica]
         niveles = [notas]
         nivel_frase = None
+        # 4-bar blocks, only for the playability index (DLC Builder makes its own phrases)
+        bloques = [b for b, _ in compases[1:] if beats[b] < t_end - 0.05][::4] or [compases[min(1, len(compases) - 1)][0]]
+        lim = [beats[b] for b in bloques] + [t_end]
+        lim[0] = t_musica
     else:
         # frases de 4 compases (8 si la canción es muy larga; Rocksmith admite 100)
         compases_musica = [b for b, _ in compases[1:] if beats[b] < t_end - 0.05]
@@ -1906,7 +1931,8 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
                           "secciones": len(secciones),
                           "niveles_por_frase": " ".join(str(x) for x in nivel_frase) if nivel_frase else None}
     return {"notas": notas, "anclas": anclas, "t_count": t_count, "t_musica": t_musica, "t_end": t_end,
-            "niveles": [len(n) for n in niveles], "frases": len(iteraciones) - 2}
+            "niveles": [len(n) for n in niveles], "frases": len(iteraciones) - 2,
+            "frases_lim": lim, "frases_compas": [medida[b] for b in bloques]}
 
 
 def tempo_medio_aprox(beats, t):
@@ -2261,6 +2287,180 @@ def resumen_tablatura(tab, compases, info_xml):
     }
 
 
+# ---------------- playability index (roadmap B11a) ----------------
+UMBRAL_NOTAS_S = 6.0       # notes per second from which a phrase counts as demanding (16ths at 90 BPM)
+UMBRAL_CAMBIOS_S = 1.0     # hand position changes per second from which a phrase counts as demanding
+UMBRAL_ALT_BASS = 0.25     # share of demanding phrases from which the report suggests the simplified arrangement
+UMBRAL_REATAQUE_PCT = 40   # share of split repeated notes in the demanding phrases that gets a warning
+
+
+def jugabilidad(tab, compases, completo, info_xml, slots_reataque, pad):
+    """Notes per second and hand position changes per second in each phrase of the arrangement (4 bars, 8 in
+    very long songs), and how many of its notes came from splitting repeated notes (partir_reataques).
+    That last figure helps tell a really dense line from one where long notes were split too much."""
+    lim, primero = info_xml["frases_lim"], info_xml["frases_compas"]
+    t_notas = np.array([n[0] for n in info_xml["notas"]])
+    reat = np.array([n[0] in slots_reataque for n in sorted(tab, key=lambda n: n[0])], dtype=bool)
+    t_anclas = np.array([a[0] for a in info_xml["anclas"][1:]])
+    inicios = np.array([completo[b] for b, _ in compases])
+    frases = []
+    for k in range(len(lim) - 1):
+        a, b = lim[k], lim[k + 1]
+        dur = max(b - a, 1e-3)
+        dentro = (t_notas >= a - 1e-4) & (t_notas < b - 1e-4)
+        n = int(dentro.sum())
+        cambios = int(((t_anclas >= a - 1e-4) & (t_anclas < b - 1e-4)).sum()) if len(t_anclas) else 0
+        ultimo = max(int(primero[k]), int((inicios < b - 1e-4).sum()))
+        frases.append({"compases": f"{primero[k]}-{ultimo}" if ultimo > primero[k] else str(primero[k]),
+                       "t": mmss(a - pad), "notas": n, "notas_s": round(n / dur, 2),
+                       "cambios_posicion_s": round(cambios / dur, 2),
+                       "por_reataque_pct": int(round(100 * float(reat[dentro].mean()))) if n else 0})
+    con_notas = [f for f in frases if f["notas"]] or frases[:1]
+    exigentes = [f for f in con_notas if f["notas_s"] >= UMBRAL_NOTAS_S or f["cambios_posicion_s"] >= UMBRAL_CAMBIOS_S]
+    densa = max(con_notas, key=lambda f: f["notas_s"]) if con_notas else None
+    movida = max(con_notas, key=lambda f: f["cambios_posicion_s"]) if con_notas else None
+    n_exig = sum(f["notas"] for f in exigentes)
+    return {
+        "umbral_notas_s": UMBRAL_NOTAS_S, "umbral_cambios_posicion_s": UMBRAL_CAMBIOS_S,
+        "notas_s_mediana": round(float(np.median([f["notas_s"] for f in con_notas])), 2) if con_notas else 0,
+        "notas_s_max": densa["notas_s"] if densa else 0, "frase_mas_densa": densa and (densa["compases"], densa["t"]),
+        "cambios_posicion_s_mediana": round(float(np.median([f["cambios_posicion_s"] for f in con_notas])), 2)
+                                      if con_notas else 0,
+        "cambios_posicion_s_max": movida["cambios_posicion_s"] if movida else 0,
+        "frase_mas_movida": movida and (movida["compases"], movida["t"]),
+        "frases": len(con_notas), "frases_exigentes": len(exigentes),
+        "por_reataque_pct": int(round(100 * float(reat.mean()))) if len(reat) else 0,
+        "por_reataque_en_exigentes_pct": int(round(sum(f["notas"] * f["por_reataque_pct"] for f in exigentes)
+                                                   / max(n_exig, 1))),
+        "sugerir_alt_bass": bool(exigentes) and len(exigentes) >= UMBRAL_ALT_BASS * len(con_notas),
+        "por_frase": frases,
+    }
+
+
+def texto_jugabilidad(j, con_alt_bass):
+    """The playability block of informe.txt."""
+    if not j or not j.get("frases"):
+        return ""
+    d, m = j["frase_mas_densa"], j["frase_mas_movida"]
+    txt = (T("JUGABILIDAD (por frase)", "PLAYABILITY (per phrase)")
+           + T(f": {j['notas_s_mediana']:.1f} notas/s de mediana, máx. {j['notas_s_max']:.1f} (compases {d[0]}, {d[1]})",
+               f": {j['notas_s_mediana']:.1f} notes/s median, max {j['notas_s_max']:.1f} (bars {d[0]}, {d[1]})")
+           + T(f" | cambios de posición: {j['cambios_posicion_s_mediana']:.1f}/s de mediana, "
+               f"máx. {j['cambios_posicion_s_max']:.1f}/s (compases {m[0]}, {m[1]})\n",
+               f" | position changes: {j['cambios_posicion_s_mediana']:.1f}/s median, "
+               f"max {j['cambios_posicion_s_max']:.1f}/s (bars {m[0]}, {m[1]})\n"))
+    exig = [f for f in j["por_frase"] if f["notas"] and (f["notas_s"] >= j["umbral_notas_s"]
+                                                         or f["cambios_posicion_s"] >= j["umbral_cambios_posicion_s"])]
+    if not exig:
+        return txt + T("  Ninguna frase exigente (desde {0:.0f} notas/s o {1:.0f} cambio de posición/s).\n",
+                       "  No demanding phrase (from {0:.0f} notes/s or {1:.0f} position change/s).\n").format(
+                           j["umbral_notas_s"], j["umbral_cambios_posicion_s"])
+    lista = ", ".join(f"{f['compases']} ({f['t']})" for f in exig[:8]) + (
+        T(f" y {len(exig) - 8} más", f" and {len(exig) - 8} more") if len(exig) > 8 else "")
+    txt += T(f"  Frases exigentes (desde {j['umbral_notas_s']:.0f} notas/s o {j['umbral_cambios_posicion_s']:.0f} cambio "
+             f"de posición/s): {len(exig)} de {j['frases']}, compases {lista}\n",
+             f"  Demanding phrases (from {j['umbral_notas_s']:.0f} notes/s or {j['umbral_cambios_posicion_s']:.0f} position "
+             f"change/s): {len(exig)} of {j['frases']}, bars {lista}\n")
+    if j["sugerir_alt_bass"]:
+        txt += (T("  -> Si se te atragantan, prueba el arreglo simplificado ('Alt. Bass' en el juego).\n",
+                  "  -> If they're too hard, try the simplified arrangement ('Alt. Bass' in the game).\n")
+                if con_alt_bass else
+                T("  -> Si se te atragantan, crea el arreglo simplificado ('Alt. Bass'): tecla e en auto-cdlc.bat, o\n"
+                  "     process.bat --regenerate \"output\\<carpeta>\" --simple beat\n",
+                  "  -> If they're too hard, add the simplified arrangement ('Alt. Bass'): key e in auto-cdlc.bat, or\n"
+                  "     process.bat --regenerate \"output\\<folder>\" --simple beat\n"))
+    if j["por_reataque_en_exigentes_pct"] >= UMBRAL_REATAQUE_PCT:
+        txt += T(f"  -> En esas frases, el {j['por_reataque_en_exigentes_pct']} % de las notas sale de partir notas repetidas. "
+                 "Si en el disco\n     suena una nota larga, prueba split_repeated = no o sube reattack_threshold_db en config.txt.\n",
+                 f"  -> In those phrases, {j['por_reataque_en_exigentes_pct']} % of the notes come from splitting repeated notes. "
+                 "If the record\n     has one long note there, try split_repeated = no or raise reattack_threshold_db in config.txt.\n")
+    return _lanzadores(txt)
+
+
+# ---------------- per-bar confidence map (roadmap A4) ----------------
+MOTIVOS_COMPAS = {"pulso": ("pulso dudoso", "unsure beat"), "tiempo1": ("tiempo 1 dudoso", "doubtful downbeat"),
+                  "irregular": ("compás irregular", "odd bar"), "rejilla": ("notas fuera de la rejilla", "notes off the grid"),
+                  "tono": ("tono del bajo poco claro", "unclear bass pitch")}
+COMPAS_IBI_DESVIO = 0.2     # a beat interval more than 20 % off the local one: unsure beat
+COMPAS_AMBIGUAS = 0.6       # 60 % of a bar's notes (at least 3) halfway between two 16ths: notes off the grid
+COMPAS_SIN_TONO = 0.5      # half of a bar's notes (at least 2) with no measured pitch: unclear bass pitch
+
+
+def motivo_compas_txt(codigo):
+    return T(*MOTIVOS_COMPAS.get(codigo, (codigo, codigo)))
+
+
+def confianza_compases(grid, compases, completo, pad, metro, notas, desfase, act, fase_aplicada, extra_notas, beats):
+    """The song-level warnings of motivos_revisar, bar by bar: where the beat was guessed or is uneven, where the
+    downbeat isn't the strongest beat of its bar, odd bars, bars whose notes don't sit on the 16th grid and bars
+    where the bass pitch could hardly be measured. Bar numbers are the .gp5's (bar 1 = the empty COUNT bar)."""
+    puestos = np.array((DIAG.get("deteccion_pulso") or {}).get("beats_puestos_s") or [])
+    ibi = np.diff(completo)
+    pos_notas = np.array([posicion_en_grid(grid, t0 + desfase) + 4 for t0, _, _ in notas])   # beats, with COUNT
+    err = (pos_notas * 4) - np.round(pos_notas * 4)
+    sin_tono = set((extra_notas or {}).get("sin_tono") or [])
+    nota_sin_tono = np.array([t0 in sin_tono for t0, _, _ in notas], dtype=bool)
+    # the grid is extended before the first detected beat and after the last one: bars out there are guessed
+    primero_real, ultimo_real = (float(beats[0]), float(beats[-1])) if len(beats) else (np.inf, -np.inf)
+    por_compas, mapa = [], [" "]
+    for i in range(1, len(compases)):
+        b, n = compases[i]
+        ta, tb = completo[b] - pad, completo[min(b + n, len(completo) - 1)] - pad
+        en_compas = (pos_notas >= b - 1e-6) & (pos_notas < b + n - 1e-6)
+        n_notas = int(en_compas.sum())
+        motivos = []
+        local = float(np.median(ibi[max(0, b - 8):b + n + 8]))
+        desvio = np.abs(ibi[b:b + n] / max(local, 1e-6) - 1)
+        sin_beats = tb <= primero_real or ta >= ultimo_real
+        rellenado = len(puestos) and bool(((puestos >= ta - 0.01) & (puestos < tb - 0.01)).any())
+        if (len(desvio) and desvio.max() > COMPAS_IBI_DESVIO) or rellenado or (sin_beats and n_notas):
+            motivos.append("pulso")
+        if act is not None and not fase_aplicada and n >= 2 and not sin_beats:
+            fr = [int(round((completo[b + k] - pad) * 100)) for k in range(n)]
+            if all(0 <= f < len(act) for f in fr):
+                a_ = [float(act[max(0, f - 2):f + 3, 1].max()) for f in fr]
+                if int(np.argmax(a_)) != 0:
+                    motivos.append("tiempo1")
+        if n != metro:
+            motivos.append("irregular")
+        if n_notas >= 3 and float(np.mean(np.abs(err[en_compas]) > 0.35)) >= COMPAS_AMBIGUAS:
+            motivos.append("rejilla")
+        if n_notas >= 2 and float(nota_sin_tono[en_compas].mean()) >= COMPAS_SIN_TONO:
+            motivos.append("tono")
+        mapa.append(str(min(2, len(motivos))))
+        if motivos:
+            por_compas.append({"compas": i + 1, "t": mmss(ta), "notas": n_notas, "motivos": motivos})
+    return {"compases": len(compases) - 1, "dudosos": len(por_compas), "mapa": "".join(mapa),
+            "por_compas": por_compas}
+
+
+def texto_compases(cc, maximo=12):
+    """The 'bars worth checking' block of informe.txt: consecutive bars with the same warnings go together."""
+    if not cc:
+        return ""
+    if not cc["dudosos"]:
+        return T("COMPASES QUE CONVIENE REVISAR: ninguno\n", "BARS WORTH CHECKING: none\n")
+    grupos = []
+    for d in cc["por_compas"]:
+        g = grupos[-1] if grupos else None
+        if g and g["motivos"] == d["motivos"] and d["compas"] == g["hasta"] + 1:
+            g["hasta"] = d["compas"]
+        else:
+            grupos.append({"desde": d["compas"], "hasta": d["compas"], "t": d["t"], "motivos": d["motivos"]})
+    txt = T(f"COMPASES QUE CONVIENE REVISAR: {cc['dudosos']} de {cc['compases']}\n",
+            f"BARS WORTH CHECKING: {cc['dudosos']} of {cc['compases']}\n")
+    for g in grupos[:maximo]:
+        cuales = (T(f"compás {g['desde']}", f"bar {g['desde']}") if g["desde"] == g["hasta"]
+                  else T(f"compases {g['desde']}-{g['hasta']}", f"bars {g['desde']}-{g['hasta']}"))
+        txt += f"  {cuales} ({g['t']}): " + ", ".join(motivo_compas_txt(m) for m in g["motivos"]) + "\n"
+    if len(grupos) > maximo:
+        txt += T(f"  ... y {len(grupos) - maximo} más (todos en diagnostico.json)\n",
+                 f"  ... and {len(grupos) - maximo} more (all in diagnostico.json)\n")
+    txt += T("  -> Compruébalos con _clics.mp3 (pulso y compases) y _AB.mp3 (notas). El minuto es el de la canción original.\n",
+             "  -> Check them with _clics.mp3 (beat and bars) and _AB.mp3 (notes). The minute is the original song's.\n")
+    return txt
+
+
 def procesar(ruta, salida, forzar):
     import librosa, pretty_midi, soundfile as sf
     nombre, dest, artista, titulo, fuente, etiquetas = destino(ruta, salida)
@@ -2325,7 +2525,7 @@ def procesar(ruta, salida, forzar):
         grid, barras, bpm, conf, irregulares, metro = construir_grid(beats, act, duracion, act_alt)
         marca("beats_y_compases")
         log(T("  [3/6] Transcribiendo notas...", "  [3/6] Transcribing notes..."))
-        y, notas, n_ataques, n_cqt, cents, pua, pitches_pyin = transcribir(bajo, 60.0 / bpm / 4)
+        y, notas, n_ataques, n_cqt, cents, pua, pitches_pyin, extra_notas = transcribir(bajo, 60.0 / bpm / 4)
         marca("transcribir")
         if not notas:
             raise RuntimeError(T("no se ha detectado ninguna nota de bajo", "no bass notes detected"))
@@ -2390,6 +2590,12 @@ def procesar(ruta, salida, forzar):
         cents_aplicado = cents if abs(cents) >= UMBRAL_CENTS else 0.0
         info_xml = escribir_xml_rs(xml_path, completo, compases, tab, cuerdas, cents_aplicado,
                                    es_pua(pua), meta, duracion_ogg)
+        # playability per phrase (B11a) and the per-bar confidence map (A4)
+        slots_reataque = {int(round(posicion_en_grid(grid, t + desfase) * 4)) for t in extra_notas["cortes"]}
+        DIAG["jugabilidad"] = jugabilidad(tab, compases, completo, info_xml, slots_reataque, pad)
+        act_usada = act_alt if (DIAG.get("beats") or {}).get("activacion_tiempo_1") == "beat_this_doble" else act
+        DIAG["compases_dudosos"] = confianza_compases(grid, compases, completo, pad, metro, notas, desfase, act_usada,
+                                                      info_fase.get("aplicada"), extra_notas, beats)
         con_pua = es_pua(pua)
         if VELOCIDAD_AUTO:
             # proporcional al tempo: a 120 BPM la base; a 60 la mitad, a 180 vez y media (con límites para
@@ -2569,7 +2775,9 @@ def procesar(ruta, salida, forzar):
                + txt_afin + txt_cents + txt_pua + T("TONO DEL BAJO EN EL JUEGO", "IN-GAME BASS TONE") + f": {origen_tono}\n"
                + T("VELOCIDAD DE SCROLL", "SCROLL SPEED") + f": {txt_vel}\n"
                + T("ARREGLO SIMPLIFICADO", "SIMPLIFIED ARRANGEMENT") + f": {txt_simple}\n"
-               + T("LETRA", "LYRICS") + f": {txt_letra}\n\n"
+               + T("LETRA", "LYRICS") + f": {txt_letra}\n"
+               + texto_jugabilidad(DIAG.get("jugabilidad"), xml_simple is not None)
+               + texto_compases(DIAG.get("compases_dudosos")) + "\n"
                + T("Tempo mediano", "Median tempo") + f": {bpm:.1f} BPM | {T('compás', 'time signature')}: {metro}/4"
                + (T(" (ternario: 3/4 o 6/8)", " (triple: 3/4 or 6/8)") if metro == 3 else "")
                + f" | {T('confianza del tiempo 1', 'downbeat confidence')}: {conf*100:.0f}%\n"

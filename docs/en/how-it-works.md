@@ -81,7 +81,22 @@ progress. Each repetition gets its *heroLevels* (easy, medium and hard); without
 - **Simplified arrangement**: the notes up to the chosen rhythmic level, held until the next one, with its
   own dynamic difficulty. It's marked as an alternative arrangement.
 
-## 8. Project and build
+## 8. Reliability, playability and the bar map
+
+- **Reliability** of the whole song (high, medium or low) from the warnings in the diagnostics: unsteady
+  beat, doubtful downbeat, 5 or more odd bars, notes that don't fit the grid, barely measurable pitch.
+- **Bar map** (`compases_dudosos` in `diagnostico.json`): the same warnings bar by bar. Unsure beat: a beat
+  interval more than 20 % off the local one, beats added to fill a gap, or notes where no beat was
+  detected. Doubtful downbeat: the downbeat activation of another beat of the bar is higher (not checked
+  when the bars were shifted by the bass). Notes off the grid: at least 3 notes and 60 % of them more than
+  0.35 of a 16th away from it. Unclear pitch: half of the notes (at least 2) with no pYIN pitch and no
+  confident CREPE pitch (their pitch comes from the CQT fallback).
+- **Playability** (`jugabilidad`): notes per second and anchor (hand position) changes per second in each
+  phrase of the arrangement, and the share of notes that came from splitting repeated notes. A phrase is
+  demanding from 6 notes/s or 1 change/s; with a quarter of the phrases demanding, the report suggests the
+  simplified arrangement.
+
+## 9. Project and build
 
 The program writes:
 

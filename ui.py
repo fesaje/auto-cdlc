@@ -86,6 +86,27 @@ def canciones(salida):
     return filas
 
 
+def mapa_compases(cc, ancho=30):
+    """Per-bar confidence map (diagnostico.json, since 0.7): one square per bar, green if nothing looks wrong,
+    yellow with one warning, red with two or more. Bar 1 is the empty COUNT bar. Lines start with their bar."""
+    if not cc or not cc.get("mapa"):
+        return ""
+    colores = {"0": "green", "1": "yellow", "2": "red"}
+    m = cc["mapa"]
+    lineas = [T(f"[b]Compases[/b]: {cc.get('dudosos', 0)} de {cc.get('compases', len(m) - 1)} para revisar "
+                "[dim](verde bien, amarillo y rojo: mira el informe)[/dim]",
+                f"[b]Bars[/b]: {cc.get('dudosos', 0)} of {cc.get('compases', len(m) - 1)} worth checking "
+                "[dim](green fine, yellow and red: see the report)[/dim]")]
+    for i in range(0, len(m), ancho):
+        celdas = ""
+        for k, ch in enumerate(m[i:i + ancho]):
+            if k and k % 10 == 0:
+                celdas += " "
+            celdas += f"[{colores[ch]}]■[/]" if ch in colores else "[dim]·[/]"
+        lineas.append(f"{i + 1:>4} {celdas}")
+    return "\n".join(lineas)
+
+
 # Songs table columns: (key, Spanish label, English label). The key is also what the column sorts by.
 COLUMNAS = [("artista", "Artista", "Artist"), ("album", "Álbum", "Album"), ("titulo", "Canción", "Song"),
             ("fiabilidad", "Fiab.", "Rel."), ("bpm", "BPM", "BPM"), ("metro", "Compás", "Time"),
@@ -569,6 +590,9 @@ class AutoCdlc(App):
         texto = ""
         if f["motivos"]:
             texto += "[yellow]" + T("Revisar: ", "Check: ") + ", ".join(f["motivos"]) + "[/yellow]\n\n"
+        mapa = mapa_compases((f["info"]["diag"] or {}).get("compases_dudosos"))
+        if mapa:
+            texto += mapa + "\n\n"
         inf = f["carpeta"] / "informe.txt"
         if inf.exists():
             from rich.markup import escape

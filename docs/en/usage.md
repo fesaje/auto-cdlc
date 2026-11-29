@@ -183,6 +183,19 @@ about 10 KB per song. It helps find the cases where the program fails and improv
 
 ## Checking the result
 
+`informe.txt` has two blocks that tell you where to look (since 0.7):
+
+- **Playability**: notes per second and hand position changes per second in each phrase (4 bars), with the
+  phrases that are demanding (from 6 notes/s or 1 position change/s). When a quarter of the phrases or more
+  are, it suggests the simplified arrangement. If many notes of those phrases come from splitting repeated
+  notes, it says so: if the record has one long note there, try `split_repeated = no` or a higher
+  `reattack_threshold_db`.
+- **Bars worth checking**: the bars where something looks wrong, with their minute in the original song:
+  unsure beat (uneven, or filled in because the beat tracker went quiet), doubtful downbeat (another beat of
+  the bar is stronger), odd bar, notes off the grid (most halfway between two 16ths, typical of swing and
+  triplets) and unclear bass pitch (most notes with a pitch neither pYIN nor CREPE could measure). The
+  interface shows the same as a coloured map, one square per bar.
+
 1. Listen to `_clics.mp3`: the clicks should follow the drums and the high click should land on the
    downbeat. If the report says "tiempo 1 dudoso" (doubtful downbeat), start here.
 2. Listen to `_AB.mp3` with headphones:
@@ -204,7 +217,8 @@ It works with the mouse or the keyboard and has three tabs:
 
 - **Songs**: every processed song by artist, album and title (click a column header to sort by it, press
   **/** to filter) with its reliability, BPM, tuning, tone, pick, scroll speed and
-  arrangement. Select one to see its report. Keys: **e** retouch (tone, pick, speed… see below), **b**
+  arrangement. Select one to see its report, under a map of its bars (green fine, yellow or red worth
+  checking). Keys: **e** retouch (tone, pick, speed… see below), **b**
   build the `.psarc` again, **o** open its folder, **c** play the clicks, **a** play the A/B, **r** refresh.
 - **Batch**: the songs in `input` and its subfolders, grouped by artist and album (from the tags), each
   marked new, processed, failed before or no bass. New ones come ticked. **Space** ticks the line under the

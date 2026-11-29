@@ -50,7 +50,7 @@ En su carpeta dentro de `output`:
   coinciden, la tab está mal.
 - **`_clics.mp3`**: la canción con un clic en cada tiempo, más agudo en el 1. Si el clic agudo no cae al
   principio del compás, los compases están corridos.
-- **`informe.txt`**: afinación, compás, tono, letra y avisos.
+- **`informe.txt`**: afinación, compás, tono, letra, avisos, jugabilidad y los compases que conviene revisar.
 
 ### Me cuesta mucho tocarla
 - Baja `start_difficulty` (o contesta más bajo cuando lo pregunta): la canción empieza con menos notas y

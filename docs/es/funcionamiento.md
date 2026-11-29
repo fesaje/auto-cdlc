@@ -83,7 +83,23 @@ progreso. Cada repetición lleva sus *heroLevels* (fácil, medio y difícil), si
 - **Arreglo simplificado**: las notas hasta el nivel rítmico elegido, mantenidas hasta la siguiente, y
   con su propia dificultad dinámica. Va marcado como arreglo alternativo.
 
-## 8. Proyecto y compilación
+## 8. Fiabilidad, jugabilidad y mapa de compases
+
+- **Fiabilidad** de la canción entera (alta, media o baja) por los avisos del diagnóstico: pulso
+  inestable, tiempo 1 dudoso, 5 o más compases irregulares, notas que no encajan en la rejilla, tono apenas
+  medible.
+- **Mapa de compases** (`compases_dudosos` en `diagnostico.json`): los mismos avisos, compás a compás. Pulso
+  dudoso: un intervalo entre beats que se aparta más de un 20 % del de alrededor, beats añadidos para
+  rellenar un hueco, o notas donde no se detectó ningún beat. Tiempo 1 dudoso: la activación de tiempo 1
+  de otro tiempo del compás es mayor (no se mira si los compases se corrieron por el bajo). Notas fuera de la
+  rejilla: al menos 3 notas y el 60 % a más de 0,35 semicorcheas de ella. Tono poco claro: la mitad de las
+  notas (al menos 2) sin tono de pYIN ni tono seguro de CREPE (su tono sale del respaldo CQT).
+- **Jugabilidad** (`jugabilidad`): notas por segundo y cambios de ancla (posición de la mano) por segundo
+  en cada frase del arreglo, y qué parte de las notas salió de partir notas repetidas. Una frase es
+  exigente desde 6 notas/s o 1 cambio/s; si lo es una cuarta parte de las frases, el informe sugiere el
+  arreglo simplificado.
+
+## 9. Proyecto y compilación
 
 Se escribe:
 
