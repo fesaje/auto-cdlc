@@ -10,7 +10,8 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 - **0.8.4** (sin publicar todavía): afinación. pYIN apenas oye las notas más graves, así que canciones en
   Drop C# salían en Eb o Drop D con muchas notas subidas de octava (Stone: 333 de 721 en el banco). Ahora, si
   las notas finales tienen al menos un 3 % por debajo de la nota grave repetida, compiten también las
-  afinaciones que llegan a ellas.
+  afinaciones que llegan a ellas. El diagnóstico guarda además cuánto más fuertes son los graves en un canal
+  (`graves_izq_menos_der_db`), para ver con el banco si distingue las mezclas antiguas con el bajo a un lado.
 - **0.8.3**:
   - Instalador: si encuentra una sola carpeta `dlc` de Rocksmith, al pulsar Intro la elige, así las canciones
     salen directamente en el juego (0 = carpeta `psarc` de auto-cdlc). Si hay varias, Intro sigue dejando la

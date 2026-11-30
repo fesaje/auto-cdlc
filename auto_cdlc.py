@@ -603,12 +603,31 @@ def separar_bajo(wav_mezcla, tmp):
     return bajo, [p for p in salidas if p != bajo]
 
 
-def separar_por_canal(mezcla, tmp, dif_antes):
-    """Separates the left and the right channel of the mix on their own (each doubled to stereo). Returns
+def equilibrio_graves(wav):
+    """Low end (under 150 Hz) of the left channel minus the right one, in dB, of the mix. Near 0 in modern
+    mixes; away from it when the bass sits on one side (1960s stereo). None if mono or unreadable. (The
+    separated bass comes out centred, so it can't tell.)"""
+    try:
+        import soundfile as sf
+        from scipy.signal import butter, sosfilt
+        y, sr = sf.read(str(wav), always_2d=True)
+        if y.shape[1] < 2:
+            return None
+        sos = butter(4, 150, btype="low", fs=sr, output="sos")
+        g = sosfilt(sos, y[:, :2], axis=0)
+        e = np.sqrt((g ** 2).mean(axis=0)) + 1e-9
+        return round(float(20 * np.log10(e[0] / e[1])), 1)
+    except Exception:
+        return None
+
+
+def separar_por_canal(mezcla, tmp, dif_antes, canales=("izquierdo", "derecho"), margen=10):
+    """Separates the left and/or the right channel of the mix on their own (each doubled to stereo). Returns
     (bass stem, other stems, 'izquierdo'/'derecho', dB below the mix) for the one with the most bass, if it beats
-    the stereo try by 10 dB and is above the no-bass threshold; else None."""
+    the stereo try by `margen` dB and is above the no-bass threshold; else None."""
     mejor = None
-    for canal, filtro in (("izquierdo", "pan=stereo|c0=c0|c1=c0"), ("derecho", "pan=stereo|c0=c1|c1=c1")):
+    filtros = {"izquierdo": "pan=stereo|c0=c0|c1=c0", "derecho": "pan=stereo|c0=c1|c1=c1"}
+    for canal, filtro in ((k, filtros[k]) for k in canales):
         d = Path(tmp) / f"canal_{canal}"
         d.mkdir(exist_ok=True)
         wav = d / "mezcla.wav"
@@ -622,7 +641,7 @@ def separar_por_canal(mezcla, tmp, dif_antes):
         DIAG.setdefault("separacion_por_canal", {})[canal] = dif
         if dif is not None and (mejor is None or dif > mejor[3]):
             mejor = (b, r, canal, dif)
-    if mejor and mejor[3] >= -35 and mejor[3] >= dif_antes + 10:
+    if mejor and mejor[3] >= -35 and mejor[3] >= dif_antes + margen:
         return mejor
     return None
 
@@ -2817,6 +2836,9 @@ def procesar(ruta, salida, forzar):
         DIAG["modelo_separacion"] = MODELO_BAJO
         DIAG["sonoridad"] = sonoridades(mezcla, bajo)
         dif = DIAG["sonoridad"].get("bajo_respecto_mezcla_db")
+        # measured only (0.8.4): to learn from the bench whether a one-sided low end tells the 1960s mixes apart
+        balance = equilibrio_graves(mezcla)
+        DIAG["sonoridad"]["graves_izq_menos_der_db"] = balance
         if dif is not None and dif < -35:
             # old stereo mixes put the bass on one side only (the Ramones' first album): before giving up, each
             # channel is separated on its own (doubled to stereo) and the louder bass is kept
@@ -2825,8 +2847,8 @@ def procesar(ruta, salida, forzar):
             otro = separar_por_canal(mezcla, tmp, dif)
             if otro:
                 bajo, resto_mezcla, canal, dif2 = otro
-                DIAG["sonoridad"] = sonoridades(mezcla, bajo)
-                DIAG["sonoridad"]["canal_separado"] = canal
+                DIAG["sonoridad"] = {**sonoridades(mezcla, bajo), "graves_izq_menos_der_db": balance,
+                                     "canal_separado": canal, "bajo_estereo_db": dif}
                 dif = DIAG["sonoridad"].get("bajo_respecto_mezcla_db")
                 log(T(f"  Con el canal {canal} sale bajo ({-dif:.0f} dB por debajo de la mezcla).",
                       f"  The {canal} channel has bass ({-dif:.0f} dB below the mix)."))

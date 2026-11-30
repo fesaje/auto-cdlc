@@ -10,6 +10,8 @@ files: code, configuration, README and installers.
 - **0.8.4** (not published yet): tuning. pYIN hardly hears the lowest notes, so songs in Drop C# were
   given Eb or Drop D and a lot of their notes were moved up an octave (Stone: 333 of 721 in the bench). Now,
   if the final notes have at least 3 % below the repeated low note, the tunings that reach them compete too.
+  The diagnostics also keep how much louder the low end is on one channel (`graves_izq_menos_der_db`), to learn
+  from the bench whether it tells apart old mixes with the bass on one side.
 - **0.8.3**:
   - Installer: if it finds a single Rocksmith `dlc` folder, pressing Enter chooses it, so the songs show up
     straight in the game (0 = auto-cdlc's `psarc` folder). With several, Enter still keeps the `psarc` folder.
