@@ -16,7 +16,7 @@ in `output/album_settings.json`.
 
 MDX-Net model **kuielab_b_bass**, run with
 [audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (ONNX on CPU). If the separated
-bass is 35 dB or more below the mix, the song has no bass and is skipped. With `no_bass_version = yes`,
+bass is 35 dB or more below the mix, each channel is first separated on its own (old stereo mixes put the bass on one side only) and the louder bass is kept; if that fails too, the song has no bass and is skipped. With `no_bass_version = yes`,
 the rest of the mix (MDX's "No Bass" stem, or the sum of the other Demucs stems) is kept, with the same
 lead-in silence as the game audio, for the no-bass version: a second project with the same arrangements,
 its own title and DLC key.

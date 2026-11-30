@@ -16,6 +16,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     solo se usa si un artista gana con claridad (Queen en Seaside Rendezvous; Good Company sigue como
     "Desconocido": hay demasiadas versiones de la misma duración). El informe avisa de que se ha buscado; la
     respuesta se guarda en `artists_found.json`.
+  - Canciones que salían "sin bajo" aunque se oye (Blitzkrieg Bop de los Ramones en el banco): antes de
+    rendirse se separa cada canal estéreo por su lado y se queda el bajo más fuerte. Solo tardan más las
+    canciones que se iban a saltar.
 - **0.8.2**: la interfaz ya no parece colgada mientras arranca.
   - `auto-cdlc.bat` (y `.sh`) dice qué está haciendo antes de abrir la ventana: comprobar si hay versión
     nueva y luego abrir.

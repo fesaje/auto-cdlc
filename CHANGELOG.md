@@ -14,6 +14,9 @@ files: code, configuration, README and installers.
     artist is now looked up online by title and length (±3 s) when the song is processed, and used only when one
     artist clearly wins (Queen for Seaside Rendezvous; Good Company stays "Unknown": too many covers of the
     same length). The report says it was looked up; the answer is kept in `artists_found.json`.
+  - Songs that came out as "no bass" with a bass you can hear (the Ramones' Blitzkrieg Bop in the bench):
+    before giving up, each stereo channel is separated on its own and the louder bass is kept. Only songs that
+    would be skipped take this extra time.
 - **0.8.2**: the interface no longer looks stuck while it starts.
   - `auto-cdlc.bat` (and `.sh`) says what it is doing before the window opens: checking for a new version,
     then opening.

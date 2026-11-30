@@ -603,6 +603,30 @@ def separar_bajo(wav_mezcla, tmp):
     return bajo, [p for p in salidas if p != bajo]
 
 
+def separar_por_canal(mezcla, tmp, dif_antes):
+    """Separates the left and the right channel of the mix on their own (each doubled to stereo). Returns
+    (bass stem, other stems, 'izquierdo'/'derecho', dB below the mix) for the one with the most bass, if it beats
+    the stereo try by 10 dB and is above the no-bass threshold; else None."""
+    mejor = None
+    for canal, filtro in (("izquierdo", "pan=stereo|c0=c0|c1=c0"), ("derecho", "pan=stereo|c0=c1|c1=c1")):
+        d = Path(tmp) / f"canal_{canal}"
+        d.mkdir(exist_ok=True)
+        wav = d / "mezcla.wav"
+        try:
+            ffmpeg("-i", str(mezcla), "-af", filtro, str(wav))
+            b, r = separar_bajo(wav, d)
+            dif = sonoridades(mezcla, b).get("bajo_respecto_mezcla_db")
+        except Exception as ex:
+            DIAG.setdefault("avisos", []).append(f"separar canal {canal}: {ex}"[:200])
+            continue
+        DIAG.setdefault("separacion_por_canal", {})[canal] = dif
+        if dif is not None and (mejor is None or dif > mejor[3]):
+            mejor = (b, r, canal, dif)
+    if mejor and mejor[3] >= -35 and mejor[3] >= dif_antes + 10:
+        return mejor
+    return None
+
+
 def pista_sin_bajo(resto, destino_wav):
     """The song without bass (roadmap A1): MDX's 'No Bass' stem, or the sum of Demucs' other stems."""
     import soundfile as sf
@@ -2781,6 +2805,20 @@ def procesar(ruta, salida, forzar):
         DIAG["modelo_separacion"] = MODELO_BAJO
         DIAG["sonoridad"] = sonoridades(mezcla, bajo)
         dif = DIAG["sonoridad"].get("bajo_respecto_mezcla_db")
+        if dif is not None and dif < -35:
+            # old stereo mixes put the bass on one side only (the Ramones' first album): before giving up, each
+            # channel is separated on its own (doubled to stereo) and the louder bass is kept
+            log(T("  Casi no sale bajo; pruebo a separar cada canal por su lado...",
+                  "  Hardly any bass came out; trying each channel on its own..."))
+            otro = separar_por_canal(mezcla, tmp, dif)
+            if otro:
+                bajo, resto_mezcla, canal, dif2 = otro
+                DIAG["sonoridad"] = sonoridades(mezcla, bajo)
+                DIAG["sonoridad"]["canal_separado"] = canal
+                dif = DIAG["sonoridad"].get("bajo_respecto_mezcla_db")
+                log(T(f"  Con el canal {canal} sale bajo ({-dif:.0f} dB por debajo de la mezcla).",
+                      f"  The {canal} channel has bass ({-dif:.0f} dB below the mix)."))
+            marca("separar_por_canal")
         if dif is not None and dif < -35:
             # en las canciones normales el bajo separado queda entre 6 y 18 dB por debajo de la mezcla;
             # a -35 dB o menos lo que se ha separado es ruido: la tablatura saldría inventada
