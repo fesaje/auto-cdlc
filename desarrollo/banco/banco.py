@@ -436,7 +436,8 @@ def cmd_run(a):
     if not audio.is_dir() or not any(audio.glob("*.ogg")):
         raise SystemExit(T("No hay canciones en el banco: ejecuta antes preparar.bat (o banco.py prepare).",
                            "The bench has no songs: run preparar.bat (or banco.py prepare) first."))
-    etiqueta = a.label or (f"{c.VERSION}-{a.separation}" if a.separation else c.VERSION)
+    etiqueta = a.label or "-".join([c.VERSION] + ([a.separation] if a.separation else [])
+                                   + ([a.fingering] if a.fingering else []))
     salida = DATOS / "outputs" / etiqueta
     n = len(list(audio.glob("*.ogg")))
     print(T(f"Procesando {n} canciones con auto-cdlc {c.VERSION} en {salida}\n"
@@ -445,7 +446,8 @@ def cmd_run(a):
             f"(about 3-4 minutes each; no .psarc is built and nothing is sent)"), flush=True)
     orden = [sys.executable, str(RAIZ / "auto_cdlc.py"), str(audio), "--output", str(salida), "--no-psarc",
              "--offline", "--no-questions", "--no-update", "--force", "--send", "no",
-             "--onset-detector", a.onset_detector] + (["--separation", a.separation] if a.separation else [])
+             "--onset-detector", a.onset_detector] + (["--separation", a.separation] if a.separation else []) \
+        + (["--fingering", a.fingering] if a.fingering else [])
     entorno = dict(os.environ, PYTHONUTF8="1")
     entorno.pop("AUTO_CDLC_BAT", None)
     r = subprocess.run(orden, cwd=str(RAIZ), env=entorno)
@@ -746,11 +748,15 @@ def cmd_idmt(a):
         cuerdas = [23, 28, 33, 38] if min(r["midi"] for r in ref) < 28 else [28, 33, 38, 43]
         q = [[2 * i, 2 * i + 1, r["midi"]] for i, r in enumerate(ref)]
         qa, _ = c.ajustar_a_rango(q, cuerdas)
-        tab, _ = c.digitar(qa, list(reversed(cuerdas)))
         base = 0 if cuerdas[0] == 28 else -1        # BEAD: XML string 0 is the B
         ok = [r["string"] is not None for r in ref]
-        bien = sum(1 for r, n, v in zip(ref, tab, ok) if v and (4 - n[3]) + base == r["string"] and n[4] == r["fret"])
-        fila = {"track": an.stem, "notes": len(ref), "fingering_ok": round(bien / max(sum(ok), 1), 4)}
+        fila = {"track": an.stem, "notes": len(ref)}
+        # both fingerings, so B6 (hand) is compared with the one in use (classic) on the same notes
+        for modo, col in (("classic", "fingering_ok"), ("hand", "fingering_ok_hand")):
+            tab, _ = c.digitar(qa, list(reversed(cuerdas)), modo)
+            bien = sum(1 for r, n, v in zip(ref, tab, ok)
+                       if v and (4 - n[3]) + base == r["string"] and n[4] == r["fret"])
+            fila[col] = round(bien / max(sum(ok), 1), 4)
         if a.notes:
             wav = next((p for p in an.parent.glob(an.stem.split("_annotation")[0] + "*.wav")), None) \
                 or next(iter(sorted(an.parent.glob("*.wav"))), None)
@@ -767,8 +773,9 @@ def cmd_idmt(a):
         print(json.dumps(fila, ensure_ascii=False), flush=True)
     if not filas:
         raise SystemExit(f"No IDMT annotations with string and fret found in {a.folder}")
-    total = {"tracks": len(filas),
-             "fingering_ok": round(sum(f["fingering_ok"] * f["notes"] for f in filas) / sum(f["notes"] for f in filas), 4)}
+    total = {"tracks": len(filas)}
+    for col in ("fingering_ok", "fingering_ok_hand"):
+        total[col] = round(sum(f[col] * f["notes"] for f in filas) / sum(f["notes"] for f in filas), 4)
     if a.notes and any("notes_f" in f for f in filas):
         total["notes_f"] = round(float(np.mean([f["notes_f"] for f in filas if "notes_f" in f])), 4)
     print("TOTAL", json.dumps(total))
@@ -807,6 +814,8 @@ def main():
     s.add_argument("--label", help="name of the result (default: the program's version)")
     s.add_argument("--separation", choices=["mdx", "demucs"],
                    help="bass separation model (default: the one in config.txt, normally mdx)")
+    s.add_argument("--fingering", choices=["classic", "hand"],
+                   help="fingering to measure (default: the one in config.txt); the label gets -hand")
     s.add_argument("--onset-detector", default="mixed", choices=["auto", "mixed", "neural", "librosa"],
                    help="onset detector to measure (default: mixed, the one not yet on by default)")
     a = ap.parse_args()

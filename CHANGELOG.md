@@ -10,6 +10,10 @@ files: code, configuration, README and installers.
 - **0.8.6** (not published yet; roadmap 0.8, step 0 and B6):
   - `--separation mdx|demucs` chooses the separator for one batch. Bench: `banco.py run --separation demucs`
     and `medir_demucs.bat` (result labelled `<version>-demucs`), for the separator experiment (B8).
+  - B6: `fingering = hand` (or `--fingering hand`, also in Settings) chooses strings and frets by following the
+    hand position, one finger per fret: moving the hand costs, stretching beyond four frets costs, open
+    strings are free in low positions. The anchors come from the same hand positions. Off by default
+    (`auto` = `classic`) until the bench compares it with 0.8.5.
 - **0.8.5**: tuning. Drop C# is preferred over C# standard when they are close: in the
   bench, C# standard won narrowly in Stone and Heart Shaped Box, both charted in Drop C# in the game
   (Hypnotize still gets C# standard: there it wins by a wide margin).

@@ -89,6 +89,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `difficulty` | `own` (propia) / `dlcbuilder` / `none` (ninguna) | Tipo de dificultad dinámica (ver abajo). |
 | `start_difficulty` | 0–95 | % de notas con que empieza cada frase. Se pregunta en cada tanda. |
 | `split_repeated`, `reattack_threshold_db` | `yes` / `no`, dB (3) | Cortar las notas repetidas que salen como una larga. |
+| `fingering` | `auto` / `classic` / `hand` | Cómo se elige la cuerda y el traste de cada nota. `auto` (por defecto): la recomendada, de momento `classic` como hasta la 0.8.5. `hand`: sigue la posición de la mano (un dedo por traste), con menos saltos y anclas que cuadran con la digitación (en medida en el banco). También `--fingering`. |
 | `onset_detector` | `auto` / `mixed` / `neural` / `librosa` | Cómo se encuentran los ataques. `auto` (por defecto): el recomendado, de momento `librosa` como antes de la 0.8. `mixed`: librosa más la red de ataques de madmom para partir las notas que se vuelven a pulsar (en medida en el banco). `neural`: solo la red. También `--onset-detector`. |
 | `crepe_pitch` | `yes` / `no` | Tono de cada nota con la red CREPE. |
 | `five_string` | `yes` / `no` (`no`) | Bajo de 5 cuerdas: las canciones que bajan de Mi van en BEAD y no hay que reafinar. |

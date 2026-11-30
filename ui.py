@@ -346,6 +346,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("lyrics", "bool", None, ("Letra en pantalla", "On-screen lyrics")),
     ("split_repeated", "bool", None, ("Partir notas repetidas", "Split repeated notes")),
     ("onset_detector", "select", ["auto", "mixed", "neural", "librosa"], ("Detector de ataques (auto = el recomendado)", "Onset detector (auto = the recommended one)")),
+    ("fingering", "select", ["auto", "classic", "hand"], ("Digitación (auto = la recomendada)", "Fingering (auto = the recommended one)")),
     ("crepe_pitch", "bool", None, ("Tono de las notas con CREPE", "Note pitch with CREPE")),
     ("five_string", "bool", None, ("Bajo de 5 cuerdas (BEAD sin reafinar)", "5-string bass (BEAD without retuning)")),
     ("separation_model", "select", ["mdx", "demucs"], ("Separación del bajo (modelo)", "Bass separation (model)")),

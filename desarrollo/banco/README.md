@@ -35,11 +35,12 @@ On Linux or macOS, the same from the program's folder: `uv run python desarrollo
 | `prepare [FILE] [--all] [--again]` | References and audio from `songs.psarc` (every one found next to a `dlc` folder; it uses the one with the bench songs) or the given `.psarc`; `--all`: every song with bass, not only the 20 |
 | `run [--label NAME]` | Processes the bench audio with this version and scores it |
 | `run --separation demucs` (`medir_demucs.bat`) | The same with the Demucs separator; the result is labelled `<version>-demucs` |
+| `run --fingering hand` | The same with the hand-position fingering (B6); the result is labelled `<version>-hand` |
 | `evaluate [OUTPUT] [--label NAME]` | Scores an output folder that is already processed (default: the latest run) |
 | `compare A.json B.json` | Song by song, the difference between two results |
 | `reference FOLDER corrected.gp5 [--no-bars]` | A hand-corrected `.gp5` as a reference (keep its bars as auto-cdlc wrote them) |
 | `synthetic FOLDER` | References from the synthetic cases of `desarrollo/pruebas/sintetico.py` |
-| `idmt FOLDER [--notes]` | Fingering (and transcription) on IDMT-SMT-Bass-Single-Track |
+| `idmt FOLDER [--notes]` | Fingering (and transcription) on IDMT-SMT-Bass-Single-Track; gives `fingering_ok` (classic) and `fingering_ok_hand` (B6) |
 
 `prepare` needs a cdlc-pack that can extract songs (0.7 or later). If the installed one can't, it downloads
 the latest build once into `datos/cdlc-pack`.
@@ -138,11 +139,12 @@ En Linux o macOS, lo mismo desde la carpeta del programa: `uv run python desarro
 | `prepare [ARCHIVO] [--all] [--again]` | Referencias y audio desde `songs.psarc` (mira todos los que haya junto a una carpeta `dlc` y usa el que tiene las canciones del banco) o desde el `.psarc` indicado; `--all`: todas las canciones con bajo, no solo las 20 |
 | `run [--label NOMBRE]` | Procesa el audio del banco con esta versión y lo puntúa |
 | `run --separation demucs` (`medir_demucs.bat`) | Lo mismo con el separador Demucs; el resultado se llama `<versión>-demucs` |
+| `run --fingering hand` | Lo mismo con la digitación por posición de la mano (B6); el resultado se llama `<versión>-hand` |
 | `evaluate [SALIDA] [--label NOMBRE]` | Puntúa una carpeta de salida ya procesada (por defecto, la última medida) |
 | `compare A.json B.json` | Canción a canción, la diferencia entre dos resultados |
 | `reference CARPETA corregida.gp5 [--no-bars]` | Un `.gp5` corregido a mano como referencia (con los compases tal como los escribió auto-cdlc) |
 | `synthetic CARPETA` | Referencias desde los casos sintéticos de `desarrollo/pruebas/sintetico.py` |
-| `idmt CARPETA [--notes]` | Digitación (y transcripción) con IDMT-SMT-Bass-Single-Track |
+| `idmt CARPETA [--notes]` | Digitación (y transcripción) con IDMT-SMT-Bass-Single-Track; da `fingering_ok` (classic) y `fingering_ok_hand` (B6) |
 
 `prepare` necesita un cdlc-pack que sepa sacar canciones (0.7 o posterior). Si el instalado no sabe, descarga
 una vez la última versión en `datos/cdlc-pack`.

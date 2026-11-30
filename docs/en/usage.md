@@ -87,6 +87,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `difficulty` | `own` / `dlcbuilder` / `none` | Type of dynamic difficulty (see below). |
 | `start_difficulty` | 0–95 | % of notes each phrase starts with. Asked for each batch. |
 | `split_repeated`, `reattack_threshold_db` | `yes` / `no`, dB (3) | Split repeated notes that come out as one long note. |
+| `fingering` | `auto` / `classic` / `hand` | How the string and fret of each note are chosen. `auto` (default): the recommended one, for now `classic` as up to 0.8.5. `hand`: follows the hand position (one finger per fret), with fewer jumps and anchors that match the fingering (being measured on the bench). Also `--fingering`. |
 | `onset_detector` | `auto` / `mixed` / `neural` / `librosa` | How note attacks are found. `auto` (default): the recommended one, for now `librosa` as before 0.8. `mixed`: librosa plus madmom's onset network to split re-plucked notes (being measured on the bench). `neural`: only the network. Also `--onset-detector`. |
 | `crepe_pitch` | `yes` / `no` | Pitch of each note with the CREPE network. |
 | `five_string` | `yes` / `no` (`no`) | 5-string bass: songs that go below E use BEAD, so you don't retune. |

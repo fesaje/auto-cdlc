@@ -111,6 +111,20 @@ PYIN_MIN_PROB = 0.3        # confianza mínima de pYIN; por debajo decide la CQT
 ENERGIA_MIN_DB = -40       # notas más flojas que esto (respecto al pico) se ignoran
 DUR_MIN = 0.04             # s
 TRASTE_MAX = 20
+# Fingering (roadmap B6). classic: string/fret jumps (up to 0.8.5). hand: Viterbi over (string, fret, hand
+# position), like a bassist with one finger per fret. auto = DIGITACION_POR_DEFECTO (classic until the bench
+# shows hand is better, rule 2). config.txt: fingering
+DIGITACION_POR_DEFECTO = "classic"
+DIGITACION = DIGITACION_POR_DEFECTO
+MANO_ANCHO = 4             # frets under the hand: index on h, pinky on h+3
+MANO_MAX = TRASTE_MAX - MANO_ANCHO + 1
+MANO_CAMBIO = 1.0          # moving the hand at all
+MANO_CAMBIO_TRASTE = 0.1   # ... plus this per fret moved
+MANO_ESTIRAR = 0.8         # pinky one fret beyond the hand (h+4)
+MANO_ALTURA = 0.02         # per fret of hand height: low positions are preferred
+MANO_CUERDA = 0.05         # per string crossed
+MANO_AIRE_BAJA = 5         # open strings are free with the hand up to this fret...
+MANO_AIRE_ALTA = 0.3       # ... and cost this higher up
 # Afinaciones de bajo de 4 cuerdas: (nombre, cuerdas de grave a aguda en MIDI, penalización a priori)
 AFINACIONES = [
     ("E estándar",  [28, 33, 38, 43], 0.00),
@@ -1375,6 +1389,9 @@ def elegir_afinacion(q, pitches_pyin):
         if mejor is None or puntos < mejor[0]:
             mejor = (puntos, nombre, cuerdas, tab, movidas)
     _, nombre, cuerdas, tab, movidas = mejor
+    if DIGITACION == "hand":       # B6: the tuning is chosen with the classic cost (calibrated), then refingered
+        qa, _ = ajustar_a_rango(q, cuerdas)
+        tab, _ = digitar(qa, list(reversed(cuerdas)), "hand")
     graves_vistas = {_nombre_nota(p): cuenta[p] for p in sorted(cuenta)[:5]}
     trastes = [t[4] for t in tab]
     finales = np.array([p for _, _, p in q])
@@ -1384,12 +1401,87 @@ def elegir_afinacion(q, pitches_pyin):
                          "notas_mas_graves_pyin": graves_vistas, "candidatas": evaluadas,
                          "traste_max": int(max(trastes)), "traste_medio": round(float(np.mean(trastes)), 1),
                          "cuerdas_uso": {str(c): int(sum(1 for t in tab if t[3] == c)) for c in (1, 2, 3, 4)},
-                         "cuerdas_al_aire_pct": round(100 * float(np.mean(np.array(trastes) == 0)), 1)}
+                         "cuerdas_al_aire_pct": round(100 * float(np.mean(np.array(trastes) == 0)), 1),
+                         "digitacion": DIGITACION}
     return nombre, cuerdas, tab, movidas, L
 
 
-def digitar(q, afinacion):
-    """afinacion: cuerdas de aguda a grave (cuerda 1 = la más aguda, convención Guitar Pro). Devuelve (tab, coste)."""
+def _estados_mano(f):
+    """Hand positions (index-finger fret) a note on fret f can be played from, with their cost."""
+    if f == 0:
+        return [(h, (0.0 if h <= MANO_AIRE_BAJA else MANO_AIRE_ALTA) + MANO_ALTURA * h)
+                for h in range(1, MANO_MAX + 1)]
+    est = [(h, MANO_ALTURA * h) for h in range(max(1, f - MANO_ANCHO + 1), min(f, MANO_MAX) + 1)]
+    if f - MANO_ANCHO >= 1:
+        est.append((f - MANO_ANCHO, MANO_ESTIRAR + MANO_ALTURA * (f - MANO_ANCHO)))
+    return est
+
+
+def _cambio_mano(h0, h1):
+    d = np.abs(np.asarray(h1)[None, :] - np.asarray(h0)[:, None])
+    return np.where(d == 0, 0.0, MANO_CAMBIO + MANO_CAMBIO_TRASTE * d)
+
+
+def digitar_mano(q, afinacion):
+    """B6: Viterbi over (string, fret, hand position). Moving the hand costs, so do stretching beyond four frets
+    and high positions; open strings are free low down. afinacion: strings from high to low (Guitar Pro string
+    1 = highest). Returns (tab, cost, hand position per note)."""
+    capas = []
+    prev = None
+    for _, _, p in q:
+        st = [(si + 1, p - o, h, c) for si, o in enumerate(afinacion) if 0 <= p - o <= TRASTE_MAX
+              for h, c in _estados_mano(p - o)]
+        if not st:                                     # can't happen after ajustar_a_rango; keep the old path
+            return None
+        S = np.array([x[0] for x in st]); H = np.array([x[2] for x in st]); C = np.array([x[3] for x in st])
+        if prev is None:
+            total, atras = C.copy(), np.full(len(st), -1)
+        else:
+            pS, pH, pT = prev
+            m = pT[:, None] + _cambio_mano(pH, H) + MANO_CUERDA * np.abs(S[None, :] - pS[:, None])
+            atras = np.argmin(m, axis=0)
+            total = m[atras, np.arange(len(st))] + C
+        capas.append((st, atras))
+        prev = (S, H, total)
+    j = int(np.argmin(prev[2])); coste = float(prev[2][j])
+    camino = []
+    for st, atras in reversed(capas):
+        camino.append(st[j]); j = int(atras[j])
+    camino.reverse()
+    tab = [[q[i][0], q[i][1], q[i][2], camino[i][0], camino[i][1]] for i in range(len(q))]
+    return tab, coste, [c[2] for c in camino]
+
+
+def posiciones_mano(trastes):
+    """Hand position (index-finger fret) for each note of an already fingered line, with the costs of
+    digitar_mano: the Rocksmith anchors come from here, so they match the fingering."""
+    prev, capas = None, []
+    for f in trastes:
+        st = _estados_mano(int(f))
+        H = np.array([h for h, _ in st]); C = np.array([c for _, c in st])
+        if prev is None:
+            total, atras = C.copy(), np.full(len(st), -1)
+        else:
+            pH, pT = prev
+            m = pT[:, None] + _cambio_mano(pH, H)
+            atras = np.argmin(m, axis=0)
+            total = m[atras, np.arange(len(st))] + C
+        capas.append((H, atras)); prev = (H, total)
+    if not capas:
+        return []
+    j = int(np.argmin(prev[1])); hs = []
+    for H, atras in reversed(capas):
+        hs.append(int(H[j])); j = int(atras[j])
+    return hs[::-1]
+
+
+def digitar(q, afinacion, modo=None):
+    """afinacion: cuerdas de aguda a grave (cuerda 1 = la más aguda, convención Guitar Pro). Devuelve (tab, coste).
+    modo: classic (default here, the tuning is chosen with it) or hand (B6, digitar_mano)."""
+    if (modo or "classic") == "hand":
+        r = digitar_mano(q, afinacion)
+        if r is not None:
+            return r[0], r[1]
     capas, prev = [], None
     for _, _, p in q:
         capa = []
@@ -1845,7 +1937,14 @@ def tiempo_de_slot(completo, s):
 
 
 def calcular_anclas(eventos):
-    """Posiciones de la mano (anchors): traste del dedo índice, ancho 4. eventos: [(tiempo, traste)]."""
+    """Posiciones de la mano (anchors): traste del dedo índice, ancho 4. eventos: [(tiempo, traste)].
+    With fingering = hand (B6) they come from posiciones_mano, the same hand model as the fingering."""
+    if DIGITACION == "hand" and eventos:
+        anclas = []
+        for (t, _), h in zip(eventos, posiciones_mano([f for _, f in eventos])):
+            if not anclas or anclas[-1][1] != h:
+                anclas.append((t, h))
+        return anclas
     trastes = [f for _, f in eventos if f > 0]
     if not trastes:
         return [(eventos[0][0], 1)] if eventos else []
@@ -3774,7 +3873,7 @@ class Registro:
             self.cabecera += "Versiones: " + json.dumps(versiones(), ensure_ascii=False) + "\n"
             self.cabecera += (f"Configuración: psarc={'si' if COMPILAR else 'no'} | carpeta={CARPETA_PSARC} | "
                               f"carátulas={'no' if SIN_INTERNET else 'si'} | umbral_cents={UMBRAL_CENTS} | dificultad={DD_MODO} (inicial {DD_INICIAL:.0f} %) | "
-                              f"wwise={WWISE or 'automático'} | partir_repetidas={'si' if PARTIR_REPETIDAS else 'no'} | ataques={DETECTOR_ATAQUES} "
+                              f"wwise={WWISE or 'automático'} | partir_repetidas={'si' if PARTIR_REPETIDAS else 'no'} | ataques={DETECTOR_ATAQUES} | digitacion={DIGITACION} "
                               f"({UMBRAL_REATAQUE_DB} dB) | tono_crepe={'si' if TONO_CREPE else 'no'} | tono_bajo={TONO_MODO} | velocidad_scroll={('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)} | letra={'si' if LETRA else 'no'} | arreglo_simple={NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')}"
                               f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'} | version_sin_bajo={'si' if VERSION_SIN_BAJO else 'no'}\n")
         except Exception:
@@ -4182,7 +4281,7 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
              "sistema": platform.platform(), "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"),
              "configuracion": {"dificultad": DD_MODO, "dificultad_inicial": DD_INICIAL, "tono_bajo": TONO_MODO,
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
-                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "tono_crepe": TONO_CREPE,
+                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE,
                                "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     try:
@@ -4407,6 +4506,8 @@ def main():
     g.add_argument("--send", choices=["yes", "no"], help="send the anonymous results of this batch")
     g.add_argument("--onset-detector", choices=["auto", "mixed", "neural", "librosa"],
                    help="how note attacks are found (see onset_detector in config.txt)")
+    g.add_argument("--fingering", choices=["auto", "classic", "hand"],
+                   help="how strings and frets are chosen (see fingering in config.txt)")
     g.add_argument("--separation", choices=["mdx", "demucs"],
                    help="bass separation model for this batch (see separation_model in config.txt)")
     ap.add_argument("--setup", metavar="LANG", help=argparse.SUPPRESS)   # used by install.bat
@@ -4445,6 +4546,10 @@ def main():
     global CINCO_CUERDAS, VERSION_SIN_BAJO
     CINCO_CUERDAS = conf.get("five_string", "no").strip().lower() not in no
     VERSION_SIN_BAJO = conf.get("no_bass_version", "no").strip().lower() not in no
+    global DIGITACION
+    DIGITACION = conf.get("fingering", "auto").strip().lower()
+    if DIGITACION not in ("classic", "hand"):
+        DIGITACION = DIGITACION_POR_DEFECTO
     global MODELO_BAJO
     m = conf.get("separation_model", "mdx").strip()
     MODELO_BAJO = MODELOS_SEPARACION.get(m.lower(), m or MODELOS_SEPARACION["mdx"])
@@ -4493,6 +4598,8 @@ def main():
             DETECTOR_ATAQUES = DETECTOR_POR_DEFECTO if a.onset_detector == "auto" else a.onset_detector
         if a.separation:
             MODELO_BAJO = MODELOS_SEPARACION[a.separation]
+        if a.fingering:
+            DIGITACION = DIGITACION_POR_DEFECTO if a.fingering == "auto" else a.fingering
     CARPETA_PSARC = Path(a.psarc or conf.get("psarc_folder") or (AQUI / "psarc"))
     configurado = a.wwise or conf.get("wwise") or None
     WWISE = buscar_wwise(configurado)
