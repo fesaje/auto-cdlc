@@ -42,7 +42,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import numpy as np
 
 AQUI = Path(__file__).resolve().parent
-VERSION = "0.8.3"
+VERSION = "0.8.4"
 REPO = "https://github.com/fesaje/auto-cdlc"
 UA = f"auto-cdlc/{VERSION} (+{REPO})"
 ENVIOS_URL = "https://auto-cdlc-envios.auto-cdlc.workers.dev"
@@ -1336,6 +1336,15 @@ def elegir_afinacion(q, pitches_pyin):
         # BEAD only when nothing else reaches the lowest note (0.8.1: back to the 0.6 rule; in the bench, letting
         # BEAD compete whenever the song went below E1 chose it over the official Drop C# and Eb charts)
         candidatas = [a for a in AFINACIONES if a[1][0] == L] or [a for a in AFINACIONES if a[1][0] == 23]
+        # pYIN hardly ever reads the lowest notes (C#1 is 35 Hz: under two periods in its window), so when the
+        # final notes (CREPE, CQT) have plenty below L, the tunings that reach them compete too, and the notes
+        # moved an octave decide. 0.8.4: Stone went to Eb with 333 of its 721 notes moved (official Drop C#)
+        finales = np.array([p for _, _, p in q])
+        umbral_q = max(umbral, int(0.03 * len(finales)))
+        bajo_q = [p for p in range(23, L) if int((finales == p).sum()) >= umbral_q]
+        if bajo_q:
+            candidatas += [a for a in AFINACIONES if bajo_q[0] <= a[1][0] < L and a[0] != BEAD
+                           and a not in candidatas]
     mejor, evaluadas = None, []
     for nombre, cuerdas, prior in candidatas:
         qa, movidas = ajustar_a_rango(q, cuerdas)
@@ -1348,7 +1357,10 @@ def elegir_afinacion(q, pitches_pyin):
     _, nombre, cuerdas, tab, movidas = mejor
     graves_vistas = {_nombre_nota(p): cuenta[p] for p in sorted(cuenta)[:5]}
     trastes = [t[4] for t in tab]
+    finales = np.array([p for _, _, p in q])
     DIAG["afinacion"] = {"elegida": nombre, "nota_grave_repetida": _nombre_nota(L), "umbral_repeticiones": umbral,
+                         "notas_mas_graves_finales": {_nombre_nota(p): int((finales == p).sum())
+                                                      for p in sorted(set(finales.tolist()))[:5]},
                          "notas_mas_graves_pyin": graves_vistas, "candidatas": evaluadas,
                          "traste_max": int(max(trastes)), "traste_medio": round(float(np.mean(trastes)), 1),
                          "cuerdas_uso": {str(c): int(sum(1 for t in tab if t[3] == c)) for c in (1, 2, 3, 4)},

@@ -62,7 +62,9 @@ arreglos y su propio título y clave DLC.
   las Drop). Entre las candidatas gana la de digitación más barata (cada afinación lleva una pequeña
   penalización previa, y las notas que hay que mover de octava para que quepan cuentan en contra). BEAD se usa
   cuando la nota más grave es Si (ninguna otra llega); con `five_string = yes` es la única candidata siempre
-  que la canción baja de Mi.
+  que la canción baja de Mi. Como pYIN apenas oye las notas más graves (Do# grave son 35 Hz), si las notas
+  finales tienen muchas (al menos un 3 %) por debajo de la nota grave repetida, compiten también las
+  afinaciones que llegan a ellas.
 - **Digitación**: programación dinámica sobre cuerda y traste que minimiza los saltos de mano.
   Después se calculan las posiciones de mano (anclas).
 

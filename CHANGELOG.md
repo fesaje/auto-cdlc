@@ -7,6 +7,9 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.8.4** (not published yet): tuning. pYIN hardly hears the lowest notes, so songs in Drop C# were
+  given Eb or Drop D and a lot of their notes were moved up an octave (Stone: 333 of 721 in the bench). Now,
+  if the final notes have at least 3 % below the repeated low note, the tunings that reach them compete too.
 - **0.8.3**:
   - Installer: if it finds a single Rocksmith `dlc` folder, pressing Enter chooses it, so the songs show up
     straight in the game (0 = auto-cdlc's `psarc` folder). With several, Enter still keeps the `psarc` folder.
