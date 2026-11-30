@@ -7,6 +7,9 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.8.6** (not published yet; roadmap 0.8, step 0 and B6):
+  - `--separation mdx|demucs` chooses the separator for one batch. Bench: `banco.py run --separation demucs`
+    and `medir_demucs.bat` (result labelled `<version>-demucs`), for the separator experiment (B8).
 - **0.8.5**: tuning. Drop C# is preferred over C# standard when they are close: in the
   bench, C# standard won narrowly in Stone and Heart Shaped Box, both charted in Drop C# in the game
   (Hypnotize still gets C# standard: there it wins by a wide margin).

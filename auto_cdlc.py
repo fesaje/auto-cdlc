@@ -42,7 +42,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import numpy as np
 
 AQUI = Path(__file__).resolve().parent
-VERSION = "0.8.5"
+VERSION = "0.8.6"
 REPO = "https://github.com/fesaje/auto-cdlc"
 UA = f"auto-cdlc/{VERSION} (+{REPO})"
 ENVIOS_URL = "https://auto-cdlc-envios.auto-cdlc.workers.dev"
@@ -4407,6 +4407,8 @@ def main():
     g.add_argument("--send", choices=["yes", "no"], help="send the anonymous results of this batch")
     g.add_argument("--onset-detector", choices=["auto", "mixed", "neural", "librosa"],
                    help="how note attacks are found (see onset_detector in config.txt)")
+    g.add_argument("--separation", choices=["mdx", "demucs"],
+                   help="bass separation model for this batch (see separation_model in config.txt)")
     ap.add_argument("--setup", metavar="LANG", help=argparse.SUPPRESS)   # used by install.bat
     ap.add_argument("--update-only", action="store_true",
                     help="only check for a new version and install it (used by auto-cdlc.bat)")
@@ -4489,6 +4491,8 @@ def main():
             VERSION_SIN_BAJO = a.no_bass_version == "yes"
         if a.onset_detector:
             DETECTOR_ATAQUES = DETECTOR_POR_DEFECTO if a.onset_detector == "auto" else a.onset_detector
+        if a.separation:
+            MODELO_BAJO = MODELOS_SEPARACION[a.separation]
     CARPETA_PSARC = Path(a.psarc or conf.get("psarc_folder") or (AQUI / "psarc"))
     configurado = a.wwise or conf.get("wwise") or None
     WWISE = buscar_wwise(configurado)

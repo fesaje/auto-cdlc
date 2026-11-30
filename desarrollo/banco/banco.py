@@ -436,7 +436,7 @@ def cmd_run(a):
     if not audio.is_dir() or not any(audio.glob("*.ogg")):
         raise SystemExit(T("No hay canciones en el banco: ejecuta antes preparar.bat (o banco.py prepare).",
                            "The bench has no songs: run preparar.bat (or banco.py prepare) first."))
-    etiqueta = a.label or c.VERSION
+    etiqueta = a.label or (f"{c.VERSION}-{a.separation}" if a.separation else c.VERSION)
     salida = DATOS / "outputs" / etiqueta
     n = len(list(audio.glob("*.ogg")))
     print(T(f"Procesando {n} canciones con auto-cdlc {c.VERSION} en {salida}\n"
@@ -445,7 +445,7 @@ def cmd_run(a):
             f"(about 3-4 minutes each; no .psarc is built and nothing is sent)"), flush=True)
     orden = [sys.executable, str(RAIZ / "auto_cdlc.py"), str(audio), "--output", str(salida), "--no-psarc",
              "--offline", "--no-questions", "--no-update", "--force", "--send", "no",
-             "--onset-detector", a.onset_detector]
+             "--onset-detector", a.onset_detector] + (["--separation", a.separation] if a.separation else [])
     entorno = dict(os.environ, PYTHONUTF8="1")
     entorno.pop("AUTO_CDLC_BAT", None)
     r = subprocess.run(orden, cwd=str(RAIZ), env=entorno)
@@ -805,6 +805,8 @@ def main():
     s.add_argument("--again", action="store_true", help="take out again songs that are already in the bench")
     s = sub.add_parser("run", help="process the bench audio with this version and score it")
     s.add_argument("--label", help="name of the result (default: the program's version)")
+    s.add_argument("--separation", choices=["mdx", "demucs"],
+                   help="bass separation model (default: the one in config.txt, normally mdx)")
     s.add_argument("--onset-detector", default="mixed", choices=["auto", "mixed", "neural", "librosa"],
                    help="onset detector to measure (default: mixed, the one not yet on by default)")
     a = ap.parse_args()
