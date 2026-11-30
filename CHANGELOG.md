@@ -7,6 +7,9 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.8.5** (not published yet): tuning. Drop C# is preferred over C# standard when they are close: in the
+  bench, C# standard won narrowly in Stone and Heart Shaped Box, both charted in Drop C# in the game
+  (Hypnotize still gets C# standard: there it wins by a wide margin).
 - **0.8.4**: tuning. pYIN hardly hears the lowest notes, so songs in Drop C# were
   given Eb or Drop D and a lot of their notes were moved up an octave (Stone: 333 of 721 in the bench). Now,
   if the final notes have at least 3 % below the repeated low note, the tunings that reach them compete too.

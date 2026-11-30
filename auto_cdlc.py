@@ -42,7 +42,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import numpy as np
 
 AQUI = Path(__file__).resolve().parent
-VERSION = "0.8.4"
+VERSION = "0.8.5"
 REPO = "https://github.com/fesaje/auto-cdlc"
 UA = f"auto-cdlc/{VERSION} (+{REPO})"
 ENVIOS_URL = "https://auto-cdlc-envios.auto-cdlc.workers.dev"
@@ -118,7 +118,8 @@ AFINACIONES = [
     ("Drop D",      [26, 33, 38, 43], 0.05),
     ("D estándar",  [26, 31, 36, 41], 0.08),
     ("Drop C#",     [25, 32, 37, 42], 0.10),
-    ("C# estándar", [25, 30, 35, 40], 0.10),
+    ("C# estándar", [25, 30, 35, 40], 0.18),   # 0.8.5: was 0.10; it beat the official Drop C# in all three
+                                                #   bench songs in C# (Stone, Heart Shaped Box, Hypnotize)
     ("Drop C",      [24, 31, 36, 41], 0.10),
     ("C estándar",  [24, 29, 34, 39], 0.12),
     ("Drop B",      [23, 30, 35, 40], 0.12),

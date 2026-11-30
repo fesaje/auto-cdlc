@@ -7,6 +7,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.8.5** (sin publicar todavía): afinación. Drop C# se prefiere a C# estándar cuando están cerca: en el
+  banco, C# estándar ganaba por poco en Stone y Heart Shaped Box, las dos en Drop C# en el juego (Hypnotize
+  sigue saliendo en C# estándar: ahí gana con mucha diferencia).
 - **0.8.4**: afinación. pYIN apenas oye las notas más graves, así que canciones en
   Drop C# salían en Eb o Drop D con muchas notas subidas de octava (Stone: 333 de 721 en el banco). Ahora, si
   las notas finales tienen al menos un 3 % por debajo de la nota grave repetida, compiten también las
