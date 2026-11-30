@@ -7,6 +7,15 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.8.3** (sin publicar todavía):
+  - Instalador: si encuentra una sola carpeta `dlc` de Rocksmith, al pulsar Intro la elige, así las canciones
+    salen directamente en el juego (0 = carpeta `psarc` de auto-cdlc). Si hay varias, Intro sigue dejando la
+    carpeta `psarc`.
+  - Los archivos sin artista en las etiquetas ni en el nombre (`Seaside Rendezvous.mp3`) salían como
+    "Desconocido": ahora el artista se busca en internet por título y duración (±3 s) al procesar la canción, y
+    solo se usa si un artista gana con claridad (Queen en Seaside Rendezvous; Good Company sigue como
+    "Desconocido": hay demasiadas versiones de la misma duración). El informe avisa de que se ha buscado; la
+    respuesta se guarda en `artists_found.json`.
 - **0.8.2**: la interfaz ya no parece colgada mientras arranca.
   - `auto-cdlc.bat` (y `.sh`) dice qué está haciendo antes de abrir la ventana: comprobar si hay versión
     nueva y luego abrir.

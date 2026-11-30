@@ -32,7 +32,11 @@ Si la tanda va desatendida, no se actualiza. Se desactiva con `check_updates = n
 1. **Revisa lo pendiente.** Compara `input` con `output` y te dice cuántas hay, cuántas están hechas y
    cuántas faltan.
 2. **Agrupa por artista > disco**, con las etiquetas del mp3 (artista del disco y álbum). Si una canción
-   no trae disco, lo busca en internet por artista y título. Si tampoco aparece, va a "(sin disco)".
+   no trae disco, lo busca en internet por artista y título. Si tampoco aparece, va a "(sin disco)". Si un
+   archivo no trae artista ni en las etiquetas ni en el nombre (`Seaside Rendezvous.mp3`), al procesarlo se
+   busca el artista en internet por título y duración (±3 s); solo se usa si un artista gana con claridad, y el
+   informe avisa de que se ha buscado. Si no, queda "Desconocido". La respuesta se guarda en
+   `artists_found.json`.
 3. **Fallidas de tandas anteriores**: si hay canciones que dieron error, las enseña y pregunta si
    reintentarlas (por defecto, no). Las que no se reintentan salen de la tanda y no se pregunta nada sobre
    ellas. Las que no tenían bajo (interludios, intros) se saltan sin preguntar.

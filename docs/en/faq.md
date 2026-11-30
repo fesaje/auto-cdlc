@@ -31,7 +31,7 @@ About 3–4 minutes per song on a normal PC. A 100-song batch is a night's work.
 
 ### Where do I put the `.psarc` so the game sees it?
 In Rocksmith's `dlc` folder. The easiest way is to set `psarc_folder` in `config.txt` to that
-folder (the installer offers to do it). The game also needs the **CDLC Enabler**: see
+folder (the installer offers to do it: if it finds a single `dlc` folder, pressing Enter chooses it). The game also needs the **CDLC Enabler**: see
 [Installation](installation.md#cdlc-enabler-lets-rocksmith-load-custom-songs).
 
 ### Can I use it in English?

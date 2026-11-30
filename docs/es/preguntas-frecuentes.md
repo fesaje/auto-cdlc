@@ -31,7 +31,7 @@ Unos 3-4 minutos por canción en un PC normal. Una tanda de 100 canciones es tra
 
 ### ¿Dónde pongo el `.psarc` para que lo vea el juego?
 En la carpeta `dlc` de Rocksmith. Lo más cómodo es poner esa carpeta en `psarc_folder` en
-`config.txt` (el instalador se ofrece a hacerlo). El juego necesita además el **CDLC Enabler**: mira
+`config.txt` (el instalador se ofrece a hacerlo: si encuentra una sola carpeta `dlc`, al pulsar Intro la elige). El juego necesita además el **CDLC Enabler**: mira
 [Instalación](instalacion.md#cdlc-enabler-para-que-rocksmith-cargue-canciones-propias).
 
 ### ¿Se puede usar en inglés?

@@ -42,7 +42,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import numpy as np
 
 AQUI = Path(__file__).resolve().parent
-VERSION = "0.8.2"
+VERSION = "0.8.3"
 REPO = "https://github.com/fesaje/auto-cdlc"
 UA = f"auto-cdlc/{VERSION} (+{REPO})"
 ENVIOS_URL = "https://auto-cdlc-envios.auto-cdlc.workers.dev"
@@ -175,7 +175,9 @@ AFIN_EN = {"E estándar": "E standard", "Eb estándar": "Eb standard", "D están
 
 
 def fuente_txt(f):
-    return {"etiquetas": T("etiquetas ID3", "ID3 tags"), "nombre del archivo": T("nombre del archivo", "file name")}.get(f, f)
+    return {"etiquetas": T("etiquetas ID3", "ID3 tags"), "nombre del archivo": T("nombre del archivo", "file name"),
+            "en linea": T("artista buscado en internet por título y duración; compruébalo",
+                          "artist looked up online by title and length; check it")}.get(f, f)
 
 
 def afin_txt(nombre):
@@ -316,9 +318,80 @@ def metadatos(ruta):
         return a_et, t_et, "etiquetas", et
     if a_nom and t_nom:
         return a_nom, t_nom, "nombre del archivo", et
-    artista = a_et if _etiqueta_valida(a_et) else T("Desconocido", "Unknown")
     titulo = t_et if _etiqueta_valida(t_et) else (quitar_coletilla(stem) or stem)
+    if not _etiqueta_valida(a_et):
+        hallado = _artistas_en_linea().get(_huella(ruta))
+        if hallado:                       # found before by buscar_artista_en_linea (only reads the file here)
+            return hallado, titulo, "en linea", et
+    artista = a_et if _etiqueta_valida(a_et) else T("Desconocido", "Unknown")
     return artista, titulo, "mixta", et
+
+
+ARTISTAS_EN_LINEA = "artists_found.json"   # next to auto-cdlc: input file (name|size) -> artist found online
+_ARTISTAS = None
+BUSQUEDA_ARTISTA = None                    # last online artist search (goes to diagnostico.json)
+
+
+def _artistas_en_linea():
+    global _ARTISTAS
+    if _ARTISTAS is None:
+        import json
+        try:
+            _ARTISTAS = json.loads((AQUI / ARTISTAS_EN_LINEA).read_text(encoding="utf-8"))
+        except Exception:
+            _ARTISTAS = {}
+    return _ARTISTAS
+
+
+def buscar_artista_en_linea(ruta, titulo):
+    """A file with no artist in its tags or its name ('Good Company.mp3'): looks the title up in iTunes and
+    Deezer and keeps the artist only if the songs with that title and the same length (±3 s) are all by one
+    artist. The answer (or that nothing was found) is saved, so the song keeps the same name afterwards and
+    the search isn't repeated. Returns the artist or None."""
+    import json, urllib.parse
+    clave = _huella(ruta)
+    guardados = _artistas_en_linea()
+    if clave in guardados or SIN_INTERNET:
+        return guardados.get(clave) or None
+    try:
+        import mutagen
+        dur = float(mutagen.File(str(ruta)).info.length)
+    except Exception:
+        return None
+    # each source lists the best-known recordings first: a match weighs 1/(1 + its place in the list)
+    votos, nombres, vistos = {}, {}, []
+    q = urllib.parse.quote(titulo)
+
+    def votar(pos, nombre, pista, d, fuente):
+        if nombre and _parecido(pista, titulo) >= 0.9 and abs(d - dur) <= 3:
+            k = _normalizar(nombre)
+            votos[k] = votos.get(k, 0) + 1 / (1 + pos)
+            nombres.setdefault(k, nombre)
+            vistos.append(f"{fuente} #{pos + 1}: {nombre} - {pista} ({d:.0f} s)")
+    try:
+        for i, r in enumerate(_http_json(f"https://itunes.apple.com/search?term={q}&entity=song&limit=50")
+                              .get("results", [])):
+            votar(i, r.get("artistName"), r.get("trackName"), (r.get("trackTimeMillis") or 0) / 1000, "itunes")
+    except Exception as ex:
+        vistos.append(f"itunes: {ex}"[:120])
+    try:
+        for i, r in enumerate(_http_json(f"https://api.deezer.com/search/track?q={q}&limit=50").get("data", [])):
+            votar(i, (r.get("artist") or {}).get("name"), r.get("title"), r.get("duration") or 0, "deezer")
+    except Exception as ex:
+        vistos.append(f"deezer: {ex}"[:120])
+    orden = sorted(votos.items(), key=lambda kv: -kv[1])
+    # a clear winner: near the top of the lists and well ahead of the next artist
+    elegido = None
+    if orden and orden[0][1] >= 0.5 and (len(orden) == 1 or orden[0][1] >= 2 * orden[1][1]):
+        elegido = nombres[orden[0][0]]
+    global BUSQUEDA_ARTISTA
+    BUSQUEDA_ARTISTA = {"elegido": elegido, "duracion_s": round(dur, 1), "coincidencias": vistos[:20]}
+    guardados[clave] = elegido or ""
+    try:
+        (AQUI / ARTISTAS_EN_LINEA).write_text(json.dumps(guardados, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:
+        pass
+    return elegido
 
 
 def nombre_carpeta(artista, titulo):
@@ -2653,6 +2726,11 @@ def texto_compases(cc, maximo=12):
 
 def procesar(ruta, salida, forzar):
     import librosa, pretty_midi, soundfile as sf
+    global BUSQUEDA_ARTISTA
+    BUSQUEDA_ARTISTA = None
+    a0, t0, f0, _ = metadatos(ruta)
+    if f0 == "mixta" and a0 in ("Desconocido", "Unknown"):
+        buscar_artista_en_linea(ruta, t0)    # if found, metadatos (and so destino) gives it from now on
     nombre, dest, artista, titulo, fuente, etiquetas = destino(ruta, salida)
     if (dest / f"{nombre}.gp5").exists() and not forzar:
         log(T("  (ya procesada, la salto; usa --force para repetir)", "  (already processed, skipping; use --force to redo it)"))
@@ -2665,6 +2743,8 @@ def procesar(ruta, salida, forzar):
                  "titulo": titulo, "titulo_original": metadatos(ruta)[1],
                  "metadatos": {"fuente": fuente, "carpeta": nombre, "etiquetas": etiquetas},
                  "fecha": time.strftime("%Y-%m-%d %H:%M"), "tiempos_s": {}})
+    if BUSQUEDA_ARTISTA:
+        DIAG["metadatos"]["artista_en_linea"] = BUSQUEDA_ARTISTA
     reloj = [time.time()]
 
     def marca(etapa):
@@ -3235,8 +3315,9 @@ def carpetas_rocksmith(limite_s=30, profundidad=5):
 
 
 def elegir_carpeta_psarc():
-    """Looks for Rocksmith installs and asks where the .psarc files should go. Enter keeps them in the
-    psarc folder next to auto-cdlc."""
+    """Looks for Rocksmith installs and asks where the .psarc files should go. With a single dlc folder found,
+    Enter chooses it (the songs show up straight in the game); 0 or, with several, Enter keeps them in the psarc
+    folder next to auto-cdlc."""
     log(T("\n  Buscando instalaciones de Rocksmith 2014 (puede tardar hasta medio minuto)...",
           "\n  Looking for Rocksmith 2014 installs (can take up to half a minute)..."))
     dlcs = carpetas_rocksmith()
@@ -3251,14 +3332,16 @@ def elegir_carpeta_psarc():
     for i, d in enumerate(dlcs, 1):
         n = len(list(d.glob("*.psarc"))) if d.is_dir() else 0
         log(f"    {i}. {d}  " + T(f"({n} .psarc)", f"({n} .psarc)"))
-    log(T(f"    Intro: carpeta psarc de auto-cdlc ({AQUI / 'psarc'})",
-          f"    Enter: auto-cdlc's psarc folder ({AQUI / 'psarc'})"))
+    log(T(f"    0. carpeta psarc de auto-cdlc ({AQUI / 'psarc'}); tendrás que copiarlos tú a la carpeta dlc",
+          f"    0. auto-cdlc's psarc folder ({AQUI / 'psarc'}); you'll have to copy them to the dlc folder yourself"))
+    por_defecto = "1" if len(dlcs) == 1 else "0"
     while True:
         try:
-            r = input(T("  Número [Intro]: ", "  Number [Enter]: ")).strip()
+            r = input(T(f"  Número [Intro = {por_defecto}]: ", f"  Number [Enter = {por_defecto}]: ")).strip()
         except EOFError:
             r = ""
-        if not r:
+        r = r or por_defecto
+        if r == "0":
             poner_clave("psarc_folder", "")
             log(T("  Hecho: los .psarc irán a la carpeta psarc de auto-cdlc.",
                   "  Done: the .psarc files will go to auto-cdlc's psarc folder."))

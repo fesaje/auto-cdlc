@@ -28,3 +28,4 @@ desarrollo/envios/
 # evaluation bench: hand-corrected references and results (not public)
 desarrollo/banco/datos/
 install_log.txt
+artists_found.json

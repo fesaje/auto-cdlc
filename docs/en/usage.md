@@ -31,7 +31,10 @@ Unattended batches don't update. Turn it off with `check_updates = no` or `--no-
 1. **Checks what's pending.** It compares `input` with `output` and tells you how many songs there are,
    how many are done and how many are left.
 2. **Groups by artist > album**, using the mp3 tags (album artist and album). If a song has no album, it
-   looks it up online by artist and title. If that fails too, it goes under "(sin disco)".
+   looks it up online by artist and title. If that fails too, it goes under "(sin disco)". If a file has no
+   artist in its tags or its name (`Seaside Rendezvous.mp3`), when it is processed the artist is looked up
+   online by title and length (±3 s); it is only used when one artist clearly wins, and the report says it was
+   looked up. Otherwise it stays "Unknown". The answer is kept in `artists_found.json`.
 3. **Songs that failed before**: if any songs gave an error in earlier batches, it lists them and asks
    whether to retry (the default is no). Songs with no bass (interludes, intros) are skipped without asking. Songs you don't retry are
    left out of the batch and nothing is asked about them.

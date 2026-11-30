@@ -7,6 +7,13 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.8.3** (not published yet):
+  - Installer: if it finds a single Rocksmith `dlc` folder, pressing Enter chooses it, so the songs show up
+    straight in the game (0 = auto-cdlc's `psarc` folder). With several, Enter still keeps the `psarc` folder.
+  - Files with no artist in their tags or their name (`Seaside Rendezvous.mp3`) came out as "Unknown": the
+    artist is now looked up online by title and length (±3 s) when the song is processed, and used only when one
+    artist clearly wins (Queen for Seaside Rendezvous; Good Company stays "Unknown": too many covers of the
+    same length). The report says it was looked up; the answer is kept in `artists_found.json`.
 - **0.8.2**: the interface no longer looks stuck while it starts.
   - `auto-cdlc.bat` (and `.sh`) says what it is doing before the window opens: checking for a new version,
     then opening.
