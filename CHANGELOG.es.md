@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.8.3** (sin publicar todavía):
+- **0.8.3**:
   - Instalador: si encuentra una sola carpeta `dlc` de Rocksmith, al pulsar Intro la elige, así las canciones
     salen directamente en el juego (0 = carpeta `psarc` de auto-cdlc). Si hay varias, Intro sigue dejando la
     carpeta `psarc`.
