@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.8.4** (not published yet): tuning. pYIN hardly hears the lowest notes, so songs in Drop C# were
+- **0.8.4**: tuning. pYIN hardly hears the lowest notes, so songs in Drop C# were
   given Eb or Drop D and a lot of their notes were moved up an octave (Stone: 333 of 721 in the bench). Now,
   if the final notes have at least 3 % below the repeated low note, the tunings that reach them compete too.
   The diagnostics also keep how much louder the low end is on one channel (`graves_izq_menos_der_db`), to learn
