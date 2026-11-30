@@ -7,6 +7,12 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.8.2**: the interface no longer looks stuck while it starts.
+  - `auto-cdlc.bat` (and `.sh`) says what it is doing before the window opens: checking for a new version,
+    then opening.
+  - The window shows up at once; processed songs and the `input` folder are read in the background, with a
+    line at the bottom that says what is being read and how far it has got (e.g. "Reading the processed
+    songs… 191/301"). It disappears when the lists are complete.
 - **0.8.1**: tuning and bench.
   - BEAD is again used only when the song's lowest note is B (or with `five_string = yes`), as in 0.6. Since
     0.7 it competed whenever a song went below E, and in the bench it won in three songs whose official

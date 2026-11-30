@@ -216,7 +216,9 @@ about 10 KB per song. It helps find the cases where the program fails and improv
 ## The interface (`auto-cdlc.bat`)
 
 Since 0.5.1 there is also a text interface, in the style of Midnight Commander: run **`auto-cdlc.bat`**.
-It works with the mouse or the keyboard and has three tabs:
+It works with the mouse or the keyboard and has three tabs. While it starts, the window says what it is
+doing (checking for a new version, opening), and once open a line at the bottom shows what is still being read
+(processed songs, the `input` folder) until the lists are complete.
 
 - **Songs**: every processed song by artist, album and title (click a column header to sort by it, press
   **/** to filter) with its reliability, BPM, tuning, tone, pick, scroll speed and

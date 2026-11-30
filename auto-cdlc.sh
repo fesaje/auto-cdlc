@@ -7,6 +7,7 @@ if ! command -v uv >/dev/null 2>&1; then
     echo "No encuentro uv: ejecuta primero ./install.sh  |  uv not found: run ./install.sh first"
     exit 1
 fi
+echo "Comprobando si hay una versión nueva...  |  Checking for a new version..."
 uv run --frozen auto_cdlc.py --update-only
 if [ "$?" -eq 10 ]; then
     echo
@@ -14,4 +15,5 @@ if [ "$?" -eq 10 ]; then
     uv sync --frozen
     exec "$0" "$@"
 fi
+echo "Abriendo auto-cdlc...  |  Opening auto-cdlc..."
 uv run --frozen ui.py

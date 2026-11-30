@@ -218,7 +218,9 @@ Nunca se envían el audio ni la letra, y las rutas de tu ordenador se quitan ant
 ## La interfaz (`auto-cdlc.bat`)
 
 Desde la 0.5.1 hay también una interfaz de texto, al estilo de Midnight Commander: ejecuta
-**`auto-cdlc.bat`**. Se maneja con ratón o teclado y tiene tres pestañas:
+**`auto-cdlc.bat`**. Se maneja con ratón o teclado y tiene tres pestañas. Mientras arranca, la ventana dice qué
+está haciendo (buscar versión nueva, abrir), y ya abierta, una línea abajo enseña lo que aún está leyendo
+(canciones procesadas, la carpeta `input`) hasta que las listas están completas.
 
 - **Canciones**: todas las procesadas por artista, álbum y título (pulsa una cabecera para ordenar por esa
   columna, **/** para filtrar), con fiabilidad, BPM, afinación, tono, púa, velocidad de scroll y

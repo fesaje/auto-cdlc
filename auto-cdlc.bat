@@ -19,10 +19,12 @@ exit /b 1
 rem The interface. First a quick check for a new version, as process.bat does.
 rem Exit code 10 = it has just updated itself: install the new libraries and launch again.
 :run
+echo %M_CHK%
 uv run --frozen auto_cdlc.py --update-only
 if errorlevel 11 goto ui
 if errorlevel 10 goto updated
 :ui
+echo %M_OPEN%
 uv run --frozen ui.py
 if errorlevel 1 pause
 exit /b 0
@@ -54,9 +56,13 @@ exit /b 0
 :texts_es
 set "M_NOUV=No encuentro uv. Ejecuta primero install.bat"
 set "M_UPD=auto-cdlc actualizado. Preparando la version nueva..."
+set "M_CHK=Comprobando si hay una version nueva..."
+set "M_OPEN=Abriendo auto-cdlc (tarda unos segundos)..."
 exit /b 0
 
 :texts_en
 set "M_NOUV=uv not found. Run install.bat first."
 set "M_UPD=auto-cdlc updated. Preparing the new version..."
+set "M_CHK=Checking for a new version..."
+set "M_OPEN=Opening auto-cdlc (takes a few seconds)..."
 exit /b 0

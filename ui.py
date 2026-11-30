@@ -52,12 +52,14 @@ def abrir(ruta):
         pass
 
 
-def canciones(salida):
-    """Processed songs in the output folder, newest first, with what the songs table shows."""
+def canciones(salida, progreso=None):
+    """Processed songs in the output folder, newest first, with what the songs table shows.
+    progreso(done, total), if given, is called for each folder read (the loading line at the bottom)."""
     filas = []
-    for carpeta in Path(salida).iterdir() if Path(salida).is_dir() else []:
-        if not carpeta.is_dir():
-            continue
+    carpetas = [d for d in Path(salida).iterdir() if d.is_dir()] if Path(salida).is_dir() else []
+    for k, carpeta in enumerate(carpetas):
+        if progreso:
+            progreso(k, len(carpetas))
         info = c.leer_cancion(carpeta)
         if info is None:
             continue
@@ -163,12 +165,39 @@ def archivos_input():
                   and not (set(x.lower() for x in p.relative_to(entrada).parts[:-1]) & CARPETAS_HECHAS))
 
 
+GIRO = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"          # spinner of the loading line
+
+
 def duracion_audio(p):
     try:
         from mutagen import File
         return float(File(str(p)).info.length)
     except Exception:
         return None
+
+
+def leer_archivos(salida, progreso=None):
+    """Reads input (and its subfolders): artist, album and title of each file from its tags, and whether it
+    is new, already processed, failed before or had no bass. New ones come ticked. progreso(done, total)."""
+    _, fallidas, sin_bajo = c.historial(salida)
+    items = []
+    archivos = archivos_input()
+    for n_, p in enumerate(archivos):
+        if progreso:
+            progreso(n_, len(archivos))
+        try:
+            artista, titulo, _, et = c.metadatos(p)
+            album = c._album_de(p, et)
+            nombre, carpeta = c.destino(p, salida)[:2]
+            hecha = (carpeta / f"{nombre}.gp5").exists()
+        except Exception:
+            artista, titulo, album, hecha = T("Desconocido", "Unknown"), p.stem, "", False
+        estado = ("procesada" if hecha else "sin_bajo" if p.name in sin_bajo
+                  else "fallo" if p.name in fallidas else "nueva")
+        items.append({"ruta": p, "artista": artista, "album": album or T("(sin álbum)", "(no album)"),
+                      "titulo": titulo, "estado": estado, "marcada": estado == "nueva",
+                      "dur": duracion_audio(p), "resultado": None})
+    return items
 
 
 class ArbolTanda(Tree):
@@ -372,6 +401,7 @@ class AutoCdlc(App):
     #dialogo { width: 70; height: auto; border: thick $primary; background: $surface; padding: 1 2; }
     #botones { height: auto; margin-top: 1; }
     #botones Button { margin-right: 2; }
+    #carga { dock: bottom; height: 1; background: $boost; color: $text; padding: 0 1; }
     """
     BINDINGS = [
         Binding("q", "quit", T("Salir", "Quit")),
@@ -474,11 +504,10 @@ class AutoCdlc(App):
                             if clave == "psarc_folder":
                                 yield Button(T("Buscar Rocksmith…", "Find Rocksmith…"), id="cfg-buscar-dlc")
                     yield Button(T("Guardar en config.txt", "Save to config.txt"), variant="primary", id="cfg-guardar")
+        yield Static(T("Cargando…", "Loading…"), id="carga")
         yield Footer()
 
     def on_mount(self):
-        self.cargar_canciones()
-        self.cargar_archivos()
         self.cargar_ajustes()
         self.query_one("#t-dd", Input).value = f"{float(self.conf.get('start_difficulty', 0) or 0):.0f}"
         s = c._traducir("simple_arrangement", self.conf.get("simple_arrangement", "beat"))[1].lower()
@@ -494,6 +523,45 @@ class AutoCdlc(App):
         elif c.COMPILAR and not c.WWISE:
             self.escribir(T("[yellow]Aviso: no encuentro Wwise; no se podrán crear .psarc.[/yellow]",
                             "[yellow]Warning: Wwise not found; .psarc files can't be built.[/yellow]"))
+        # songs and input files are read in the background, so the window shows up at once and the line at the
+        # bottom says what is being read (with hundreds of songs this takes a while)
+        self._giro, self._texto_carga = 0, T("Cargando…", "Loading…")
+        self._reloj_carga = self.set_interval(0.15, self._girar_carga)
+        self.carga_inicial()
+
+    def _girar_carga(self):
+        self._giro = (self._giro + 1) % len(GIRO)
+        self.query_one("#carga", Static).update(f"{GIRO[self._giro]} {self._texto_carga}")
+
+    def _aviso_carga(self, texto):
+        self._texto_carga = texto
+
+    @work(thread=True, exclusive=True, group="carga")
+    def carga_inicial(self):
+        aviso = lambda t: self.call_from_thread(self._aviso_carga, t)
+        try:
+            todas = canciones(self.salida, lambda k, n: aviso(T(f"Leyendo las canciones procesadas… {k + 1}/{n}",
+                                                                f"Reading the processed songs… {k + 1}/{n}")))
+            self.call_from_thread(self._poner_canciones, todas)
+            items = leer_archivos(self.salida, lambda k, n: aviso(T(f"Leyendo la carpeta input… {k + 1}/{n}",
+                                                                    f"Reading the input folder… {k + 1}/{n}")))
+            self.call_from_thread(self._poner_archivos, items)
+        except Exception as ex:
+            self.call_from_thread(self.escribir, f"[red]{T('Error al cargar', 'Error while loading')}: {ex}[/red]")
+        finally:
+            self.call_from_thread(self._fin_carga)
+
+    def _poner_canciones(self, todas):
+        self.todas = todas
+        self.pintar_tabla()
+
+    def _poner_archivos(self, items):
+        self.items = items
+        self.pintar_arbol(reconstruir=True)
+
+    def _fin_carga(self):
+        self._reloj_carga.stop()
+        self.query_one("#carga", Static).display = False
 
     # ----- log helpers
     def escribir(self, texto):
@@ -674,23 +742,7 @@ class AutoCdlc(App):
 
     # ----- batch tab
     def cargar_archivos(self):
-        """Reads input (and its subfolders): artist, album and title of each file from its tags, and whether it
-        is new, already processed, failed before or had no bass. New ones come ticked."""
-        _, fallidas, sin_bajo = c.historial(self.salida)
-        self.items = []
-        for p in archivos_input():
-            try:
-                artista, titulo, _, et = c.metadatos(p)
-                album = c._album_de(p, et)
-                nombre, carpeta = c.destino(p, self.salida)[:2]
-                hecha = (carpeta / f"{nombre}.gp5").exists()
-            except Exception:
-                artista, titulo, album, hecha = T("Desconocido", "Unknown"), p.stem, "", False
-            estado = ("procesada" if hecha else "sin_bajo" if p.name in sin_bajo
-                      else "fallo" if p.name in fallidas else "nueva")
-            self.items.append({"ruta": p, "artista": artista, "album": album or T("(sin álbum)", "(no album)"),
-                               "titulo": titulo, "estado": estado, "marcada": estado == "nueva",
-                               "dur": duracion_audio(p), "resultado": None})
+        self.items = leer_archivos(self.salida)
         self.pintar_arbol(reconstruir=True)
 
     def pintar_arbol(self, reconstruir=False):

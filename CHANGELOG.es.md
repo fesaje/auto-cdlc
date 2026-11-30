@@ -7,6 +7,12 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.8.2**: la interfaz ya no parece colgada mientras arranca.
+  - `auto-cdlc.bat` (y `.sh`) dice qué está haciendo antes de abrir la ventana: comprobar si hay versión
+    nueva y luego abrir.
+  - La ventana aparece enseguida; las canciones procesadas y la carpeta `input` se leen por detrás, con una
+    línea abajo que dice qué está leyendo y por dónde va (p. ej. "Leyendo las canciones procesadas…
+    191/301"). Desaparece cuando las listas están completas.
 - **0.8.1**: afinación y banco.
   - BEAD vuelve a usarse solo cuando la nota más grave de la canción es Si (o con `five_string = yes`), como
     en la 0.6. Desde la 0.7 competía siempre que una canción bajaba de Mi, y en el banco ganó en tres
