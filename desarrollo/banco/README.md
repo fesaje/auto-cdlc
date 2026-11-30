@@ -20,7 +20,8 @@ nothing is sent anywhere. This folder ships with the program since 0.7.
    file (in the game's folder) onto `preparar.bat`. The songs it found are listed in `datos/songs_found.txt`.
 3. Double-click **`medir.bat`**. It processes the 20 songs with the installed version (without building any
    `.psarc` and without sending anything: about 3–4 minutes per song) and prints the score table. The result
-   is saved in `datos/results/<version>.json`.
+   is saved in `datos/results/<version>.json`. Since 0.8.2 that file also keeps, for each song, what the program
+   saw (tuning candidates, onsets, levels, reliability), so it is all that needs sending to study a bad song.
 4. **`puntuar.bat`** scores the latest run again without processing anything (a minute): for a new version of
    the bench itself.
 5. To compare two versions: `uv run python desarrollo/banco/banco.py compare datos/results/0.7.0.json
@@ -120,7 +121,9 @@ envía nada a ninguna parte. Esta carpeta viene con el programa desde la 0.7.
    quedan en `datos/songs_found.txt`.
 3. Haz doble clic en **`medir.bat`**. Procesa las 20 canciones con la versión instalada (sin crear ningún
    `.psarc` y sin enviar nada: unos 3–4 minutos por canción) y saca la tabla de puntuaciones. El resultado se
-   guarda en `datos/results/<versión>.json`.
+   guarda en `datos/results/<versión>.json`. Desde la 0.8.2 ese archivo guarda también, de cada canción, lo que
+   vio el programa (afinaciones candidatas, ataques, niveles, fiabilidad), así que basta con enviarlo para
+   estudiar una canción que sale mal.
 4. **`puntuar.bat`** vuelve a puntuar la última medida sin procesar nada (un minuto): para cuando cambia el
    propio banco.
 5. Para comparar dos versiones: `uv run python desarrollo/banco/banco.py compare datos/results/0.7.0.json

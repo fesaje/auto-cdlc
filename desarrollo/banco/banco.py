@@ -598,6 +598,10 @@ def motivo_ausente(ref, salida):
     return " | ".join(lineas[-6:])[:600] or None
 
 
+DIAG_CLAVES = ("afinacion", "transcripcion", "sonoridad", "fiabilidad", "cuantizacion", "beats", "compases_dudosos",
+               "jugabilidad", "pua", "tiempos_s")
+
+
 def cmd_evaluate(a):
     refs = sorted((DATOS / "references").glob("*.json"))
     if not refs:
@@ -628,7 +632,10 @@ def cmd_evaluate(a):
                 "tuning_est": nombre_afinacion(offsets), "cents_ref": round(ref_cents), "cents_est": round(cents),
                 "onset_detector": (diag.get("transcripcion") or {}).get("detector_ataques", "librosa")}
         filas.append({"song": ref["song"], "folder": carpeta.name, **afin,
-                      **medir(ref, notas, compases[1:], diag, ref_cents, cents, offsets)})
+                      **medir(ref, notas, compases[1:], diag, ref_cents, cents, offsets),
+                      # what the program saw (tuning candidates, onsets, levels...): enough to study a bad song
+                      # from the results file alone, without sending its output folder
+                      "diag": {k: diag.get(k) for k in DIAG_CLAVES if diag.get(k) is not None}})
     hechas = [f for f in filas if not f.get("missing")]
     total = {k: round(float(np.mean([f[k] for f in hechas if f.get(k) is not None])), 4)
              for k in ("score", "notes_f", "onsets_f", "string_fret", "bars_f", "techniques", "repeated_recall")

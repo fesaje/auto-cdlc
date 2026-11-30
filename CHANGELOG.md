@@ -13,6 +13,7 @@ files: code, configuration, README and installers.
   - The window shows up at once; processed songs and the `input` folder are read in the background, with a
     line at the bottom that says what is being read and how far it has got (e.g. "Reading the processed
     songs… 191/301"). It disappears when the lists are complete.
+  - Bench: the results file keeps each song's diagnostics (tuning candidates, onsets, levels, reliability).
 - **0.8.1**: tuning and bench.
   - BEAD is again used only when the song's lowest note is B (or with `five_string = yes`), as in 0.6. Since
     0.7 it competed whenever a song went below E, and in the bench it won in three songs whose official

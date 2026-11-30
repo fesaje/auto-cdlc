@@ -13,6 +13,8 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - La ventana aparece enseguida; las canciones procesadas y la carpeta `input` se leen por detrás, con una
     línea abajo que dice qué está leyendo y por dónde va (p. ej. "Leyendo las canciones procesadas…
     191/301"). Desaparece cuando las listas están completas.
+  - Banco: el archivo de resultados guarda el diagnóstico de cada canción (afinaciones candidatas, ataques,
+    niveles, fiabilidad).
 - **0.8.1**: afinación y banco.
   - BEAD vuelve a usarse solo cuando la nota más grave de la canción es Si (o con `five_string = yes`), como
     en la 0.6. Desde la 0.7 competía siempre que una canción bajaba de Mi, y en el banco ganó en tres
