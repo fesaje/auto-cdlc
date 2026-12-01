@@ -56,6 +56,11 @@ fingering = auto
 # Pitch of each note with CREPE (neural network, more reliable on low notes).
 crepe_pitch = yes
 
+# Octave when CREPE and pYIN disagree by exactly one octave. auto: the recommended one (for now crepe, as
+# up to 0.8.5). pyin: pYIN's octave is kept; CREPE sometimes raises the lowest notes an octave (in Deluxe -
+# Gigante, 44 G1 came out as G2). Being measured on the bench.
+crepe_octave = auto
+
 # 5-string bass: songs that go below E use BEAD (your B, E, A and D strings), so you don't retune.
 # With "no", the tuning that best fits the low notes is chosen (BEAD only when the lowest is B).
 five_string = no

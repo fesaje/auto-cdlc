@@ -95,6 +95,12 @@ VELOCIDAD_LIMITES = (0.9, 2.2)
 MADMOM_INESTABLE = 0.03    # % de beats de madmom fuera de sitio a partir del cual se usan los de Beat This!
 TONO_MODO = "auto"         # in-game bass tone; config.txt: bass_tone
 TONO_CREPE = True          # pitch of each note with CREPE (more reliable on low notes than pYIN); config.txt: crepe_pitch
+# When CREPE and pYIN disagree by exactly an octave: crepe = CREPE wins (as up to 0.8.5); pyin = pYIN keeps the
+# octave (CREPE, fed the audio an octave up, can jump an octave up on the lowest notes: Deluxe - Gigante, 44 G1
+# written as G2). auto = OCTAVA_POR_DEFECTO (crepe until the bench shows pyin is better, rule 2).
+# config.txt: crepe_octave
+OCTAVA_POR_DEFECTO = "crepe"
+OCTAVA_CREPE = OCTAVA_POR_DEFECTO
 DD_INICIAL = 0            # % of notes in the easiest level; config.txt: start_difficulty
 DD_MODO = "propia"        # propia (own) | dlcbuilder | ninguna (none); config.txt: difficulty
 UMBRAL_CENTS = 30.0       # minimum deviation (cents) to change the Tuning Pitch; config.txt: cents_threshold
@@ -1062,7 +1068,7 @@ def retonar_crepe(notas, y, cents):
         peso[int(p) % 12] += max(t1 - t0, 0.05)
     peso /= max(peso.sum(), 1e-9)
     escala = {k for k in range(12) if peso[k] >= 0.04} | ({k for k in escala if peso[k] >= 0.02})
-    out, usadas, cambiadas, por_tonalidad, seguras = [], 0, 0, 0, []
+    out, usadas, cambiadas, por_tonalidad, por_octava, seguras = [], 0, 0, 0, 0, []
     for t0, t1, p in notas:
         a = int(t0 * 100); b = max(a + 1, int((t0 + 0.6 * (t1 - t0)) * 100))
         ok = per[a:b] > 0.3
@@ -1071,7 +1077,12 @@ def retonar_crepe(notas, y, cents):
             q = int(round(float(np.median(midi[a:b][ok]))))
             if 20 <= q <= 43 + TRASTE_MAX:
                 usadas += 1; segura = True
-                if q != p and abs(q - p) <= 2 and (p % 12) in escala and (q % 12) not in escala:
+                if abs(q - p) == 12 and OCTAVA_CREPE == "pyin":
+                    # an exact octave apart: CREPE (fed the audio an octave up) jumps an octave up on the
+                    # lowest notes (Deluxe - Gigante: 44 G1 written as G2, never the other way round);
+                    # pYIN keeps the octave
+                    por_octava += 1
+                elif q != p and abs(q - p) <= 2 and (p % 12) in escala and (q % 12) not in escala:
                     # pYIN y CREPE discrepan un semitono o dos y solo pYIN cae en la tonalidad: suele ser
                     # un deslizamiento o una nota algo desafinada; se queda la de la tonalidad
                     por_tonalidad += 1
@@ -1080,6 +1091,7 @@ def retonar_crepe(notas, y, cents):
         out.append((t0, t1, p)); seguras.append(segura)
     return out, {"notas_con_tono_crepe": usadas, "distintas_de_pyin": cambiadas,
                  "tonalidad_estimada": nombre_ton, "dudas_resueltas_por_tonalidad": por_tonalidad,
+                 "octava": OCTAVA_CREPE, "octava_de_pyin": por_octava,
                  "periodicidad_media": round(float(np.mean(per)), 3)}, seguras
 
 
@@ -4281,7 +4293,7 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
              "sistema": platform.platform(), "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"),
              "configuracion": {"dificultad": DD_MODO, "dificultad_inicial": DD_INICIAL, "tono_bajo": TONO_MODO,
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
-                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE,
+                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE,
                                "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     try:
@@ -4508,6 +4520,8 @@ def main():
                    help="how note attacks are found (see onset_detector in config.txt)")
     g.add_argument("--fingering", choices=["auto", "classic", "hand"],
                    help="how strings and frets are chosen (see fingering in config.txt)")
+    g.add_argument("--crepe-octave", choices=["auto", "crepe", "pyin"],
+                   help="who decides the octave when CREPE and pYIN differ by one (see crepe_octave in config.txt)")
     g.add_argument("--separation", choices=["mdx", "demucs"],
                    help="bass separation model for this batch (see separation_model in config.txt)")
     ap.add_argument("--setup", metavar="LANG", help=argparse.SUPPRESS)   # used by install.bat
@@ -4550,6 +4564,10 @@ def main():
     DIGITACION = conf.get("fingering", "auto").strip().lower()
     if DIGITACION not in ("classic", "hand"):
         DIGITACION = DIGITACION_POR_DEFECTO
+    global OCTAVA_CREPE
+    OCTAVA_CREPE = conf.get("crepe_octave", "auto").strip().lower()
+    if OCTAVA_CREPE not in ("crepe", "pyin"):
+        OCTAVA_CREPE = OCTAVA_POR_DEFECTO
     global MODELO_BAJO
     m = conf.get("separation_model", "mdx").strip()
     MODELO_BAJO = MODELOS_SEPARACION.get(m.lower(), m or MODELOS_SEPARACION["mdx"])
@@ -4600,6 +4618,8 @@ def main():
             MODELO_BAJO = MODELOS_SEPARACION[a.separation]
         if a.fingering:
             DIGITACION = DIGITACION_POR_DEFECTO if a.fingering == "auto" else a.fingering
+        if a.crepe_octave:
+            OCTAVA_CREPE = OCTAVA_POR_DEFECTO if a.crepe_octave == "auto" else a.crepe_octave
     CARPETA_PSARC = Path(a.psarc or conf.get("psarc_folder") or (AQUI / "psarc"))
     configurado = a.wwise or conf.get("wwise") or None
     WWISE = buscar_wwise(configurado)

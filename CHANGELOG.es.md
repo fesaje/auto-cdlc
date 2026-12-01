@@ -7,13 +7,18 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.8.6** (sin publicar todavía; roadmap 0.8, paso 0 y B6):
+- **0.8.6** (sin publicar todavía; roadmap 0.8, paso 0 y B6, más mantenimiento):
   - `--separation mdx|demucs` elige el separador para una tanda. Banco: `banco.py run --separation demucs` y
     `medir_demucs.bat` (resultado con la etiqueta `<versión>-demucs`), para el experimento del separador (B8).
   - B6: `fingering = hand` (o `--fingering hand`, también en Ajustes) elige cuerda y traste siguiendo la
     posición de la mano, un dedo por traste: mover la mano cuesta, estirar más de cuatro trastes cuesta y las
     cuerdas al aire son gratis en posiciones bajas. Las anclas salen de las mismas posiciones de mano.
     Apagado por defecto (`auto` = `classic`) hasta compararlo en el banco con la 0.8.5.
+  - Mantenimiento (revisión de Deluxe – Gigante): CREPE subía una octava algunas notas muy graves (44 Sol1
+    escritos como Sol2, en la cuerda Sol al aire en vez del traste 3 de la Mi). Nueva opción
+    `crepe_octave = pyin` (o `--crepe-octave pyin`, también en Ajustes): si CREPE y pYIN no coinciden por una
+    octava justa, se queda la de pYIN. En Gigante, notas con el tono del bajo real: 82 % → 89 %. Apagada por
+    defecto (`auto` = `crepe`) hasta medirla en el banco (`banco.py run --crepe-octave pyin`).
 - **0.8.5**: afinación. Drop C# se prefiere a C# estándar cuando están cerca: en el
   banco, C# estándar ganaba por poco en Stone y Heart Shaped Box, las dos en Drop C# en el juego (Hypnotize
   sigue saliendo en C# estándar: ahí gana con mucha diferencia).

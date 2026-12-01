@@ -348,6 +348,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("onset_detector", "select", ["auto", "mixed", "neural", "librosa"], ("Detector de ataques (auto = el recomendado)", "Onset detector (auto = the recommended one)")),
     ("fingering", "select", ["auto", "classic", "hand"], ("Digitación (auto = la recomendada)", "Fingering (auto = the recommended one)")),
     ("crepe_pitch", "bool", None, ("Tono de las notas con CREPE", "Note pitch with CREPE")),
+    ("crepe_octave", "select", ["auto", "crepe", "pyin"], ("Octava si CREPE y pYIN discrepan (auto = la recomendada)", "Octave when CREPE and pYIN disagree (auto = the recommended one)")),
     ("five_string", "bool", None, ("Bajo de 5 cuerdas (BEAD sin reafinar)", "5-string bass (BEAD without retuning)")),
     ("separation_model", "select", ["mdx", "demucs"], ("Separación del bajo (modelo)", "Bass separation (model)")),
     ("cents_threshold", "text", None, ("Umbral de Tuning Pitch (cents)", "Tuning Pitch threshold (cents)")),

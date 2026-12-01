@@ -437,7 +437,8 @@ def cmd_run(a):
         raise SystemExit(T("No hay canciones en el banco: ejecuta antes preparar.bat (o banco.py prepare).",
                            "The bench has no songs: run preparar.bat (or banco.py prepare) first."))
     etiqueta = a.label or "-".join([c.VERSION] + ([a.separation] if a.separation else [])
-                                   + ([a.fingering] if a.fingering else []))
+                                   + ([a.fingering] if a.fingering else [])
+                                   + (["pyin"] if a.crepe_octave == "pyin" else []))
     salida = DATOS / "outputs" / etiqueta
     n = len(list(audio.glob("*.ogg")))
     print(T(f"Procesando {n} canciones con auto-cdlc {c.VERSION} en {salida}\n"
@@ -447,7 +448,8 @@ def cmd_run(a):
     orden = [sys.executable, str(RAIZ / "auto_cdlc.py"), str(audio), "--output", str(salida), "--no-psarc",
              "--offline", "--no-questions", "--no-update", "--force", "--send", "no",
              "--onset-detector", a.onset_detector] + (["--separation", a.separation] if a.separation else []) \
-        + (["--fingering", a.fingering] if a.fingering else [])
+        + (["--fingering", a.fingering] if a.fingering else []) \
+        + (["--crepe-octave", a.crepe_octave] if a.crepe_octave else [])
     entorno = dict(os.environ, PYTHONUTF8="1")
     entorno.pop("AUTO_CDLC_BAT", None)
     r = subprocess.run(orden, cwd=str(RAIZ), env=entorno)
@@ -816,6 +818,9 @@ def main():
                    help="bass separation model (default: the one in config.txt, normally mdx)")
     s.add_argument("--fingering", choices=["classic", "hand"],
                    help="fingering to measure (default: the one in config.txt); the label gets -hand")
+    s.add_argument("--crepe-octave", choices=["crepe", "pyin"],
+                   help="who decides the octave when CREPE and pYIN differ by one (default: config.txt); "
+                        "with pyin the label gets -pyin")
     s.add_argument("--onset-detector", default="mixed", choices=["auto", "mixed", "neural", "librosa"],
                    help="onset detector to measure (default: mixed, the one not yet on by default)")
     a = ap.parse_args()

@@ -90,6 +90,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `fingering` | `auto` / `classic` / `hand` | How the string and fret of each note are chosen. `auto` (default): the recommended one, for now `classic` as up to 0.8.5. `hand`: follows the hand position (one finger per fret), with fewer jumps and anchors that match the fingering (being measured on the bench). Also `--fingering`. |
 | `onset_detector` | `auto` / `mixed` / `neural` / `librosa` | How note attacks are found. `auto` (default): the recommended one, for now `librosa` as before 0.8. `mixed`: librosa plus madmom's onset network to split re-plucked notes (being measured on the bench). `neural`: only the network. Also `--onset-detector`. |
 | `crepe_pitch` | `yes` / `no` | Pitch of each note with the CREPE network. |
+| `crepe_octave` | `auto` / `crepe` / `pyin` | Who decides the octave when CREPE and pYIN disagree by exactly one octave. `auto` (default): the recommended one, for now `crepe` as up to 0.8.5. `pyin`: pYIN's octave is kept, because CREPE sometimes raises the lowest notes an octave (being measured on the bench). Also `--crepe-octave`. |
 | `five_string` | `yes` / `no` (`no`) | 5-string bass: songs that go below E use BEAD, so you don't retune. |
 | `bass_tone` | `auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` or an official tone | Bass tone. It's the default for each album's question. |
 | `scroll_speed` | 0.5–5, or `auto 1.3` | How fast notes travel down the highway (see below). |

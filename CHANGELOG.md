@@ -7,13 +7,18 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.8.6** (not published yet; roadmap 0.8, step 0 and B6):
+- **0.8.6** (not published yet; roadmap 0.8, step 0 and B6, plus maintenance):
   - `--separation mdx|demucs` chooses the separator for one batch. Bench: `banco.py run --separation demucs`
     and `medir_demucs.bat` (result labelled `<version>-demucs`), for the separator experiment (B8).
   - B6: `fingering = hand` (or `--fingering hand`, also in Settings) chooses strings and frets by following the
     hand position, one finger per fret: moving the hand costs, stretching beyond four frets costs, open
     strings are free in low positions. The anchors come from the same hand positions. Off by default
     (`auto` = `classic`) until the bench compares it with 0.8.5.
+  - Maintenance (review of Deluxe – Gigante): CREPE raised some very low notes an octave (44 G1 written as
+    G2, on the open G string instead of the 3rd fret of the E string). New option `crepe_octave = pyin` (or
+    `--crepe-octave pyin`, also in Settings): when CREPE and pYIN disagree by exactly one octave, pYIN's is
+    kept. In Gigante, notes matching the real bass pitch: 82 % → 89 %. Off by default (`auto` = `crepe`)
+    until it is measured on the bench (`banco.py run --crepe-octave pyin`).
 - **0.8.5**: tuning. Drop C# is preferred over C# standard when they are close: in the
   bench, C# standard won narrowly in Stone and Heart Shaped Box, both charted in Drop C# in the game
   (Hypnotize still gets C# standard: there it wins by a wide margin).
