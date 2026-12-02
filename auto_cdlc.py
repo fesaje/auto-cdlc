@@ -118,9 +118,10 @@ ENERGIA_MIN_DB = -40       # notas más flojas que esto (respecto al pico) se ig
 DUR_MIN = 0.04             # s
 TRASTE_MAX = 20
 # Fingering (roadmap B6). classic: string/fret jumps (up to 0.8.5). hand: Viterbi over (string, fret, hand
-# position), like a bassist with one finger per fret. auto = DIGITACION_POR_DEFECTO (classic until the bench
-# shows hand is better, rule 2). config.txt: fingering
-DIGITACION_POR_DEFECTO = "classic"
+# position), like a bassist with one finger per fret. auto = DIGITACION_POR_DEFECTO. Bench 02-12-2026
+# (banco.py fingering on the 0.8.4 notes, official charts): string/fret 0.612 classic -> 0.744 hand, better in
+# 17 of 20 songs, so hand is the default since 0.8.6. config.txt: fingering
+DIGITACION_POR_DEFECTO = "hand"
 DIGITACION = DIGITACION_POR_DEFECTO
 MANO_ANCHO = 4             # frets under the hand: index on h, pinky on h+3
 MANO_MAX = TRASTE_MAX - MANO_ANCHO + 1

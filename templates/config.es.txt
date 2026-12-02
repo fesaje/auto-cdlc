@@ -49,9 +49,9 @@ reattack_threshold_db = 3
 # aún suena (en medida; pruébalo si las notas repetidas salen como una larga). neural: solo la red.
 onset_detector = auto
 
-# Digitación (cuerda y traste de cada nota). auto: la recomendada (de momento classic, como hasta la 0.8.5).
-# hand: sigue la posición de la mano, un dedo por traste, con menos saltos y anclas que cuadran con la
-# digitación (en medida en el banco).
+# Digitación (cuerda y traste de cada nota). auto: la recomendada (hand desde la 0.8.6). hand: sigue la
+# posición de la mano, un dedo por traste, evita cuerdas al aire y saltos, y las anclas cuadran con la
+# digitación. classic: la de hasta la 0.8.5.
 fingering = auto
 
 # Tono de cada nota con CREPE (red neuronal, más fiable en notas graves).

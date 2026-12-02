@@ -20,6 +20,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     IDMT-SMT-Bass-Single-Track: cuerda/traste 0,77 clásica → 0,90 por mano (cuerda al aire 1,0, cruce de
     cuerdas 0,3); sigue apagado hasta que el banco lo confirme con los arreglos oficiales. `banco.py idmt`
     acepta la carpeta del zip de Zenodo tal cual y encuentra su audio para `--notes`.
+  - B6 activado por defecto: con los arreglos oficiales del banco (las notas de la 0.8.4 digitadas de nuevo)
+    cuerda/traste pasa de 0,612 a 0,744 y mejora en 17 de 20 canciones. `fingering = auto` es ahora `hand`;
+    `classic` mantiene la de antes.
   - Mantenimiento (revisión de Deluxe – Gigante): CREPE subía una octava algunas notas muy graves (44 Sol1
     escritos como Sol2, en la cuerda Sol al aire en vez del traste 3 de la Mi). Nueva opción
     `crepe_octave = pyin` (o `--crepe-octave pyin`, también en Ajustes): si CREPE y pYIN no coinciden por una

@@ -48,9 +48,9 @@ reattack_threshold_db = 3
 # measured; try it if repeated notes come out as one long note). neural: only the network.
 onset_detector = auto
 
-# Fingering (string and fret of each note). auto: the recommended one (for now classic, as up to 0.8.5).
-# hand: follows the hand position, one finger per fret, with fewer jumps and anchors that match the
-# fingering (being measured on the bench).
+# Fingering (string and fret of each note). auto: the recommended one (hand since 0.8.6). hand: follows the
+# hand position, one finger per fret, avoids open strings and jumps, and the anchors match the fingering.
+# classic: the one used up to 0.8.5.
 fingering = auto
 
 # Pitch of each note with CREPE (neural network, more reliable on low notes).
