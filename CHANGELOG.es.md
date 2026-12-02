@@ -13,7 +13,10 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - B6: `fingering = hand` (o `--fingering hand`, también en Ajustes) elige cuerda y traste siguiendo la
     posición de la mano, un dedo por traste: mover la mano cuesta, estirar más de cuatro trastes cuesta y las
     cuerdas al aire son gratis en posiciones bajas. Las anclas salen de las mismas posiciones de mano.
-    Apagado por defecto (`auto` = `classic`) hasta compararlo en el banco con la 0.8.5.
+    Apagado por defecto (`auto` = `classic`) hasta compararlo en el banco con la 0.8.5. Banco (0.8.6-hand):
+    cuerda/traste 0,611 → 0,583, con demasiadas cuerdas al aire; sigue apagado. `banco.py fingering`
+    (`digitacion.bat`) vuelve a digitar las notas de una medida con muchos costes de mano en minutos, y la
+    cuerda al aire en posiciones bajas tiene su propio coste (`MANO_AIRE`).
   - Mantenimiento (revisión de Deluxe – Gigante): CREPE subía una octava algunas notas muy graves (44 Sol1
     escritos como Sol2, en la cuerda Sol al aire en vez del traste 3 de la Mi). Nueva opción
     `crepe_octave = pyin` (o `--crepe-octave pyin`, también en Ajustes): si CREPE y pYIN no coinciden por una

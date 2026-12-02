@@ -129,8 +129,10 @@ MANO_CAMBIO_TRASTE = 0.1   # ... plus this per fret moved
 MANO_ESTIRAR = 0.8         # pinky one fret beyond the hand (h+4)
 MANO_ALTURA = 0.02         # per fret of hand height: low positions are preferred
 MANO_CUERDA = 0.05         # per string crossed
-MANO_AIRE_BAJA = 5         # open strings are free with the hand up to this fret...
-MANO_AIRE_ALTA = 0.3       # ... and cost this higher up
+MANO_AIRE = 0.0            # open string with the hand up to MANO_AIRE_BAJA...
+MANO_AIRE_BAJA = 5
+MANO_AIRE_ALTA = 0.3       # ... and higher up
+# (bench 0.8.6-hand: free open strings made too many of them; banco.py fingering searches these costs)
 # Afinaciones de bajo de 4 cuerdas: (nombre, cuerdas de grave a aguda en MIDI, penalización a priori)
 AFINACIONES = [
     ("E estándar",  [28, 33, 38, 43], 0.00),
@@ -1421,7 +1423,7 @@ def elegir_afinacion(q, pitches_pyin):
 def _estados_mano(f):
     """Hand positions (index-finger fret) a note on fret f can be played from, with their cost."""
     if f == 0:
-        return [(h, (0.0 if h <= MANO_AIRE_BAJA else MANO_AIRE_ALTA) + MANO_ALTURA * h)
+        return [(h, (MANO_AIRE if h <= MANO_AIRE_BAJA else MANO_AIRE_ALTA) + MANO_ALTURA * h)
                 for h in range(1, MANO_MAX + 1)]
     est = [(h, MANO_ALTURA * h) for h in range(max(1, f - MANO_ANCHO + 1), min(f, MANO_MAX) + 1)]
     if f - MANO_ANCHO >= 1:

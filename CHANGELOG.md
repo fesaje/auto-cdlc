@@ -13,7 +13,10 @@ files: code, configuration, README and installers.
   - B6: `fingering = hand` (or `--fingering hand`, also in Settings) chooses strings and frets by following the
     hand position, one finger per fret: moving the hand costs, stretching beyond four frets costs, open
     strings are free in low positions. The anchors come from the same hand positions. Off by default
-    (`auto` = `classic`) until the bench compares it with 0.8.5.
+    (`auto` = `classic`) until the bench compares it with 0.8.5. Bench (0.8.6-hand): string/fret 0.611 →
+    0.583, too many open strings; it stays off. `banco.py fingering` (`digitacion.bat`) fingers a run's notes
+    again under many hand costs in minutes, and the open string in low positions gets its own cost
+    (`MANO_AIRE`).
   - Maintenance (review of Deluxe – Gigante): CREPE raised some very low notes an octave (44 G1 written as
     G2, on the open G string instead of the 3rd fret of the E string). New option `crepe_octave = pyin` (or
     `--crepe-octave pyin`, also in Settings): when CREPE and pYIN disagree by exactly one octave, pYIN's is

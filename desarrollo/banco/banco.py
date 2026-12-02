@@ -787,6 +787,105 @@ def cmd_idmt(a):
                        encoding="utf-8")
 
 
+# costs of the hand fingering (B6) tried by 'fingering': every combination of these values
+REJILLA_MANO = {"MANO_AIRE": [0.0, 0.3, 0.6, 1.0], "MANO_AIRE_ALTA": [0.3, 1.0],
+                "MANO_CAMBIO": [0.5, 1.0, 2.0], "MANO_ALTURA": [0.0, 0.02, 0.06], "MANO_CUERDA": [0.05, 0.3]}
+
+
+def cmd_fingering(a):
+    """B6 calibration without processing audio again: the notes auto-cdlc found in an output folder are
+    fingered again with the classic cost and with the hand fingering under every cost in REJILLA_MANO, and the
+    string/fret score is computed against the official charts. Minutes, not hours."""
+    import itertools
+    c = auto_cdlc()
+    refs = sorted((DATOS / "references").glob("*.json"))
+    if not a.output:
+        hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/diagnostico.json"))),
+                         key=lambda d: d.stat().st_mtime)
+        if not hechas_:
+            raise SystemExit("No bench run yet (run medir.bat first).")
+        a.output = str(hechas_[-1])
+    canciones = []
+    for r in refs:
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        carpeta = buscar_carpeta(ref, a.output)
+        if carpeta is None:
+            continue
+        _, xml, diag = carpeta_cancion(carpeta)
+        notas, _, _ = leer_xml(xml, silencio_inicial(carpeta, diag))
+        offsets, cents = afinacion_xml(xml)
+        cuerdas = [b + o for b, o in zip(ESTANDAR, offsets)]
+        rn = ref["notes"]
+        if rn:
+            notas = [n for n in notas if rn[0]["t"] - 1.0 <= n["t"] <= rn[-1]["t"] + 1.0]
+        # one note per onset (a double stop keeps its lowest note), as auto-cdlc writes them
+        notas = sorted(notas, key=lambda n: (n["t"], n["midi"]))
+        ref_cents = cents_de_referencia(ref)
+        desvio = (cents - ref_cents) / 100.0
+        pares = [(i, j) for i, j in emparejar(rn, notas, TOL_NOTA,
+                                              lambda x, e: abs(e["midi"] + desvio - x["midi"]) < 0.5)
+                 if rn[i].get("string") is not None]
+        if not pares:
+            continue
+        t_ref = list(ref.get("tuning") or [0, 0, 0, 0])
+        q = [[2 * k, 2 * k + 1, n["midi"]] for k, n in enumerate(notas)]
+        canciones.append({"song": ref["song"], "q": q, "cuerdas": cuerdas, "pares": pares, "rn": rn,
+                          "offsets": offsets, "cents": cents, "ref_cents": ref_cents, "t_ref": t_ref})
+
+    def puntuar(cn, tab):
+        bien = 0
+        for i, j in cn["pares"]:
+            r, (_, _, _, cgp, f) = cn["rn"][i], tab[j]
+            s = 4 - cgp                                    # Guitar Pro string 1 = highest -> XML 0 = lowest
+            if s != r["string"]:
+                continue
+            bien += abs((r["fret"] + cn["t_ref"][s] + cn["ref_cents"] / 100)
+                        - (f + cn["offsets"][s] + cn["cents"] / 100)) < 0.5
+        return bien / len(cn["pares"])
+
+    def ronda(modo):
+        return [puntuar(cn, c.digitar(cn["q"], list(reversed(cn["cuerdas"])), modo)[0]) for cn in canciones]
+
+    def estadistica(cn):
+        rf = [cn["rn"][i]["fret"] for i, _ in cn["pares"]]
+        return round(100 * float(np.mean(np.array(rf) == 0)), 1), round(float(np.mean(rf)), 1)
+
+    clasica = ronda("classic")
+    print(f"{len(canciones)} songs from {a.output}")
+    print(f"classic: string_fret {np.mean(clasica):.4f}")
+    originales = {k: getattr(c, k) for k in REJILLA_MANO}
+    resultados = []
+    claves = list(REJILLA_MANO)
+    for valores in itertools.product(*(REJILLA_MANO[k] for k in claves)):
+        for k, v in zip(claves, valores):
+            setattr(c, k, v)
+        por = ronda("hand")
+        resultados.append((float(np.mean(por)), dict(zip(claves, valores)), por))
+    for k, v in originales.items():
+        setattr(c, k, v)
+    resultados.sort(key=lambda x: -x[0])
+    actual = next(r for r in resultados if all(r[1][k] == originales[k] for k in claves)) \
+        if any(all(r[1][k] == originales[k] for k in claves) for r in resultados) else None
+    if actual:
+        print(f"hand, current costs: string_fret {actual[0]:.4f}")
+    print("\nbest hand costs:")
+    for m, p, _ in resultados[:10]:
+        print(f"  {m:.4f}  " + "  ".join(f"{k}={v}" for k, v in p.items()))
+    mejor = resultados[0]
+    print("\nper song (official open strings % / mean fret): classic -> best hand")
+    for cn, a_, b_ in zip(canciones, clasica, mejor[2]):
+        aire, medio = estadistica(cn)
+        print(f"  {cn['song'][:38]:38} ({aire:4}% / {medio:4})  {a_:.3f} -> {b_:.3f}")
+    destino = DATOS / "results" / f"fingering-{Path(a.output).name}.json"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps({"output": str(a.output), "classic": round(float(np.mean(clasica)), 4),
+                                   "classic_songs": dict(zip([x["song"] for x in canciones], clasica)),
+                                   "hand": [{"string_fret": round(m, 4), "costs": p,
+                                             "songs": dict(zip([x["song"] for x in canciones], por))}
+                                            for m, p, por in resultados]}, indent=1), encoding="utf-8")
+    print(f"\n-> {destino}")
+
+
 def main():
     ap = argparse.ArgumentParser(description="auto-cdlc evaluation bench (roadmap B1)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -803,6 +902,8 @@ def main():
     s.add_argument("--label", help="name of the result (default: the version that made the output)")
     s = sub.add_parser("compare", help="compare two results")
     s.add_argument("a"); s.add_argument("b")
+    s = sub.add_parser("fingering", help="B6: finger again an output's notes under many hand costs (no audio)")
+    s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
     s = sub.add_parser("idmt", help="fingering (and with --notes, transcription) on IDMT-SMT-Bass-Single-Track")
     s.add_argument("folder")
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")
@@ -825,7 +926,7 @@ def main():
                    help="onset detector to measure (default: mixed, the one not yet on by default)")
     a = ap.parse_args()
     {"reference": cmd_reference, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
-     "idmt": cmd_idmt, "prepare": cmd_prepare, "run": cmd_run}[a.cmd](a)
+     "idmt": cmd_idmt, "fingering": cmd_fingering, "prepare": cmd_prepare, "run": cmd_run}[a.cmd](a)
 
 
 if __name__ == "__main__":
