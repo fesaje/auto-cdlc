@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.8.6** (not published yet; roadmap 0.8, step 0 and B6, plus maintenance):
+- **0.8.6** (roadmap 0.8, step 0 and B6, plus maintenance):
   - `--separation mdx|demucs` chooses the separator for one batch. Bench: `banco.py run --separation demucs`
     and `medir_demucs.bat` (result labelled `<version>-demucs`), for the separator experiment (B8).
   - B6: `fingering = hand` (or `--fingering hand`, also in Settings) chooses strings and frets by following the
