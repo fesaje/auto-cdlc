@@ -128,11 +128,13 @@ MANO_CAMBIO = 1.0          # moving the hand at all
 MANO_CAMBIO_TRASTE = 0.1   # ... plus this per fret moved
 MANO_ESTIRAR = 0.8         # pinky one fret beyond the hand (h+4)
 MANO_ALTURA = 0.02         # per fret of hand height: low positions are preferred
-MANO_CUERDA = 0.05         # per string crossed
-MANO_AIRE = 0.0            # open string with the hand up to MANO_AIRE_BAJA...
+MANO_CUERDA = 0.3          # per string crossed (0.05 before the IDMT calibration)
+MANO_AIRE = 1.0            # open string with the hand up to MANO_AIRE_BAJA...
 MANO_AIRE_BAJA = 5
-MANO_AIRE_ALTA = 0.3       # ... and higher up
-# (bench 0.8.6-hand: free open strings made too many of them; banco.py fingering searches these costs)
+MANO_AIRE_ALTA = 1.0       # ... and higher up
+# Calibrated on IDMT-SMT-Bass-Single-Track (17 lines, string and fret annotated): string/fret 0.768 classic,
+# 0.694 with free open strings (bench 0.8.6-hand: too many of them), 0.900 with these costs (a plateau: open
+# string cost 1-3 and string crossing 0.3-0.5 all give 0.90). The bench checks them with banco.py fingering.
 # Afinaciones de bajo de 4 cuerdas: (nombre, cuerdas de grave a aguda en MIDI, penalización a priori)
 AFINACIONES = [
     ("E estándar",  [28, 33, 38, 43], 0.00),

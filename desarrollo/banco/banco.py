@@ -738,7 +738,10 @@ def cmd_idmt(a):
     sys.argv = ["auto_cdlc.py"]
     sys.path.insert(0, str(RAIZ))
     import auto_cdlc as c
-    anotaciones = sorted(p for p in Path(a.folder).rglob("*") if p.suffix.lower() in (".xml", ".txt", ".csv", ".lab")
+    raiz = Path(a.folder)
+    if (raiz / "annotation").is_dir():       # the Zenodo zip: annotation/*.xml (misc/ repeats them as CSV)
+        raiz = raiz / "annotation"
+    anotaciones = sorted(p for p in raiz.rglob("*") if p.suffix.lower() in (".xml", ".txt", ".csv", ".lab")
                          and "readme" not in p.name.lower())
     filas = []
     for an in anotaciones:
@@ -760,8 +763,8 @@ def cmd_idmt(a):
                        if v and (4 - n[3]) + base == r["string"] and n[4] == r["fret"])
             fila[col] = round(bien / max(sum(ok), 1), 4)
         if a.notes:
-            wav = next((p for p in an.parent.glob(an.stem.split("_annotation")[0] + "*.wav")), None) \
-                or next(iter(sorted(an.parent.glob("*.wav"))), None)
+            nombre = an.stem.split("_annotation")[0]
+            wav = next((p for d in (an.parent, an.parent.parent / "audio") for p in d.glob(nombre + "*.wav")), None)
             if wav is not None:
                 _, notas, *_ = c.transcribir(wav, None)
                 est = [{"t": n[0], "midi": n[2]} for n in notas]
@@ -788,8 +791,8 @@ def cmd_idmt(a):
 
 
 # costs of the hand fingering (B6) tried by 'fingering': every combination of these values
-REJILLA_MANO = {"MANO_AIRE": [0.0, 0.3, 0.6, 1.0], "MANO_AIRE_ALTA": [0.3, 1.0],
-                "MANO_CAMBIO": [0.5, 1.0, 2.0], "MANO_ALTURA": [0.0, 0.02, 0.06], "MANO_CUERDA": [0.05, 0.3]}
+REJILLA_MANO = {"MANO_AIRE": [0.0, 0.6, 1.0, 1.5, 2.0], "MANO_AIRE_ALTA": [0.3, 1.0, 2.0],
+                "MANO_CAMBIO": [0.5, 1.0, 2.0], "MANO_ALTURA": [0.02, 0.04], "MANO_CUERDA": [0.05, 0.3, 0.5]}
 
 
 def cmd_fingering(a):

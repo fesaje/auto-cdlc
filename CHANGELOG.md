@@ -16,7 +16,9 @@ files: code, configuration, README and installers.
     (`auto` = `classic`) until the bench compares it with 0.8.5. Bench (0.8.6-hand): string/fret 0.611 →
     0.583, too many open strings; it stays off. `banco.py fingering` (`digitacion.bat`) fingers a run's notes
     again under many hand costs in minutes, and the open string in low positions gets its own cost
-    (`MANO_AIRE`).
+    (`MANO_AIRE`). Costs calibrated on IDMT-SMT-Bass-Single-Track: string/fret 0.77 classic → 0.90 hand
+    (open string 1.0, string crossing 0.3); still off until the bench confirms it on the official charts.
+    `banco.py idmt` takes the folder of the Zenodo zip as it comes and finds its audio for `--notes`.
   - Maintenance (review of Deluxe – Gigante): CREPE raised some very low notes an octave (44 G1 written as
     G2, on the open G string instead of the 3rd fret of the E string). New option `crepe_octave = pyin` (or
     `--crepe-octave pyin`, also in Settings): when CREPE and pYIN disagree by exactly one octave, pYIN's is

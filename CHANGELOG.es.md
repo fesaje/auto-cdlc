@@ -16,7 +16,10 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     Apagado por defecto (`auto` = `classic`) hasta compararlo en el banco con la 0.8.5. Banco (0.8.6-hand):
     cuerda/traste 0,611 → 0,583, con demasiadas cuerdas al aire; sigue apagado. `banco.py fingering`
     (`digitacion.bat`) vuelve a digitar las notas de una medida con muchos costes de mano en minutos, y la
-    cuerda al aire en posiciones bajas tiene su propio coste (`MANO_AIRE`).
+    cuerda al aire en posiciones bajas tiene su propio coste (`MANO_AIRE`). Costes calibrados con
+    IDMT-SMT-Bass-Single-Track: cuerda/traste 0,77 clásica → 0,90 por mano (cuerda al aire 1,0, cruce de
+    cuerdas 0,3); sigue apagado hasta que el banco lo confirme con los arreglos oficiales. `banco.py idmt`
+    acepta la carpeta del zip de Zenodo tal cual y encuentra su audio para `--notes`.
   - Mantenimiento (revisión de Deluxe – Gigante): CREPE subía una octava algunas notas muy graves (44 Sol1
     escritos como Sol2, en la cuerda Sol al aire en vez del traste 3 de la Mi). Nueva opción
     `crepe_octave = pyin` (o `--crepe-octave pyin`, también en Ajustes): si CREPE y pYIN no coinciden por una
