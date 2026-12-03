@@ -7,6 +7,15 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.8.7** (sin publicar todavía; roadmap 0.8, B7):
+  - `quantize = soft` (o `--quantize soft`, también en Ajustes): en Rocksmith cada nota recorre el 60 % del
+    camino hasta la rejilla en vez de todo, y las partes en las que el bajo toca con shuffle o en tresillos
+    (se decide con las notas del bajo, unos tiempos a cada lado) usan la rejilla de tresillos. El `.gp5` sigue
+    en semicorcheas. Apagado por defecto (`auto` = `hard`) hasta medirlo en el banco: `medir_suave.bat`
+    (`banco.py run --quantize soft`, etiqueta `<versión>-soft`). Prueba sintética, ataques a menos de 50 ms:
+    shuffle a 96 BPM 0,34 → 0,65, shuffle a 120 BPM 0,69 → 0,71 (error medio 20 → 11 ms), canción recta igual
+    (0,65).
+  - Casos de prueba con shuffle en `desarrollo/pruebas/sintetico.py`.
 - **0.8.6** (roadmap 0.8, paso 0 y B6, más mantenimiento):
   - `--separation mdx|demucs` elige el separador para una tanda. Banco: `banco.py run --separation demucs` y
     `medir_demucs.bat` (resultado con la etiqueta `<versión>-demucs`), para el experimento del separador (B8).

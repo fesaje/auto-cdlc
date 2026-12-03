@@ -38,6 +38,7 @@ On Linux or macOS, the same from the program's folder: `uv run python desarrollo
 | `run --fingering hand` | The same with the hand-position fingering (B6); the result is labelled `<version>-hand` |
 | `fingering [OUTPUT]` (`digitacion.bat`) | B6 calibration in minutes: fingers the notes of a run again with the classic cost and with the hand fingering under many costs, and gives string/fret for each (no audio processed) |
 | `run --crepe-octave pyin` | The same keeping pYIN's octave when CREPE says one octave higher or lower; the result is labelled `<version>-pyin` |
+| `run --quantize soft` (`medir_suave.bat`) | The same with soft quantization and the triplet grid in shuffle sections (B7); the result is labelled `<version>-soft` |
 | `evaluate [OUTPUT] [--label NAME]` | Scores an output folder that is already processed (default: the latest run) |
 | `compare A.json B.json` | Song by song, the difference between two results |
 | `reference FOLDER corrected.gp5 [--no-bars]` | A hand-corrected `.gp5` as a reference (keep its bars as auto-cdlc wrote them) |
@@ -144,6 +145,7 @@ En Linux o macOS, lo mismo desde la carpeta del programa: `uv run python desarro
 | `run --fingering hand` | Lo mismo con la digitación por posición de la mano (B6); el resultado se llama `<versión>-hand` |
 | `fingering [SALIDA]` (`digitacion.bat`) | Calibración de B6 en minutos: vuelve a digitar las notas de una medida con el coste clásico y con la digitación por mano con muchos costes, y da cuerda/traste de cada uno (sin procesar audio) |
 | `run --crepe-octave pyin` | Lo mismo quedándose con la octava de pYIN cuando CREPE dice una octava más arriba o más abajo; el resultado se llama `<versión>-pyin` |
+| `run --quantize soft` (`medir_suave.bat`) | Lo mismo con cuantización suave y rejilla de tresillos en las partes con shuffle (B7); el resultado se llama `<versión>-soft` |
 | `evaluate [SALIDA] [--label NOMBRE]` | Puntúa una carpeta de salida ya procesada (por defecto, la última medida) |
 | `compare A.json B.json` | Canción a canción, la diferencia entre dos resultados |
 | `reference CARPETA corregida.gp5 [--no-bars]` | Un `.gp5` corregido a mano como referencia (con los compases tal como los escribió auto-cdlc) |

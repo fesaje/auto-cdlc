@@ -61,6 +61,12 @@ crepe_pitch = yes
 # Gigante, 44 G1 came out as G2). Being measured on the bench.
 crepe_octave = auto
 
+# How notes are placed on the beat in Rocksmith. auto: the recommended one (for now hard, as up to 0.8.6).
+# hard: every note exactly on the sixteenth grid. soft: each note moves only part of the way to the grid, so
+# some of the feel is kept, and sections with a shuffle or triplets use the triplet grid. The .gp5 is the
+# same either way. Being measured on the bench.
+quantize = auto
+
 # 5-string bass: songs that go below E use BEAD (your B, E, A and D strings), so you don't retune.
 # With "no", the tuning that best fits the low notes is chosen (BEAD only when the lowest is B).
 five_string = no

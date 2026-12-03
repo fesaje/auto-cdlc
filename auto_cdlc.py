@@ -101,6 +101,17 @@ TONO_CREPE = True          # pitch of each note with CREPE (more reliable on low
 # config.txt: crepe_octave
 OCTAVA_POR_DEFECTO = "crepe"
 OCTAVA_CREPE = OCTAVA_POR_DEFECTO
+# Quantization (roadmap B7). hard: every note on the sixteenth grid (up to 0.8.6). soft: in Rocksmith each note
+# is moved only part of the way to its grid position, keeping some of the feel, and in sections where the bass
+# plays in triplets or with a shuffle the grid is the triplet one. The .gp5 keeps the hard sixteenth grid.
+# auto = CUANTIZACION_POR_DEFECTO (hard until the bench shows soft is better, rule 2). config.txt: quantize
+CUANTIZACION_POR_DEFECTO = "hard"
+CUANTIZACION = CUANTIZACION_POR_DEFECTO
+SUAVE_CONSERVA = 0.4       # soft: share of the distance to the grid that is kept (the note moves 60 %)
+TERNARIO_VENTANA = 4       # beats each side of a note used to decide whether its section is binary or ternary
+TERNARIO_MIN_NOTAS = 4     # off-beat notes needed in the window to decide
+TERNARIO_RAZON = 0.6       # ternary when at least this share of those notes is nearer the triplet grid
+MICRO = {}                 # slot -> where the note really is (float slot) and the grid chosen; set by cuantizar
 DD_INICIAL = 0            # % of notes in the easiest level; config.txt: start_difficulty
 DD_MODO = "propia"        # propia (own) | dlcbuilder | ninguna (none); config.txt: difficulty
 UMBRAL_CENTS = 30.0       # minimum deviation (cents) to change the Tuning Pitch; config.txt: cents_threshold
@@ -1316,12 +1327,16 @@ def cuantizar(notas, grid):
     solo_semicorchea = float(max(np.arange(0, semicorchea, 0.002), key=lambda d: encaje(d, (1.0, 0, 0))))
     q = {}
     choques, choques_otra_nota = 0, 0
+    reales = {}
     for t0, t1, p in notas:
-        s0 = int(round(pos(t0 + desfase) * 4)); s1 = max(s0 + 1, int(round(pos(t1 + desfase) * 4)))
+        x = pos(t0 + desfase) * 4
+        s0 = int(round(x)); s1 = max(s0 + 1, int(round(pos(t1 + desfase) * 4)))
         if s0 in q:
             choques += 1; choques_otra_nota += int(q[s0][2] != p)
         if s0 not in q or (s1 - s0) > (q[s0][1] - q[s0][0]):
-            q[s0] = [s0, s1, p]
+            q[s0] = [s0, s1, p]; reales[s0] = x
+    MICRO.clear()
+    MICRO.update(microtiempos(reales))
     antes_del_grid = sum(1 for v in q.values() if v[0] < 0)
     q = sorted(v for v in q.values() if v[0] >= 0)    # seguridad: nada antes del grid
     for i in range(len(q) - 1):
@@ -1344,10 +1359,49 @@ def cuantizar(notas, grid):
         "error_medio_semicorcheas": round(float(np.mean(np.abs(err))), 3), "ambiguas_pct": round(100 * ambiguas, 1),
         "choques_misma_casilla": choques, "choques_con_otra_nota": choques_otra_nota, "antes_del_grid": antes_del_grid,
         "notas_resultantes": len(q),
+        "suave": CUANTIZACION == "soft",
+        "ternario_pct": round(100 * float(np.mean([m[1] == 3 for m in MICRO.values()])), 1) if MICRO else 0.0,
         "posicion_en_el_tiempo_pct": {k: round(100 * float(np.mean(semis == i)), 1)
                                       for i, k in enumerate(["en_el_tiempo", "e", "y", "a"])},
     }
     return q, desfase, ambiguas
+
+
+def microtiempos(reales):
+    """B7. reales: {slot: where the note really falls, in slots}. For each note, whether its section is binary
+    (sixteenths) or ternary (triplets, shuffle), decided from the bass notes around it, and the position it is
+    written at in Rocksmith with soft quantization. Returns {slot: (position in slots, 4 or 3)}."""
+    if not reales:
+        return {}
+    s = np.array(sorted(reales)); x = np.array([reales[k] for k in s])
+    # common lag of the detected onsets: the notes on the beat land a little after it (the shift that best fits
+    # the sixteenth grid is not the one of a shuffle), so phases are measured from where those notes really are
+    f0 = (x / 4 + 0.5) % 1 - 0.5
+    en_el_tiempo = np.abs(f0) < 0.12
+    retraso = float(np.median(f0[en_el_tiempo])) if en_el_tiempo.sum() >= 4 else 0.0
+    x = x - 4 * retraso
+    f = (x / 4) % 1
+    d4 = np.abs(f * 4 - np.round(f * 4)) / 4             # distance (in beats) to the sixteenth grid
+    d3 = np.abs(f * 3 - np.round(f * 3)) / 3             # ... and to the triplet grid
+    fuera = np.minimum(f, 1 - f) > 0.12                   # off the beat: only these say binary or ternary
+    beat = x / 4
+    out = {}
+    for i, k in enumerate(s):
+        cerca = fuera & (np.abs(beat - beat[i]) <= TERNARIO_VENTANA)
+        ternario = cerca.sum() >= TERNARIO_MIN_NOTAS and np.mean(d3[cerca] < d4[cerca]) >= TERNARIO_RAZON
+        div = 3 if ternario else 4
+        b = np.floor(x[i] / 4)
+        objetivo = (b + np.round(f[i] * div) / div) * 4    # nearest grid position, in slots
+        pos = objetivo + SUAVE_CONSERVA * (x[i] - objetivo)
+        out[int(k)] = (float(np.clip(pos, k - 0.49, k + 0.49)), div)
+    return out
+
+
+def slot_escrito(s0):
+    """Where note s0 is written in Rocksmith: its grid slot (hard) or its soft position (B7)."""
+    if CUANTIZACION != "soft" or s0 not in MICRO:
+        return s0
+    return MICRO[s0][0]
 
 
 def _nombre_nota(midi):
@@ -2018,8 +2072,10 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
     estandar = int(all(o == 0 for o in offsets))
     tab = sorted(tab, key=lambda n: n[0])
     notas = []
+    previo = -1.0
     for s0, s1, _, cuerda_gp, traste in tab:
-        t0, t1 = tiempo_de_slot(completo, s0), tiempo_de_slot(completo, s1)
+        t0, t1 = tiempo_de_slot(completo, slot_escrito(s0) if principal else s0), tiempo_de_slot(completo, s1)
+        t0 = max(t0, previo + 0.01); previo = t0          # soft positions never change the order
         cuerda = 4 - cuerda_gp            # XML: 0 = la más grave
         sustain = (t1 - t0) if (s1 - s0) >= 4 else 0.0
         notas.append((t0, cuerda, traste, sustain))
@@ -3132,7 +3188,8 @@ def procesar(ruta, salida, forzar):
             "portada": Path(portada).name, "letra": xml_letra.name if xml_letra else None,
             "tono": tono, "origen_tono": origen_tono, "velocidad": velocidad,
             "arreglo_simple": ARREGLO_SIMPLE, "dd_inicial": DD_INICIAL, "dd_modo": DD_MODO,
-            "pad": pad, "sin_bajo": proyecto_sb is not None})
+            "pad": pad, "sin_bajo": proyecto_sb is not None,
+            "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None})
         marca("escribir_archivos")
         psarcs, error_psarc = [], T("desactivada (--no-psarc)", "disabled (--no-psarc)")
         if COMPILAR and not problemas:
@@ -4298,7 +4355,7 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
              "sistema": platform.platform(), "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"),
              "configuracion": {"dificultad": DD_MODO, "dificultad_inicial": DD_INICIAL, "tono_bajo": TONO_MODO,
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
-                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE,
+                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION,
                                "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     try:
@@ -4525,6 +4582,8 @@ def main():
                    help="how note attacks are found (see onset_detector in config.txt)")
     g.add_argument("--fingering", choices=["auto", "classic", "hand"],
                    help="how strings and frets are chosen (see fingering in config.txt)")
+    g.add_argument("--quantize", choices=["auto", "hard", "soft"],
+                   help="how notes are placed on the grid in Rocksmith (see quantize in config.txt)")
     g.add_argument("--crepe-octave", choices=["auto", "crepe", "pyin"],
                    help="who decides the octave when CREPE and pYIN differ by one (see crepe_octave in config.txt)")
     g.add_argument("--separation", choices=["mdx", "demucs"],
@@ -4569,6 +4628,10 @@ def main():
     DIGITACION = conf.get("fingering", "auto").strip().lower()
     if DIGITACION not in ("classic", "hand"):
         DIGITACION = DIGITACION_POR_DEFECTO
+    global CUANTIZACION
+    CUANTIZACION = conf.get("quantize", "auto").strip().lower()
+    if CUANTIZACION not in ("hard", "soft"):
+        CUANTIZACION = CUANTIZACION_POR_DEFECTO
     global OCTAVA_CREPE
     OCTAVA_CREPE = conf.get("crepe_octave", "auto").strip().lower()
     if OCTAVA_CREPE not in ("crepe", "pyin"):
@@ -4625,6 +4688,8 @@ def main():
             DIGITACION = DIGITACION_POR_DEFECTO if a.fingering == "auto" else a.fingering
         if a.crepe_octave:
             OCTAVA_CREPE = OCTAVA_POR_DEFECTO if a.crepe_octave == "auto" else a.crepe_octave
+        if a.quantize:
+            CUANTIZACION = CUANTIZACION_POR_DEFECTO if a.quantize == "auto" else a.quantize
     CARPETA_PSARC = Path(a.psarc or conf.get("psarc_folder") or (AQUI / "psarc"))
     configurado = a.wwise or conf.get("wwise") or None
     WWISE = buscar_wwise(configurado)
@@ -4917,6 +4982,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             ARREGLO_SIMPLE = an.get("arreglo_simple") if simple == "igual" else simple
             completo = np.array(an["completo"]); compases = [tuple(c) for c in an["compases"]]
             tab = [tuple(n) for n in an["tab"]]
+            MICRO.clear()
+            MICRO.update({int(k): tuple(v) for k, v in (an.get("micro") or {}).items()})
             xml_path = carpeta / f"{nombre}_bass_RS2.xml"
             escribir_xml_rs(xml_path, completo, compases, tab, an["cuerdas"], an["cents"], pua, meta,
                             an["duracion_ogg"])

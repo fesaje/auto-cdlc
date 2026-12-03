@@ -438,7 +438,8 @@ def cmd_run(a):
                            "The bench has no songs: run preparar.bat (or banco.py prepare) first."))
     etiqueta = a.label or "-".join([c.VERSION] + ([a.separation] if a.separation else [])
                                    + ([a.fingering] if a.fingering else [])
-                                   + (["pyin"] if a.crepe_octave == "pyin" else []))
+                                   + (["pyin"] if a.crepe_octave == "pyin" else [])
+                                   + (["soft"] if a.quantize == "soft" else []))
     salida = DATOS / "outputs" / etiqueta
     n = len(list(audio.glob("*.ogg")))
     print(T(f"Procesando {n} canciones con auto-cdlc {c.VERSION} en {salida}\n"
@@ -449,7 +450,8 @@ def cmd_run(a):
              "--offline", "--no-questions", "--no-update", "--force", "--send", "no",
              "--onset-detector", a.onset_detector] + (["--separation", a.separation] if a.separation else []) \
         + (["--fingering", a.fingering] if a.fingering else []) \
-        + (["--crepe-octave", a.crepe_octave] if a.crepe_octave else [])
+        + (["--crepe-octave", a.crepe_octave] if a.crepe_octave else []) \
+        + (["--quantize", a.quantize] if a.quantize else [])
     entorno = dict(os.environ, PYTHONUTF8="1")
     entorno.pop("AUTO_CDLC_BAT", None)
     r = subprocess.run(orden, cwd=str(RAIZ), env=entorno)
@@ -925,6 +927,8 @@ def main():
     s.add_argument("--crepe-octave", choices=["crepe", "pyin"],
                    help="who decides the octave when CREPE and pYIN differ by one (default: config.txt); "
                         "with pyin the label gets -pyin")
+    s.add_argument("--quantize", choices=["hard", "soft"],
+                   help="quantization to measure (B7; default: config.txt); with soft the label gets -soft")
     s.add_argument("--onset-detector", default="mixed", choices=["auto", "mixed", "neural", "librosa"],
                    help="onset detector to measure (default: mixed, the one not yet on by default)")
     a = ap.parse_args()

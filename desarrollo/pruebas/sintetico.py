@@ -46,9 +46,17 @@ def charles(rng):
     return 0.3 * x * np.exp(-t * 80)
 
 
-def generar(dest, semilla=0, bpm=118, compases=None, pulsar="dedos", efecto=None, ligado=False):
+# swing (roadmap B7): where each sixteenth of the beat really falls. Straight: 0, 1/4, 1/2, 3/4. Shuffle:
+# the off-beat eighth at 2/3 of the beat (triplet feel), the other sixteenths on the triplet grid too.
+SWING = {0: 0.0, 1: 1 / 3, 2: 2 / 3, 3: 5 / 6}
+
+
+def generar(dest, semilla=0, bpm=118, compases=None, pulsar="dedos", efecto=None, ligado=False, swing=None):
     """ligado: repeated notes are plucked again while the string still rings (no gap before the new
-    pluck), as a real bassist does, and the bass is compressed: the hard case for re-attack detection."""
+    pluck), as a real bassist does, and the bass is compressed: the hard case for re-attack detection.
+    swing: None (straight) or a list of bar ranges [(first, last), ...] played with a shuffle (B7); the
+    off-beat eighth falls at 2/3 of the beat, also on the hi-hat."""
+    swing_en = lambda c: swing is not None and any(a <= c <= b for a, b in swing)
     rng = np.random.default_rng(semilla)
     dest = Path(dest); dest.mkdir(parents=True, exist_ok=True)
     if compases is None:
@@ -71,12 +79,13 @@ def generar(dest, semilla=0, bpm=118, compases=None, pulsar="dedos", efecto=None
 
     # batería
     bi = 0
-    for nb in compases:
+    for c, nb in enumerate(compases):
         for k in range(nb):
             tb = beats[bi]; bi += 1
             if k % 2 == 0: poner(bat, 0.9 * bombo(rng), tb)
             else: poner(bat, 0.7 * caja(rng), tb)
-            poner(bat, charles(rng), tb); poner(bat, 0.6 * charles(rng), tb + beat / 2)
+            poner(bat, charles(rng), tb)
+            poner(bat, 0.6 * charles(rng), tb + beat * (2 / 3 if swing_en(c) else 0.5))
     # bajo: patrones por compás
     raices = [40, 45, 43, 38, 40, 47, 45, 41]   # E2 A2 G2 D2 ... (MIDI)
     notas = []
@@ -99,7 +108,8 @@ def generar(dest, semilla=0, bpm=118, compases=None, pulsar="dedos", efecto=None
         for pos, dur, p in eventos:
             ib = b0 + pos // 4
             if ib >= len(beats) - 1: continue
-            t0 = beats[ib] + (pos % 4) / 4 * (beats[ib + 1] - beats[ib])
+            fr = SWING[pos % 4] if swing_en(c) else (pos % 4) / 4
+            t0 = beats[ib] + fr * (beats[ib + 1] - beats[ib])
             notas.append([t0, dur * beat / 4, int(p)])
         bi += nb
     notas.sort()
@@ -149,3 +159,6 @@ if __name__ == "__main__":
         print(generar(base / f"caso{s}_{bpm}bpm", s, bpm, comp, pul))
     for s, bpm, pul in [(10, 120, "dedos"), (11, 160, "pua"), (12, 140, "dedos")]:
         print(generar(base / f"ligado{s}_{bpm}bpm", s, bpm, None, pul, ligado=True))
+    # B7: whole song in shuffle, and a song that switches from straight to shuffle and back
+    for s, bpm, tramos in [(20, 120, [(0, 99)]), (21, 96, [(0, 99)]), (22, 132, [(8, 19)])]:
+        print(generar(base / f"swing{s}_{bpm}bpm", s, bpm, None, "dedos", swing=tramos))

@@ -62,6 +62,12 @@ crepe_pitch = yes
 # graves (en Deluxe - Gigante, 44 Sol1 salían como Sol2). En medida en el banco.
 crepe_octave = auto
 
+# Cómo se colocan las notas en el pulso en Rocksmith. auto: la recomendada (de momento hard, como hasta la
+# 0.8.6). hard: cada nota justo en la rejilla de semicorcheas. soft: cada nota se acerca a la rejilla solo
+# una parte, para conservar algo del aire, y las partes con shuffle o tresillos usan la rejilla de tresillos.
+# El .gp5 sale igual en los dos casos. En medida en el banco.
+quantize = auto
+
 # Bajo de 5 cuerdas: las canciones que bajan de Mi van en BEAD (tus cuerdas B, E, A y D), sin reafinar.
 # Con "no" se elige la afinación que mejor encaja con las notas graves (BEAD solo si la más grave es Si).
 five_string = no

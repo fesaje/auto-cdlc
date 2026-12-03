@@ -7,6 +7,14 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.8.7** (not published yet; roadmap 0.8, B7):
+  - `quantize = soft` (or `--quantize soft`, also in Settings): in Rocksmith each note moves 60 % of the way to
+    the grid instead of all of it, and sections where the bass plays a shuffle or triplets (decided from the
+    bass notes, a few beats each side) use the triplet grid. The `.gp5` keeps the sixteenth grid. Off by
+    default (`auto` = `hard`) until the bench measures it: `medir_suave.bat` (`banco.py run --quantize soft`,
+    label `<version>-soft`). Synthetic test, onsets within 50 ms: shuffle at 96 BPM 0.34 → 0.65, shuffle at
+    120 BPM 0.69 → 0.71 (mean error 20 → 11 ms), straight song unchanged (0.65).
+  - Test cases with a shuffle in `desarrollo/pruebas/sintetico.py`.
 - **0.8.6** (roadmap 0.8, step 0 and B6, plus maintenance):
   - `--separation mdx|demucs` chooses the separator for one batch. Bench: `banco.py run --separation demucs`
     and `medir_demucs.bat` (result labelled `<version>-demucs`), for the separator experiment (B8).
