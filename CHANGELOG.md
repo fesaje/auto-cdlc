@@ -14,6 +14,8 @@ files: code, configuration, README and installers.
     default (`auto` = `hard`) until the bench measures it: `medir_suave.bat` (`banco.py run --quantize soft`,
     label `<version>-soft`). Synthetic test, onsets within 50 ms: shuffle at 96 BPM 0.34 → 0.65, shuffle at
     120 BPM 0.69 → 0.71 (mean error 20 → 11 ms), straight song unchanged (0.65).
+  - Bench (0.8.6-soft against 0.8.6): 69.64 against 69.65. Knights of Cydonia +2.2, Satch Boogie +1.0,
+    Heart Shaped Box −1.8, You Really Got Me −1.9. No gain, so it stays off.
   - Test cases with a shuffle in `desarrollo/pruebas/sintetico.py`.
 - **0.8.6** (roadmap 0.8, step 0 and B6, plus maintenance):
   - `--separation mdx|demucs` chooses the separator for one batch. Bench: `banco.py run --separation demucs`

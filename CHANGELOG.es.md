@@ -15,6 +15,8 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     (`banco.py run --quantize soft`, etiqueta `<versión>-soft`). Prueba sintética, ataques a menos de 50 ms:
     shuffle a 96 BPM 0,34 → 0,65, shuffle a 120 BPM 0,69 → 0,71 (error medio 20 → 11 ms), canción recta igual
     (0,65).
+  - Banco (0.8.6-soft frente a 0.8.6): 69,64 frente a 69,65. Knights of Cydonia +2,2, Satch Boogie +1,0,
+    Heart Shaped Box −1,8, You Really Got Me −1,9. Sin ganancia: sigue apagado.
   - Casos de prueba con shuffle en `desarrollo/pruebas/sintetico.py`.
 - **0.8.6** (roadmap 0.8, paso 0 y B6, más mantenimiento):
   - `--separation mdx|demucs` elige el separador para una tanda. Banco: `banco.py run --separation demucs` y
