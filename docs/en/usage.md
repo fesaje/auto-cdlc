@@ -156,8 +156,11 @@ Each note is held until the next one. It has its own dynamic difficulty and its 
 `separation_model = mdx` (default) gives the steadiest note pitch. `demucs` puts the notes on the beat more
 precisely on clean mixes, but on dense ones it can lose the pitch, and it takes about 1.5 times longer. Worth
 trying on a song whose rhythm came out wrong: change it, then process that song again with `--force`. With
-a synth bass it may find no bass at all; go back to `mdx` for those. For one batch only:
-`--separation mdx|demucs`.
+a synth bass it may find no bass at all; go back to `mdx` for those. `auto` separates and transcribes with
+both and keeps one per song: Demucs, unless it loses the pitch (under 5 % of the song with a reliable pitch)
+or finds 1.45 times MDX's notes or more (on slow songs and long notes it hears notes that aren't there); and
+Demucs whenever MDX has almost no pitch (under 7 %). It takes about twice as long. The log says which one
+each song kept and why. For one batch only: `--separation mdx|demucs|auto`.
 
 ### Lyrics
 

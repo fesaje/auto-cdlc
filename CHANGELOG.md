@@ -7,7 +7,14 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.8.7** (not published yet; roadmap 0.8, B7):
+- **0.8.7** (not published yet; roadmap 0.8, B7 and B8):
+  - B8: `separation_model = auto` (or `--separation auto`, also in Settings) separates and transcribes with
+    MDX and then Demucs, and each song keeps one: Demucs, unless it loses the pitch (under 5 % reliable
+    pitch) or finds 1.45 times MDX's notes or more (bleed on slow songs and long notes); Demucs whenever MDX
+    has under 7 % reliable pitch. Takes about twice as long. Off by default until the bench measures it:
+    `medir_auto.bat` (`banco.py run --separation auto`, label `<version>-auto`). Simulated with the 0.8.4 MDX
+    and Demucs runs: 66.51 MDX, 67.88 Demucs, 67.87 with the first trigger (Demucs only under 7 %), 70.27
+    auto (best of both per song: 70.78).
   - `quantize = soft` (or `--quantize soft`, also in Settings): in Rocksmith each note moves 60 % of the way to
     the grid instead of all of it, and sections where the bass plays a shuffle or triplets (decided from the
     bass notes, a few beats each side) use the triplet grid. The `.gp5` keeps the sixteenth grid. Off by

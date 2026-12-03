@@ -920,8 +920,8 @@ def main():
     s.add_argument("--again", action="store_true", help="take out again songs that are already in the bench")
     s = sub.add_parser("run", help="process the bench audio with this version and score it")
     s.add_argument("--label", help="name of the result (default: the program's version)")
-    s.add_argument("--separation", choices=["mdx", "demucs"],
-                   help="bass separation model (default: the one in config.txt, normally mdx)")
+    s.add_argument("--separation", choices=["mdx", "demucs", "auto"],
+                   help="bass separation model; auto = MDX and Demucs, one kept per song (default: config.txt, normally mdx)")
     s.add_argument("--fingering", choices=["classic", "hand"],
                    help="fingering to measure (default: the one in config.txt); the label gets -hand")
     s.add_argument("--crepe-octave", choices=["crepe", "pyin"],

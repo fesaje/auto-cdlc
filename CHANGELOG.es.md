@@ -7,7 +7,15 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.8.7** (sin publicar todavía; roadmap 0.8, B7):
+- **0.8.7** (sin publicar todavía; roadmap 0.8, B7 y B8):
+  - B8: `separation_model = auto` (o `--separation auto`, también en Ajustes) separa y transcribe con MDX y
+    luego con Demucs, y cada canción se queda con uno: Demucs, salvo que pierda el tono (menos del 5 % de
+    tono fiable) o encuentre 1,45 veces las notas de MDX o más (sangrado en canciones lentas y notas
+    largas); Demucs siempre que MDX tenga menos del 7 % de tono fiable. Tarda el doble más o menos. Apagado
+    por defecto hasta que lo mida el banco: `medir_auto.bat` (`banco.py run --separation auto`, etiqueta
+    `<versión>-auto`). Simulado con las medidas de MDX y Demucs de la 0.8.4: 66,51 MDX, 67,88 Demucs, 67,87
+    con el primer disparador (Demucs solo por debajo del 7 %), 70,27 auto (lo mejor de los dos en cada
+    canción: 70,78).
   - `quantize = soft` (o `--quantize soft`, también en Ajustes): en Rocksmith cada nota recorre el 60 % del
     camino hasta la rejilla en vez de todo, y las partes en las que el bajo toca con shuffle o en tresillos
     (se decide con las notas del bajo, unos tiempos a cada lado) usan la rejilla de tresillos. El `.gp5` sigue

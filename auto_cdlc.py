@@ -124,6 +124,16 @@ MODELO_BAJO = "kuielab_b_bass.onnx"
 # config.txt: separation_model. mdx (default) gives the steadiest pitch; demucs (hdemucs_mmi) puts notes on the
 # beat more precisely on clean mixes but loses pitch on dense ones, and takes about 1.5x longer on CPU.
 MODELOS_SEPARACION = {"mdx": "kuielab_b_bass.onnx", "demucs": "hdemucs_mmi.yaml"}
+# separation_model = auto (roadmap B8): MDX first, then Demucs too, and each song keeps one. Demucs wins unless it
+# loses the pitch (under AUTO_TONO_MIN % of frames with reliable pitch) or invents notes (AUTO_RAZON_NOTAS times
+# MDX's notes or more: bleed on slow songs and long notes); it always wins when MDX has no pitch (under
+# AUTO_TONO_MDX %). Simulated on the bench (0.8.4 MDX and Demucs runs, 20 songs): 66.51 MDX, 67.88 Demucs,
+# 70.27 auto (ceiling 70.78). Any ratio between 1.33 and 1.6 and any minimum between 2.5 and 6.9 % gives the same.
+# Takes about twice as long (two separations and two transcriptions).
+SEPARACION_AUTO = False
+AUTO_TONO_MIN = 5.0
+AUTO_RAZON_NOTAS = 1.45
+AUTO_TONO_MDX = 7.0
 PYIN_MIN_PROB = 0.3        # confianza mínima de pYIN; por debajo decide la CQT
 ENERGIA_MIN_DB = -40       # notas más flojas que esto (respecto al pico) se ignoran
 DUR_MIN = 0.04             # s
@@ -681,6 +691,62 @@ def separar_por_canal(mezcla, tmp, dif_antes, canales=("izquierdo", "derecho"), 
     if mejor and mejor[3] >= -35 and mejor[3] >= dif_antes + margen:
         return mejor
     return None
+
+
+def probar_demucs(mezcla, tmp, n_mdx, semicorchea, balance):
+    """separation_model = auto (roadmap B8): separates and transcribes again with Demucs after MDX and decides
+    which one the song keeps (see AUTO_TONO_MIN). Returns (bass stem, other stems, transcribir() result) if
+    Demucs wins, else None; DIAG ends up describing the separation that was kept."""
+    global MODELO_BAJO
+    tono_mdx = DIAG.get("transcripcion", {}).get("tramas_con_tono_fiable_pct", 0.0)
+    guardado = {k: DIAG.get(k) for k in ("transcripcion", "pua", "sonoridad")}
+    info = {"mdx": {"tono_fiable_pct": tono_mdx, "notas": n_mdx}}
+    DIAG["separacion_auto"] = info
+    log(T("  Separación automática: pruebo también Demucs...", "  Automatic separation: trying Demucs too..."))
+    d = Path(tmp) / "demucs"
+    d.mkdir(exist_ok=True)
+    modelo = MODELO_BAJO
+    try:
+        MODELO_BAJO = MODELOS_SEPARACION["demucs"]
+        bajo, resto = separar_bajo(mezcla, d)
+        son = sonoridades(mezcla, bajo)
+        dif = son.get("bajo_respecto_mezcla_db")
+        if dif is None or dif < -35:
+            info.update(elegido="mdx", motivo="demucs_sin_bajo", demucs={"bajo_respecto_mezcla_db": dif})
+            log(T("  Me quedo con MDX (Demucs no saca bajo).", "  Keeping MDX (Demucs finds no bass)."))
+            return None
+        r = transcribir(bajo, semicorchea)
+    except Exception as ex:
+        DIAG.setdefault("avisos", []).append(f"separacion auto (demucs): {ex}"[:200])
+        info.update(elegido="mdx", motivo="error")
+        DIAG.update(guardado)
+        return None
+    finally:
+        MODELO_BAJO = modelo
+    tono = DIAG.get("transcripcion", {}).get("tramas_con_tono_fiable_pct", 0.0)
+    n = len(r[1])
+    info["demucs"] = {"tono_fiable_pct": tono, "notas": n}
+    if not r[1]:
+        motivo = "demucs_sin_notas"
+    elif tono_mdx < AUTO_TONO_MDX and tono > tono_mdx:
+        motivo = "mdx_sin_tono"
+    elif tono < AUTO_TONO_MIN:
+        motivo = "demucs_sin_tono"
+    elif n >= AUTO_RAZON_NOTAS * n_mdx:
+        motivo = "demucs_inventa_notas"
+    else:
+        motivo = "demucs"
+    gana = motivo in ("mdx_sin_tono", "demucs")
+    info.update(elegido="demucs" if gana else "mdx", motivo=motivo)
+    if not gana:
+        DIAG.update(guardado)
+        log(T(f"  Me quedo con MDX ({motivo}).", f"  Keeping MDX ({motivo})."))
+        return None
+    DIAG["modelo_separacion"] = MODELOS_SEPARACION["demucs"]
+    DIAG["sonoridad"] = {**son, "graves_izq_menos_der_db": balance}
+    log(T(f"  Me quedo con Demucs ({n} notas, {tono:.0f} % de tono fiable; MDX: {n_mdx}, {tono_mdx:.0f} %).",
+          f"  Keeping Demucs ({n} notes, {tono:.0f} % reliable pitch; MDX: {n_mdx}, {tono_mdx:.0f} %)."))
+    return bajo, resto, r
 
 
 def pista_sin_bajo(resto, destino_wav):
@@ -3042,6 +3108,11 @@ def procesar(ruta, salida, forzar):
         log(T("  [3/6] Transcribiendo notas...", "  [3/6] Transcribing notes..."))
         y, notas, n_ataques, n_cqt, cents, pua, pitches_pyin, extra_notas = transcribir(bajo, 60.0 / bpm / 4)
         marca("transcribir")
+        if SEPARACION_AUTO and notas and "canal_separado" not in DIAG["sonoridad"]:
+            otra = probar_demucs(mezcla, tmp, len(notas), 60.0 / bpm / 4, balance)
+            if otra:
+                bajo, resto_mezcla, (y, notas, n_ataques, n_cqt, cents, pua, pitches_pyin, extra_notas) = otra
+            marca("separacion_auto")
         if not notas:
             raise RuntimeError(T("no se ha detectado ninguna nota de bajo", "no bass notes detected"))
         grid, barras, corridos, info_fase = fase_por_bajo(grid, barras, metro, notas, conf)
@@ -4586,7 +4657,7 @@ def main():
                    help="how notes are placed on the grid in Rocksmith (see quantize in config.txt)")
     g.add_argument("--crepe-octave", choices=["auto", "crepe", "pyin"],
                    help="who decides the octave when CREPE and pYIN differ by one (see crepe_octave in config.txt)")
-    g.add_argument("--separation", choices=["mdx", "demucs"],
+    g.add_argument("--separation", choices=["mdx", "demucs", "auto"],
                    help="bass separation model for this batch (see separation_model in config.txt)")
     ap.add_argument("--setup", metavar="LANG", help=argparse.SUPPRESS)   # used by install.bat
     ap.add_argument("--update-only", action="store_true",
@@ -4636,9 +4707,11 @@ def main():
     OCTAVA_CREPE = conf.get("crepe_octave", "auto").strip().lower()
     if OCTAVA_CREPE not in ("crepe", "pyin"):
         OCTAVA_CREPE = OCTAVA_POR_DEFECTO
-    global MODELO_BAJO
+    global MODELO_BAJO, SEPARACION_AUTO
     m = conf.get("separation_model", "mdx").strip()
-    MODELO_BAJO = MODELOS_SEPARACION.get(m.lower(), m or MODELOS_SEPARACION["mdx"])
+    SEPARACION_AUTO = m.lower() == "auto"
+    MODELO_BAJO = MODELOS_SEPARACION["mdx"] if SEPARACION_AUTO else \
+        MODELOS_SEPARACION.get(m.lower(), m or MODELOS_SEPARACION["mdx"])
     TONO_MODO = alias_tono(conf.get("bass_tone", "auto").strip() or "auto")
     LETRA = si("lyrics")
     ARREGLO_SIMPLE = {"no": None, "none": None, "bar": 0, "half": 1, "beat": 2, "eighth": 3}.get(
@@ -4683,7 +4756,8 @@ def main():
         if a.onset_detector:
             DETECTOR_ATAQUES = DETECTOR_POR_DEFECTO if a.onset_detector == "auto" else a.onset_detector
         if a.separation:
-            MODELO_BAJO = MODELOS_SEPARACION[a.separation]
+            SEPARACION_AUTO = a.separation == "auto"
+            MODELO_BAJO = MODELOS_SEPARACION["mdx" if SEPARACION_AUTO else a.separation]
         if a.fingering:
             DIGITACION = DIGITACION_POR_DEFECTO if a.fingering == "auto" else a.fingering
         if a.crepe_octave:

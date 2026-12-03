@@ -75,6 +75,8 @@ five_string = no
 #   mdx     -> steadiest note pitch (default)
 #   demucs  -> notes land on the beat more precisely on clean mixes, but it can lose the pitch on dense
 #              ones and takes about 1.5x longer. Worth trying on a song whose rhythm came out wrong.
+#   auto    -> separates with both and keeps one per song: Demucs, unless it loses the pitch or invents
+#              notes. Takes about twice as long. Being tested on the bench.
 separation_model = mdx
 
 # In-game bass sound (amp and pedals).
