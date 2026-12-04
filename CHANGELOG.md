@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.8.7** (not published yet; roadmap 0.8, B7 and B8):
+- **0.8.7** (roadmap 0.8, B7 and B8):
   - B8: `separation_model = auto` (or `--separation auto`, also in Settings) separates and transcribes with
     MDX and then Demucs, and each song keeps one: Demucs, unless it loses the pitch (under 5 % reliable
     pitch) or finds 1.45 times MDX's notes or more (bleed on slow songs and long notes); Demucs whenever MDX
