@@ -129,8 +129,11 @@ MODELOS_SEPARACION = {"mdx": "kuielab_b_bass.onnx", "demucs": "hdemucs_mmi.yaml"
 # MDX's notes or more: bleed on slow songs and long notes); it always wins when MDX has no pitch (under
 # AUTO_TONO_MDX %). Simulated on the bench (0.8.4 MDX and Demucs runs, 20 songs): 66.51 MDX, 67.88 Demucs,
 # 70.27 auto (ceiling 70.78). Any ratio between 1.33 and 1.6 and any minimum between 2.5 and 6.9 % gives the same.
-# Takes about twice as long (two separations and two transcriptions).
-SEPARACION_AUTO = False
+# Takes about twice as long (two separations and two transcriptions). Default since 0.8.7: bench 04-12-2026
+# (0.8.6-auto, 20 songs) 72.85 against 69.65 with MDX alone. process.bat asks before each batch whether to take
+# the fast way (MDX only) instead; separation_model = mdx makes the fast way permanent.
+SEPARACION_AUTO = True
+SEPARACION_FIJADA = False  # --separation given for this batch: process.bat doesn't ask
 AUTO_TONO_MIN = 5.0
 AUTO_RAZON_NOTAS = 1.45
 AUTO_TONO_MDX = 7.0
@@ -3802,6 +3805,50 @@ def migrar_instalacion():
             * ("configuracion.txt -> config.txt" in hecho))
     if not CONFIG.exists() and not CONFIG_VIEJA.exists() and plantilla_config(IDIOMA).exists():
         escribir_config({"language": IDIOMA} if IDIOMA == "en" else {}, IDIOMA)
+    migrar_separacion()
+
+
+def _bloque_clave(lineas, clave):
+    """(start, end) of the comment lines just above 'clave = ...' plus that line, or None."""
+    for i, l in enumerate(lineas):
+        if re.match(rf"^{clave} *=", l):
+            ini = i
+            while ini > 0 and lineas[ini - 1].lstrip().startswith("#"):
+                ini -= 1
+            return ini, i + 1
+    return None
+
+
+def migrar_separacion():
+    """0.8.7 (roadmap B8): separation_model = auto is the new default. A config.txt that still has the old
+    default untouched (separation_model = mdx under the comment that called mdx the default) gets the new
+    block; one where the user changed the value or the comment is left alone. Returns True if it changed it."""
+    if not CONFIG.exists():
+        return False
+    try:
+        texto = CONFIG.read_text(encoding="utf-8-sig")
+        lineas = texto.splitlines()
+        b = _bloque_clave(lineas, "separation_model")
+        if not b or not re.match(r"^separation_model *= *mdx *$", lineas[b[1] - 1].strip()):
+            return False
+        viejo = [l for l in lineas[b[0]:b[1] - 1] if re.match(r"^#\s+mdx\s+->.*\((por defecto|default)\)", l.strip())]
+        if not viejo:
+            return False
+        idioma = "es" if "por defecto" in viejo[0] else "en"
+        nuevas = plantilla_config(idioma).read_text(encoding="utf-8-sig").splitlines()
+        bn = _bloque_clave(nuevas, "separation_model")
+        if not bn:
+            return False
+        lineas[b[0]:b[1]] = nuevas[bn[0]:bn[1]]
+        salto = "\r\n" if b"\r\n" in CONFIG.read_bytes() else "\n"
+        CONFIG.write_bytes((salto.join(lineas) + salto).encode("utf-8"))   # bytes: no newline translation
+    except Exception:
+        return False
+    log(T("config.txt: la separación del bajo pasa a 'auto' (MDX y Demucs, el nuevo valor por defecto). Para la "
+          "vía rápida de siempre, pon separation_model = mdx.",
+          "config.txt: bass separation is now 'auto' (MDX and Demucs, the new default). For the usual fast way, "
+          "set separation_model = mdx."))
+    return True
 
 
 def rid_cdlc_pack():
@@ -4020,7 +4067,8 @@ class Registro:
                               f"carátulas={'no' if SIN_INTERNET else 'si'} | umbral_cents={UMBRAL_CENTS} | dificultad={DD_MODO} (inicial {DD_INICIAL:.0f} %) | "
                               f"wwise={WWISE or 'automático'} | partir_repetidas={'si' if PARTIR_REPETIDAS else 'no'} | ataques={DETECTOR_ATAQUES} | digitacion={DIGITACION} "
                               f"({UMBRAL_REATAQUE_DB} dB) | tono_crepe={'si' if TONO_CREPE else 'no'} | tono_bajo={TONO_MODO} | velocidad_scroll={('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)} | letra={'si' if LETRA else 'no'} | arreglo_simple={NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')}"
-                              f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'} | version_sin_bajo={'si' if VERSION_SIN_BAJO else 'no'}\n")
+                              f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'} | version_sin_bajo={'si' if VERSION_SIN_BAJO else 'no'}"
+                              f" | separacion={'auto' if SEPARACION_AUTO else Path(MODELO_BAJO).stem}\n")
         except Exception:
             pass
         self._guardar()
@@ -4030,7 +4078,7 @@ class Registro:
                     "sin_bajo": T("SIN BAJO", "NO BASS")}[estado]
         resumen = (resumen or "").strip().splitlines()[0][:200] if resumen else ""
         self.lineas.append(f"[{i}/{self.total}] {ruta.name} | {etiqueta} | {segundos:.0f} s"
-                           + (f" | {resumen}" if resumen else ""))
+                           + (" [auto]" if SEPARACION_AUTO else "") + (f" | {resumen}" if resumen else ""))
         if informe is not None and estado == "ok" and Path(informe).exists():
             self.informes.append(Path(informe).read_text(encoding="utf-8"))
             diag = Path(informe).with_name("diagnostico.json")
@@ -4149,9 +4197,12 @@ def disco_de(ruta):
     return art, T("(sin disco)", "(no album)"), "sin datos", 999
 
 
-def historial(salida):
-    """From earlier batch logs: average seconds per song, files that failed and files with no bass."""
-    tiempos, fallidas, sin_bajo = [], set(), set()
+def historial(salida, completa=None):
+    """From earlier batch logs: average seconds per song, files that failed and files with no bass. The average
+    comes from songs done with the same separation (completa: MDX and Demucs, separation_model = auto, tagged
+    "[auto]" in the log; None = the current one); with too few of those, from the others (x2 or /2)."""
+    completa = SEPARACION_AUTO if completa is None else completa
+    tiempos, fallidas, sin_bajo = {True: [], False: []}, set(), set()
     for reg in sorted(list(Path(salida).glob("registro_*.txt")) + list(Path(salida).glob("log_*.txt")),
                       key=lambda x: x.stat().st_mtime):
         try:
@@ -4159,7 +4210,8 @@ def historial(salida):
                 m = re.match(r"\[\d+/\d+\] (.+?) \| (OK|ERROR|SIN BAJO|NO BASS) \| (\d+) s(.*)", l)
                 if m:
                     if m.group(2) == "OK":
-                        tiempos.append(int(m.group(3))); fallidas.discard(m.group(1)); sin_bajo.discard(m.group(1))
+                        tiempos[m.group(4).startswith(" [auto]")].append(int(m.group(3)))
+                        fallidas.discard(m.group(1)); sin_bajo.discard(m.group(1))
                     elif m.group(2) != "ERROR" or "no parece tener bajo" in m.group(4) \
                             or "there seems to be no bass" in m.group(4):
                         sin_bajo.add(m.group(1)); fallidas.discard(m.group(1))
@@ -4167,7 +4219,13 @@ def historial(salida):
                         fallidas.add(m.group(1))
         except Exception:
             pass
-    medio = float(np.median(tiempos[-200:])) if len(tiempos) >= 5 else None
+    propios, otros = tiempos[completa][-200:], tiempos[not completa][-200:]
+    if len(propios) >= 5:
+        medio = float(np.median(propios))
+    elif len(otros) >= 5:
+        medio = float(np.median(otros)) * (2.0 if completa else 0.5)
+    else:
+        medio = None
     return medio, fallidas, sin_bajo
 
 
@@ -4201,7 +4259,7 @@ def planificar(archivos, salida, forzar, preguntar):
     """Pending songs grouped by artist > album, batch and album questions, and summary.
     Returns [(file, album settings)] in order, or None if cancelled."""
     import json
-    global DD_INICIAL, ARREGLO_SIMPLE
+    global DD_INICIAL, ARREGLO_SIMPLE, SEPARACION_AUTO, MODELO_BAJO
     pendientes, hechas = [], 0
     for r in archivos:
         nombre, dest = destino(r, salida)[:2]
@@ -4275,6 +4333,18 @@ def planificar(archivos, salida, forzar, preguntar):
                     "Simplified arrangement (beat / half / bar / eighth / no)"), actual,
                   lambda x: x.lower() in claves_simple)
     ARREGLO_SIMPLE = claves_simple[str(v).lower()]
+    if SEPARACION_AUTO and not SEPARACION_FIJADA:
+        # roadmap B8: the full separation is the default, but it takes about twice as long
+        log(T("\nSeparación del bajo: 'completa' separa con MDX y con Demucs y se queda con la mejor en cada canción\n"
+              "(acierta más notas, pero tarda el doble); 'rapida' usa solo MDX, como antes de la 0.8.7.",
+              "\nBass separation: 'full' separates with MDX and with Demucs and keeps the better one for each song\n"
+              "(gets more notes right, but takes about twice as long); 'fast' uses MDX only, as before 0.8.7."))
+        claves_sep = {"completa": True, "rapida": False, "full": True, "fast": False, "auto": True, "mdx": False}
+        v = preguntar(T("Separación (completa / rapida)", "Separation (full / fast)"), T("completa", "full"),
+                      lambda x: a_ascii(x).strip().lower() in claves_sep)
+        if not claves_sep[a_ascii(str(v)).strip().lower()]:
+            SEPARACION_AUTO = False
+            MODELO_BAJO = MODELOS_SEPARACION["mdx"]
     global ENVIAR
     modo_envio = CONF_ENVIO
     if ENVIOS_URL and not SIN_INTERNET and modo_envio == "preguntar":
@@ -4318,14 +4388,18 @@ def planificar(archivos, salida, forzar, preguntar):
     # ---- queue and summary ----
     cola = [(r, k, ajustes[k]) for k in orden for _, _, r in discos[k]["canciones"]]
     saltadas = [] if reintentar else fallaron
+    seg_cancion = historial(salida)[0]       # again: the separation may have changed just now
     estimado = seg_cancion is None
-    seg_cancion = seg_cancion or 270.0
+    seg_cancion = seg_cancion or (540.0 if SEPARACION_AUTO else 270.0)
     total = len(cola) * seg_cancion
     log("\n" + "=" * 70 + "\n" + T("RESUMEN DE LA TANDA", "BATCH SUMMARY") + "\n" + "=" * 70)
     log(T(f"Dificultad inicial: {DD_INICIAL:.0f} % | arreglo simplificado: {NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')} | "
           f"letra: {'si' if LETRA else 'no'} | velocidad de scroll: {('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)}",
           f"Starting difficulty: {DD_INICIAL:.0f} % | simplified arrangement: {NOMBRES_SIMPLE_EN.get(ARREGLO_SIMPLE, 'no')} | "
           f"lyrics: {'yes' if LETRA else 'no'} | scroll speed: {('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)}"))
+    log(T("Separación del bajo: ", "Bass separation: ")
+        + (T("completa (MDX y Demucs)", "full (MDX and Demucs)") if SEPARACION_AUTO
+           else "Demucs" if MODELO_BAJO == MODELOS_SEPARACION["demucs"] else T("rápida (solo MDX)", "fast (MDX only)")))
     if ENVIOS_URL:
         log(T("Envío de resultados: ", "Sending results: ") + (T("sí", "yes") if ENVIAR else "no"))
     for k in orden:
@@ -4708,7 +4782,7 @@ def main():
     if OCTAVA_CREPE not in ("crepe", "pyin"):
         OCTAVA_CREPE = OCTAVA_POR_DEFECTO
     global MODELO_BAJO, SEPARACION_AUTO
-    m = conf.get("separation_model", "mdx").strip()
+    m = conf.get("separation_model", "auto").strip()
     SEPARACION_AUTO = m.lower() == "auto"
     MODELO_BAJO = MODELOS_SEPARACION["mdx"] if SEPARACION_AUTO else \
         MODELOS_SEPARACION.get(m.lower(), m or MODELOS_SEPARACION["mdx"])
@@ -4737,7 +4811,7 @@ def main():
     except ValueError:
         log(T("Aviso: cents_threshold o start_difficulty no es un número en config.txt; uso los valores por defecto",
               "Warning: cents_threshold or start_difficulty is not a number in config.txt; using the defaults"))
-    global TONO_BATCH, PUA_BATCH
+    global TONO_BATCH, PUA_BATCH, SEPARACION_FIJADA
     if not a.regenerar:            # with --regenerate these flags say what to change, not defaults
         if a.start_difficulty is not None:
             DD_INICIAL = min(95.0, max(0.0, a.start_difficulty))
@@ -4756,6 +4830,7 @@ def main():
         if a.onset_detector:
             DETECTOR_ATAQUES = DETECTOR_POR_DEFECTO if a.onset_detector == "auto" else a.onset_detector
         if a.separation:
+            SEPARACION_FIJADA = True
             SEPARACION_AUTO = a.separation == "auto"
             MODELO_BAJO = MODELOS_SEPARACION["mdx" if SEPARACION_AUTO else a.separation]
         if a.fingering:

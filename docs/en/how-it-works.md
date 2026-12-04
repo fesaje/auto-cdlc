@@ -15,7 +15,11 @@ in `output/album_settings.json`.
 ## 2. Bass separation
 
 MDX-Net model **kuielab_b_bass**, run with
-[audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (ONNX on CPU). If the separated
+[audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (ONNX on CPU). With
+`separation_model = auto` (the default since 0.8.7), after transcribing with MDX the song is separated and
+transcribed with Demucs (`hdemucs_mmi`) too, and each song keeps one: Demucs, unless it has under 5 % of
+reliable pitch or 1.45 times MDX's notes or more; Demucs whenever MDX has under 7 %. The fast way (`mdx`, or
+`fast` in the `process.bat` question) keeps MDX only. If the separated
 bass is 35 dB or more below the mix, each channel is first separated on its own (old stereo mixes put the bass on one side only) and the louder bass is kept; if that fails too, the song has no bass and is skipped. With `no_bass_version = yes`,
 the rest of the mix (MDX's "No Bass" stem, or the sum of the other Demucs stems) is kept, with the same
 lead-in silence as the game audio, for the no-bass version: a second project with the same arrangements,

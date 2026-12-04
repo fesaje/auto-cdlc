@@ -16,7 +16,11 @@ de cada disco se guardan en `output/album_settings.json`.
 ## 2. Separación del bajo
 
 Modelo MDX-Net **kuielab_b_bass**, que se ejecuta con
-[audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (ONNX en CPU). Si lo separado
+[audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (ONNX en CPU). Con
+`separation_model = auto` (por defecto desde la 0.8.7), después de transcribir con MDX se separa y transcribe
+también con Demucs (`hdemucs_mmi`) y cada canción se queda con uno: Demucs, salvo que tenga menos del 5 % de
+tono fiable o 1,45 veces las notas de MDX o más; Demucs siempre que MDX tenga menos del 7 %. La vía rápida
+(`mdx`, o `rapida` en la pregunta de `process.bat`) se queda solo con MDX. Si lo separado
 queda 35 dB o más por debajo de la mezcla, antes se separa cada canal por su lado (las mezclas estéreo antiguas llevan el bajo a un solo lado) y se queda el bajo más fuerte; si tampoco sale, la canción no tiene bajo y se salta. Con `no_bass_version = yes`
 se guarda el resto de la mezcla (el stem "No Bass" de MDX, o la suma de los demás stems de Demucs), con el
 mismo silencio inicial que el audio del juego, para la versión sin bajo: un segundo proyecto con los mismos

@@ -73,12 +73,13 @@ quantize = auto
 five_string = no
 
 # Modelo que separa el bajo de la mezcla:
-#   mdx     -> el tono de las notas más estable (por defecto)
-#   demucs  -> en mezclas limpias las notas caen más exactas en el tiempo, pero en las densas puede perder
-#              el tono y tarda 1,5 veces más. Vale la pena probarlo en una canción con el ritmo mal.
-#   auto    -> separa con los dos y en cada canción se queda con uno: Demucs, salvo que pierda el tono o
-#              se invente notas. Tarda el doble más o menos. En pruebas en el banco.
-separation_model = mdx
+#   auto    -> separa con MDX y con Demucs y en cada canción se queda con uno: Demucs, salvo que pierda el
+#              tono o se invente notas. Acierta más notas, pero tarda el doble (por defecto). Al lanzar
+#              procesar puedes elegir la vía rápida (solo MDX) para esa tanda.
+#   mdx     -> la vía rápida: solo MDX, el tono de las notas más estable. Con este valor no se pregunta.
+#   demucs  -> solo Demucs: en mezclas limpias las notas caen más exactas en el tiempo, pero en las densas
+#              puede perder el tono, y tarda 1,5 veces más que MDX.
+separation_model = auto
 
 # Sonido del bajo en el juego (ampli y pedales).
 #   auto       -> si la canción o el artista tiene DLC oficial de Rocksmith, su tono; si no, limpio

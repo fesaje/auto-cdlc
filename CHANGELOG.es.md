@@ -11,11 +11,20 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - B8: `separation_model = auto` (o `--separation auto`, también en Ajustes) separa y transcribe con MDX y
     luego con Demucs, y cada canción se queda con uno: Demucs, salvo que pierda el tono (menos del 5 % de
     tono fiable) o encuentre 1,45 veces las notas de MDX o más (sangrado en canciones lentas y notas
-    largas); Demucs siempre que MDX tenga menos del 7 % de tono fiable. Tarda el doble más o menos. Apagado
-    por defecto hasta que lo mida el banco: `medir_auto.bat` (`banco.py run --separation auto`, etiqueta
-    `<versión>-auto`). Simulado con las medidas de MDX y Demucs de la 0.8.4: 66,51 MDX, 67,88 Demucs, 67,87
-    con el primer disparador (Demucs solo por debajo del 7 %), 70,27 auto (lo mejor de los dos en cada
-    canción: 70,78).
+    largas); Demucs siempre que MDX tenga menos del 7 % de tono fiable. Tarda el doble más o menos.
+    **Activado por defecto**: en el banco (0.8.6-auto, 20 canciones) saca 72,85 frente a 69,65 con MDX solo
+    (notas F 0,594 → 0,652); The Trooper +7,7, Heart Shaped Box +6,5, Knights of Cydonia +6,1, Cemetery Gates
+    +5,4, Satch Boogie +4,3; Walk This Way baja 6,7 (se elige Demucs y mete notas que el selector no puede
+    ver). Simulado antes: 70,27 con las medidas de la 0.8.4.
+  - La vía rápida sigue a una respuesta: `process.bat` pregunta antes de cada tanda "Separación (completa /
+    rapida)" (Intro = completa; rapida = solo MDX, como antes), la pestaña Tanda de la interfaz tiene la
+    opción **Separación del bajo**, `separation_model = mdx` es la vía rápida sin preguntar y `--separation`
+    elige para una tanda sin preguntar. El resumen de la tanda dice cuál se usa, y el tiempo estimado la
+    tiene en cuenta (las tandas anteriores se distinguen en el registro con la marca `[auto]`).
+  - Un `config.txt` con el valor por defecto de antes sin tocar (`separation_model = mdx` bajo el comentario
+    que lo llamaba por defecto) pasa a `auto` al actualizar; si lo habías cambiado tú, se respeta.
+  - Banco: el archivo de resultados guarda qué separador usó cada canción (`modelo_separacion`,
+    `separacion_auto`).
   - `quantize = soft` (o `--quantize soft`, también en Ajustes): en Rocksmith cada nota recorre el 60 % del
     camino hasta la rejilla en vez de todo, y las partes en las que el bajo toca con shuffle o en tresillos
     (se decide con las notas del bajo, unos tiempos a cada lado) usan la rejilla de tresillos. El `.gp5` sigue

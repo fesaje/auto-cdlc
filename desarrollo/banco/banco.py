@@ -605,7 +605,7 @@ def motivo_ausente(ref, salida):
 
 
 DIAG_CLAVES = ("afinacion", "transcripcion", "sonoridad", "fiabilidad", "cuantizacion", "beats", "compases_dudosos",
-               "jugabilidad", "pua", "tiempos_s")
+               "jugabilidad", "pua", "tiempos_s", "modelo_separacion", "separacion_auto")
 
 
 def cmd_evaluate(a):
@@ -921,7 +921,7 @@ def main():
     s = sub.add_parser("run", help="process the bench audio with this version and score it")
     s.add_argument("--label", help="name of the result (default: the program's version)")
     s.add_argument("--separation", choices=["mdx", "demucs", "auto"],
-                   help="bass separation model; auto = MDX and Demucs, one kept per song (default: config.txt, normally mdx)")
+                   help="bass separation model; auto = MDX and Demucs, one kept per song (default: config.txt, normally auto)")
     s.add_argument("--fingering", choices=["classic", "hand"],
                    help="fingering to measure (default: the one in config.txt); the label gets -hand")
     s.add_argument("--crepe-octave", choices=["crepe", "pyin"],

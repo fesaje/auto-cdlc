@@ -40,8 +40,10 @@ Si la tanda va desatendida, no se actualiza. Se desactiva con `check_updates = n
 3. **Fallidas de tandas anteriores**: si hay canciones que dieron error, las enseña y pregunta si
    reintentarlas (por defecto, no). Las que no se reintentan salen de la tanda y no se pregunta nada sobre
    ellas. Las que no tenían bajo (interludios, intros) se saltan sin preguntar.
-4. **Preguntas de la tanda**: dificultad inicial, arreglo simplificado y si quieres **enviar los
-   resultados** para ayudar a mejorar auto-cdlc (ver más abajo).
+4. **Preguntas de la tanda**: dificultad inicial, arreglo simplificado, **separación del bajo**
+   (`completa`, con MDX y Demucs, o `rapida`, solo MDX y la mitad de tiempo; solo se pregunta con
+   `separation_model = auto`, el valor por defecto) y si quieres **enviar los resultados** para ayudar a
+   mejorar auto-cdlc (ver más abajo).
 5. **Preguntas de cada disco**: tono del bajo y púa (`auto`, `pua` o `dedos`).
 6. **Resumen**: ajustes, discos, número de canciones y tiempo estimado. Al final, "¿Empezar? (s/n)".
 
@@ -155,15 +157,22 @@ Cada nota se mantiene hasta la siguiente. Tiene su propia dificultad dinámica y
 
 ### Modelo de separación del bajo
 
-`separation_model = mdx` (por defecto) da el tono de las notas más estable. `demucs` coloca las notas más
-exactas en el tiempo en mezclas limpias, pero en las densas puede perder el tono, y tarda 1,5 veces más.
-Vale la pena probarlo en una canción con el ritmo mal: cámbialo y vuelve a procesar esa canción con
-`--force`. Con un bajo de sintetizador puede no encontrar bajo; para esas, vuelve a `mdx`. `auto` separa y
-transcribe con los dos y en cada canción se queda con uno: Demucs, salvo que pierda el tono (menos del 5 %
-de la canción con tono fiable) o encuentre 1,45 veces las notas de MDX o más (en canciones lentas y notas
-largas oye notas que no están); y Demucs siempre que MDX casi no tenga tono (menos del 7 %). Tarda el doble
-más o menos. El registro dice con cuál se ha quedado cada canción y por qué. Solo para una tanda:
-`--separation mdx|demucs|auto`.
+`separation_model = auto` (por defecto desde la 0.8.7) separa y transcribe con MDX y con Demucs y en cada
+canción se queda con uno: Demucs, salvo que pierda el tono (menos del 5 % de la canción con tono fiable) o
+encuentre 1,45 veces las notas de MDX o más (en canciones lentas y notas largas oye notas que no están); y
+Demucs siempre que MDX casi no tenga tono (menos del 7 %). En el banco de pruebas acierta más notas (72,85
+puntos frente a 69,65 con MDX solo), pero tarda el doble más o menos. El registro dice con cuál se ha quedado
+cada canción y por qué.
+
+`process.bat` pregunta antes de cada tanda si quieres la vía rápida (`rapida`: solo MDX) y en la pestaña
+Tanda de la interfaz está la opción **Separación del bajo**. `mdx` es esa vía rápida siempre, sin preguntar,
+y da el tono de las notas más estable. `demucs` coloca las notas más exactas en el tiempo en mezclas limpias,
+pero en las densas puede perder el tono, y tarda 1,5 veces más que MDX. Con un bajo de sintetizador Demucs
+puede no encontrar bajo; para esas, usa `mdx`. Solo para una tanda: `--separation mdx|demucs|auto` (así no se
+pregunta).
+
+Si tu `config.txt` tenía `separation_model = mdx` sin tocar (el valor por defecto de antes), al actualizar
+pasa a `auto`. Si lo habías cambiado tú, se respeta.
 
 ### Letra
 
@@ -248,7 +257,8 @@ está haciendo (buscar versión nueva, abrir), y ya abierta, una línea abajo en
   solo se ven las suyas. Una canción ya procesada que marques se repite.
   Elige las opciones de la derecha, mira el resumen de abajo y pulsa **Empezar**: a la derecha sale el
   progreso, y cada canción acaba como hecha (fiable o para revisar), error o sin bajo. **Ver en Canciones**
-  abre la pestaña Canciones solo con esa tanda. Es lo mismo que `process.bat`, sin las preguntas.
+  abre la pestaña Canciones solo con esa tanda. Es lo mismo que `process.bat`, sin las preguntas (la
+  separación completa o rápida se elige en **Separación del bajo**, y el tiempo estimado la tiene en cuenta).
 - **Ajustes**: todas las opciones de `config.txt` con una explicación corta. **Guardar** las escribe en el
   archivo.
 

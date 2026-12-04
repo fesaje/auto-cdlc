@@ -38,8 +38,9 @@ Unattended batches don't update. Turn it off with `check_updates = no` or `--no-
 3. **Songs that failed before**: if any songs gave an error in earlier batches, it lists them and asks
    whether to retry (the default is no). Songs with no bass (interludes, intros) are skipped without asking. Songs you don't retry are
    left out of the batch and nothing is asked about them.
-4. **Batch questions**: starting difficulty, simplified arrangement and whether you want to **send the
-   results** to help improve auto-cdlc (see below).
+4. **Batch questions**: starting difficulty, simplified arrangement, **bass separation** (`full`, with MDX
+   and Demucs, or `fast`, MDX only and half the time; only asked with `separation_model = auto`, the
+   default) and whether you want to **send the results** to help improve auto-cdlc (see below).
 5. **Album questions**: bass tone and pick (`auto`, `pick` or `fingers`).
 6. **Summary**: settings, albums, number of songs and estimated time. At the end, "Start? (y/n)".
 
@@ -153,14 +154,21 @@ Each note is held until the next one. It has its own dynamic difficulty and its 
 
 ### Bass separation model
 
-`separation_model = mdx` (default) gives the steadiest note pitch. `demucs` puts the notes on the beat more
-precisely on clean mixes, but on dense ones it can lose the pitch, and it takes about 1.5 times longer. Worth
-trying on a song whose rhythm came out wrong: change it, then process that song again with `--force`. With
-a synth bass it may find no bass at all; go back to `mdx` for those. `auto` separates and transcribes with
-both and keeps one per song: Demucs, unless it loses the pitch (under 5 % of the song with a reliable pitch)
-or finds 1.45 times MDX's notes or more (on slow songs and long notes it hears notes that aren't there); and
-Demucs whenever MDX has almost no pitch (under 7 %). It takes about twice as long. The log says which one
-each song kept and why. For one batch only: `--separation mdx|demucs|auto`.
+`separation_model = auto` (the default since 0.8.7) separates and transcribes with MDX and with Demucs and
+keeps one per song: Demucs, unless it loses the pitch (under 5 % of the song with a reliable pitch) or finds
+1.45 times MDX's notes or more (on slow songs and long notes it hears notes that aren't there); and Demucs
+whenever MDX has almost no pitch (under 7 %). On the test bench it gets more notes right (72.85 points
+against 69.65 with MDX alone), but it takes about twice as long. The log says which one each song kept and
+why.
+
+`process.bat` asks before each batch whether you want the fast way (`fast`: MDX only), and the Batch tab of
+the interface has a **Bass separation** option. `mdx` is that fast way every time, without asking, and gives
+the steadiest note pitch. `demucs` puts the notes on the beat more precisely on clean mixes, but on dense
+ones it can lose the pitch, and it takes about 1.5 times longer than MDX. With a synth bass Demucs may find no
+bass at all; use `mdx` for those. For one batch only: `--separation mdx|demucs|auto` (then nothing is asked).
+
+If your `config.txt` still had the untouched `separation_model = mdx` (the old default), updating switches
+it to `auto`. If you had changed it yourself, it is left as it is.
 
 ### Lyrics
 
@@ -242,7 +250,8 @@ doing (checking for a new version, opening), and once open a line at the bottom 
   **Only ticked** (key m) hides the unticked ones; while a batch runs, only its songs are shown. A ticked song that was already processed is done again. Choose the options on the
   right, check the summary at the bottom and press **Start**: the right side then shows the progress, and
   each song ends as done (reliable or worth checking), error or no bass. **Show in Songs** opens the
-  Songs tab with just that batch. It's the same as `process.bat`, without the questions.
+  Songs tab with just that batch. It's the same as `process.bat`, without the questions (full or fast
+  separation is chosen in **Bass separation**, and the estimated time takes it into account).
 - **Settings**: every option in `config.txt`, with a short explanation. **Save** writes them to the file.
 
 `process.bat` keeps working as always. Both check for a new version when they start.

@@ -11,10 +11,19 @@ files: code, configuration, README and installers.
   - B8: `separation_model = auto` (or `--separation auto`, also in Settings) separates and transcribes with
     MDX and then Demucs, and each song keeps one: Demucs, unless it loses the pitch (under 5 % reliable
     pitch) or finds 1.45 times MDX's notes or more (bleed on slow songs and long notes); Demucs whenever MDX
-    has under 7 % reliable pitch. Takes about twice as long. Off by default until the bench measures it:
-    `medir_auto.bat` (`banco.py run --separation auto`, label `<version>-auto`). Simulated with the 0.8.4 MDX
-    and Demucs runs: 66.51 MDX, 67.88 Demucs, 67.87 with the first trigger (Demucs only under 7 %), 70.27
-    auto (best of both per song: 70.78).
+    has under 7 % reliable pitch. Takes about twice as long. **On by default**: on the bench (0.8.6-auto, 20
+    songs) it scores 72.85 against 69.65 with MDX alone (notes F 0.594 → 0.652); The Trooper +7.7, Heart
+    Shaped Box +6.5, Knights of Cydonia +6.1, Cemetery Gates +5.4, Satch Boogie +4.3; Walk This Way drops
+    6.7 (Demucs is picked and adds notes the selector can't spot). Simulated beforehand: 70.27 on the 0.8.4
+    runs.
+  - The fast way stays one answer away: `process.bat` asks before each batch "Separation (full / fast)"
+    (Enter = full; fast = MDX only, as before), the Batch tab of the interface has a **Bass separation**
+    option, `separation_model = mdx` is the fast way without asking, and `--separation` chooses for one batch
+    without asking. The batch summary says which one is used, and the estimated time counts it (earlier
+    batches are told apart in the log by an `[auto]` tag).
+  - A `config.txt` with the old default untouched (`separation_model = mdx` under the comment that called it
+    the default) switches to `auto` when updating; a value you changed is kept.
+  - Bench: the results file keeps which separator each song used (`modelo_separacion`, `separacion_auto`).
   - `quantize = soft` (or `--quantize soft`, also in Settings): in Rocksmith each note moves 60 % of the way to
     the grid instead of all of it, and sections where the bass plays a shuffle or triplets (decided from the
     bass notes, a few beats each side) use the triplet grid. The `.gp5` keeps the sixteenth grid. Off by

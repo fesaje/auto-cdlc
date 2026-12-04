@@ -351,7 +351,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("quantize", "select", ["auto", "hard", "soft"], ("Cuantización en Rocksmith (auto = la recomendada)", "Quantization in Rocksmith (auto = the recommended one)")),
     ("crepe_octave", "select", ["auto", "crepe", "pyin"], ("Octava si CREPE y pYIN discrepan (auto = la recomendada)", "Octave when CREPE and pYIN disagree (auto = the recommended one)")),
     ("five_string", "bool", None, ("Bajo de 5 cuerdas (BEAD sin reafinar)", "5-string bass (BEAD without retuning)")),
-    ("separation_model", "select", ["mdx", "demucs", "auto"], ("Separación del bajo (modelo)", "Bass separation (model)")),
+    ("separation_model", "select", ["auto", "mdx", "demucs"], ("Separación del bajo (modelo)", "Bass separation (model)")),
     ("cents_threshold", "text", None, ("Umbral de Tuning Pitch (cents)", "Tuning Pitch threshold (cents)")),
     ("question_timeout", "text", None, ("Espera de las preguntas (s)", "Question timeout (s)")),
     ("check_updates", "bool", None, ("Buscar actualizaciones", "Check for updates")),
@@ -475,6 +475,12 @@ class AutoCdlc(App):
                                 yield Label(T("Arreglo simplificado", "Simplified arrangement"))
                                 yield Select([(T(*NOMBRE_SIMPLE[k]), k) for k in SIMPLE], id="t-simple",
                                              allow_blank=False, value="beat")
+                                yield Label(T("Separación del bajo", "Bass separation"))
+                                yield Select([(T("la de config.txt", "config.txt's"), ""),
+                                              (T("completa: MDX y Demucs (el doble de lenta)",
+                                                 "full: MDX and Demucs (twice as slow)"), "auto"),
+                                              (T("rápida: solo MDX", "fast: MDX only"), "mdx")],
+                                             id="t-sep", allow_blank=False, value="")
                                 yield Label(T("Dificultad inicial (%)", "Starting difficulty (%)"))
                                 yield Input(id="t-dd")
                                 yield Label(T("[dim]0 = la canción empieza en el nivel más fácil[/dim]",
@@ -518,6 +524,9 @@ class AutoCdlc(App):
             self.query_one("#t-simple", Select).value = s
         envio = c._traducir("send_results", self.conf.get("send_results", "ask"))[1].lower()
         self.query_one("#t-enviar", Switch).value = envio != "no"
+        sep = self.conf.get("separation_model", "auto").strip().lower()
+        if sep in ("auto", "mdx"):
+            self.query_one("#t-sep", Select).value = sep
         if not c.COMPILAR:
             self.escribir(T("[yellow]Aviso: no se pueden crear .psarc (falta cdlc-pack o está desactivado); "
                             "se reescribirán solo los proyectos.[/yellow]",
@@ -784,6 +793,18 @@ class AutoCdlc(App):
         pintar(arbol.root)
         self.actualizar_resumen()
 
+    def separacion_completa(self):
+        """Whether the batch will use the full separation (MDX and Demucs): the batch option or config.txt."""
+        try:
+            v = self.query_one("#t-sep", Select).value
+        except Exception:
+            v = ""
+        return (v or self.conf.get("separation_model", "auto").strip().lower() or "auto") == "auto"
+
+    @on(Select.Changed, "#t-sep")
+    def separacion_cambiada(self):
+        self.actualizar_resumen()
+
     def actualizar_resumen(self):
         marcadas = [i for i in self.items if i["marcada"]]
         n = {k: sum(1 for i in self.items if i["estado"] == k) for k in ESTADOS}
@@ -802,7 +823,8 @@ class AutoCdlc(App):
                     "Tick the songs to process (space, or the buttons above).")
         else:
             nuevas = sum(1 for i in marcadas if i["estado"] == "nueva")
-            seg = (c.historial(self.salida)[0] or 270.0) * len(marcadas)
+            completa = self.separacion_completa()
+            seg = (c.historial(self.salida, completa)[0] or (540.0 if completa else 270.0)) * len(marcadas)
             txt = T(f"Se van a procesar [b]{len(marcadas)}\u00a0[/b]" + ("canción" if len(marcadas) == 1 else "canciones"),
                     f"[b]{len(marcadas)}\u00a0[/b]" + ("song" if len(marcadas) == 1 else "songs") + " to process")
             if len(marcadas) - nuevas:
@@ -908,6 +930,8 @@ class AutoCdlc(App):
         if self.query_one("#t-pua", Select).value:
             orden += ["--pick", self.query_one("#t-pua", Select).value]
         orden += ["--send", "yes" if self.query_one("#t-enviar", Switch).value else "no"]
+        if self.query_one("#t-sep", Select).value:
+            orden += ["--separation", self.query_one("#t-sep", Select).value]
         if any(i["estado"] != "nueva" for i in marcadas):
             orden.append("--force")           # a ticked song that was already done (or failed) is redone
         for i in self.items:
