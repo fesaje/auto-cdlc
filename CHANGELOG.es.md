@@ -7,6 +7,31 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.8.8** (roadmap 0.8, B2; sin publicar todavía):
+  - B2: `techniques = safe` o `all` (o `--techniques`, también en Ajustes) lee las técnicas de cómo se mueve
+    el tono de cada nota y las escribe en el arreglo de Rocksmith: slides (`slideTo`, con la nota a la que
+    llegan enlazada con `linkNext`), ligados (`hopo`: hammer-on y pull-off), bends con su curva (`bend` y
+    `bendValues`, en cuartos de tono) y, con `all`, también vibrato y slides al aire al final de una nota.
+    Los indicadores de `arrangementProperties` se ponen a juego, y el informe tiene una línea TÉCNICAS.
+  - Cómo: CREPE y pYIN dan el tono de cada nota; el cambio de una nota a la siguiente se mide luego con el
+    tono fino del bajo (la fase de la banda que rodea las dos notas, un valor por milisegundo, con el segundo
+    armónico si la fundamental es débil): un slide va traste a traste (55 ms o más), un hammer-on o pull-off
+    salta de golpe (45 ms o menos) sin que suba el volumen, un bend sube suave. Una nota que el detector de
+    ataques cortaba al empezar un slide empieza ahora cuando el slide llega, y la digitación deja el slide o
+    el ligado en una sola cuerda y fuera de las cuerdas al aire. En los niveles fáciles de la dificultad
+    dinámica una técnica solo se queda si siguen su nota pareja y su sustain.
+  - `safe` pide además que los dos detectores de tono coincidan y usa umbrales más estrictos. En líneas
+    sintéticas con técnicas conocidas (`desarrollo/pruebas/tecnicas.py`, 3 casos): slides 100 % de precisión
+    (16 de 16) y 89 % encontrados, ligados 100 % y 92 %, bends 100 % y 58 %; notas F 0,80 → 0,87.
+    **Desactivado por defecto** (`auto` = `off`) hasta que el banco lo mida con los arreglos oficiales (regla
+    2; la puerta 0.8 → 0.9 pide precisión de slides del 90 % o más).
+  - Las comprobaciones de técnicas de DLC Builder (notas enlazadas, sustains, valores de bend, ligados)
+    entran en la comprobación del proyecto.
+  - Banco: columnas propias de slides, ligados y bends (precisión y cobertura, `sl.P` / `sl.R` en la tabla,
+    totales sumando todas las canciones), también si el slide llega al mismo traste; `run --techniques`
+    (`medir_tecnicas.bat`), que guarda el `contorno.npz` de cada canción; y `techniques` (`tecnicas.bat`), que
+    prueba varios umbrales sobre esos archivos en minutos, sin el audio. `synthetic` conserva las técnicas de
+    la verdad.
 - **0.8.7** (roadmap 0.8, B7 y B8):
   - B8: `separation_model = auto` (o `--separation auto`, también en Ajustes) separa y transcribe con MDX y
     luego con Demucs, y cada canción se queda con uno: Demucs, salvo que pierda el tono (menos del 5 % de

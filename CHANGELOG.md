@@ -7,6 +7,30 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.8.8** (roadmap 0.8, B2; not released yet):
+  - B2: `techniques = safe` or `all` (or `--techniques`, also in Settings) reads techniques from how the pitch
+    of each note moves and writes them in the Rocksmith arrangement: slides (`slideTo`, with the note they
+    arrive at linked by `linkNext`), hammer-ons and pull-offs (`hopo`), bends with their curve (`bend` and
+    `bendValues`, in quarter tones), and with `all` also vibrato and slides to nowhere at the end of a note.
+    The flags of `arrangementProperties` are set to match, and the report has a TECHNIQUES line.
+  - How: CREPE and pYIN give each note's pitch; the change from one note to the next is then measured with
+    the fine pitch of the bass (the phase of the band around the two notes, one value per millisecond, with
+    the second harmonic when the fundamental is weak): a slide goes fret after fret (55 ms or more), a
+    hammer-on or pull-off jumps at once (45 ms or less) without the loudness rising, a bend rises smoothly.
+    A note the onset detector cut at the start of a slide now starts when the slide arrives, and the
+    fingering keeps a slide or legato on one string and off open strings. In the easy levels of the dynamic
+    difficulty a technique stays only if its partner note and its sustain do.
+  - `safe` also asks both pitch trackers to agree and uses stricter thresholds. On synthetic lines with
+    known techniques (`desarrollo/pruebas/tecnicas.py`, 3 cases): slides 100 % precise (16 of 16) and 89 %
+    found, legato 100 % and 92 %, bends 100 % and 58 %; notes F 0.80 → 0.87. **Off by default** (`auto` =
+    `off`) until the bench measures it on the official charts (rule 2; the 0.8 → 0.9 gate asks for slide
+    precision of 90 % or more).
+  - DLC Builder's technique checks (linked notes, sustains, bend values, legato) are now part of the
+    project check.
+  - Bench: own columns for slides, legato and bends (precision and coverage, `sl.P` / `sl.R` in the table,
+    totals adding up every song), slide target checked too; `run --techniques` (`medir_tecnicas.bat`), which
+    keeps each song's `contorno.npz`; and `techniques` (`tecnicas.bat`), which tries several thresholds on
+    those files in minutes, without the audio. `synthetic` keeps the techniques of the truth.
 - **0.8.7** (roadmap 0.8, B7 and B8):
   - B8: `separation_model = auto` (or `--separation auto`, also in Settings) separates and transcribes with
     MDX and then Demucs, and each song keeps one: Demucs, unless it loses the pitch (under 5 % reliable

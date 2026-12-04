@@ -12,6 +12,7 @@ stay out of the public repository (desarrollo/banco/datos/ is in .gitignore); th
   uv run python desarrollo/banco/banco.py evaluate output [--label 0.7.0]
   uv run python desarrollo/banco/banco.py compare results/0.7.0.json results/0.7.1.json
   uv run python desarrollo/banco/banco.py idmt IDMT_FOLDER [--notes]      # fingering (and notes) on IDMT-SMT-Bass-Single-Track
+  uv run python desarrollo/banco/banco.py techniques [OUTPUT]             # B2 thresholds on a run made with techniques
 
 Metrics per song (see README.md):
   notes_f     F-measure of notes: onset within 50 ms and the same pitch (MIDI)
@@ -19,6 +20,10 @@ Metrics per song (see README.md):
   string_fret share of the matched notes on the same string and fret (when the reference has them)
   techniques  precision of the technique marks (slides, hammer-ons...); 1.0 while nothing is marked:
               a missing technique costs nothing, a wrong one does (roadmap rule 4)
+  slide_p/_r, legato_p/_r, bend_p/_r  their own columns (roadmap B2, not in the score): precision (of all
+              our marks of that kind, how many fall on an official note with it) and coverage (of the official
+              notes with it, how many we mark). The totals add up the counts of every song (the 0.8 -> 0.9 gate
+              asks for slide precision >= 90 %)
   bars_f      F-measure of bar starts within 70 ms (unless the reference was made with --no-bars)
   score       100 x weighted mean: notes 0.55, string/fret 0.2, bars 0.2, techniques 0.05 (weights of the
               missing parts are spread over the rest)
@@ -132,6 +137,12 @@ def _tecnicas(attrs):
     return sorted({c for a, c in TECNICAS_XML.items() if attrs.get(a) not in (None, "", "0", "-1")})
 
 
+def _destino_slide(attrs):
+    """The fret a slide goes to (pitched slides only), or None."""
+    v = attrs.get("slideTo")
+    return int(v) if v not in (None, "", "-1") else None
+
+
 def leer_xml(ruta, pad):
     """The complete arrangement and the bar starts of a Rocksmith bass XML, in song time. The complete
     arrangement is, for each phrase, the notes of its hardest level (what the game plays at 100 %); chords
@@ -147,15 +158,17 @@ def leer_xml(ruta, pad):
     def notas_de(nivel):
         out = []
         for n in _hijos(nivel, "notes"):
-            out.append((float(n.get("time")), int(n.get("string")), int(n.get("fret")), _tecnicas(n.attrib)))
+            out.append((float(n.get("time")), int(n.get("string")), int(n.get("fret")), _tecnicas(n.attrib),
+                        _destino_slide(n.attrib)))
         for ch in _hijos(nivel, "chords"):
             t = float(ch.get("time"))
             hijas = ch.findall("chordNote")
             if hijas:
-                out += [(t, int(c.get("string")), int(c.get("fret")), _tecnicas(c.attrib)) for c in hijas]
+                out += [(t, int(c.get("string")), int(c.get("fret")), _tecnicas(c.attrib), _destino_slide(c.attrib))
+                        for c in hijas]
             else:
                 frets = plantillas[int(ch.get("chordId"))] if int(ch.get("chordId", -1)) < len(plantillas) else []
-                out += [(t, s, f, []) for s, f in enumerate(frets) if f >= 0]
+                out += [(t, s, f, [], None) for s, f in enumerate(frets) if f >= 0]
         return out
 
     frases = [int(f.get("maxDifficulty", 0)) for f in _hijos(raiz, "phrases")]
@@ -171,8 +184,10 @@ def leer_xml(ruta, pad):
             crudas += [n for n in cache[d] if t0 - 1e-4 <= n[0] < t1 - 1e-4]
     elif niveles:
         crudas = max((notas_de(lv) for lv in niveles.values()), key=len)
-    notas = [{"t": round(t - pad, 4), "midi": abiertas[s] + f, "string": s, "fret": f, "techniques": tec}
-             for t, s, f, tec in crudas if 0 <= s < 4]
+    # slide_to: the pitch the slide arrives at (as MIDI, like midi)
+    notas = [{"t": round(t - pad, 4), "midi": abiertas[s] + f, "string": s, "fret": f, "techniques": tec,
+              **({"slide_to": abiertas[s] + d} if d is not None else {})}
+             for t, s, f, tec, d in crudas if 0 <= s < 4]
     ebeats = _hijos(raiz, "ebeats")
     compases = [round(float(b.get("time")) - pad, 4) for b in ebeats if b.get("measure") not in (None, "-1")]
     return sorted(notas, key=lambda x: (x["t"], x["string"])), compases, [float(b.get("time")) - pad for b in ebeats]
@@ -439,7 +454,8 @@ def cmd_run(a):
     etiqueta = a.label or "-".join([c.VERSION] + ([a.separation] if a.separation else [])
                                    + ([a.fingering] if a.fingering else [])
                                    + (["pyin"] if a.crepe_octave == "pyin" else [])
-                                   + (["soft"] if a.quantize == "soft" else []))
+                                   + (["soft"] if a.quantize == "soft" else [])
+                                   + ([a.techniques] if a.techniques in ("safe", "all") else []))
     salida = DATOS / "outputs" / etiqueta
     n = len(list(audio.glob("*.ogg")))
     print(T(f"Procesando {n} canciones con auto-cdlc {c.VERSION} en {salida}\n"
@@ -451,7 +467,8 @@ def cmd_run(a):
              "--onset-detector", a.onset_detector] + (["--separation", a.separation] if a.separation else []) \
         + (["--fingering", a.fingering] if a.fingering else []) \
         + (["--crepe-octave", a.crepe_octave] if a.crepe_octave else []) \
-        + (["--quantize", a.quantize] if a.quantize else [])
+        + (["--quantize", a.quantize] if a.quantize else []) \
+        + (["--techniques", a.techniques] if a.techniques else [])
     entorno = dict(os.environ, PYTHONUTF8="1")
     entorno.pop("AUTO_CDLC_BAT", None)
     r = subprocess.run(orden, cwd=str(RAIZ), env=entorno)
@@ -469,8 +486,12 @@ def cmd_synthetic(a):
         v = json.loads((caso / "verdad.json").read_text(encoding="utf-8"))
         ref = {"song": a.prefix + caso.name, "folder": None, "fingerprint": None, "file": None,
                "from_version": "synthetic", "bars": v["downbeats"],
-               "notes": [{"t": n["t"], "midi": n["midi"], "string": None, "fret": None, "techniques": []}
-                         for n in v["notas"]]}
+               "notes": [{"t": n["t"], "midi": n["midi"], "string": None, "fret": None,
+                          "techniques": n.get("techniques", []),
+                          # a synthetic slide arrives at the next note (desarrollo/pruebas/tecnicas.py)
+                          **({"slide_to": v["notas"][k + 1]["midi"]} if "slide" in n.get("techniques", [])
+                             and k + 1 < len(v["notas"]) else {})}
+                         for k, n in enumerate(v["notas"])]}
         destino = DATOS / "references" / f"{ref['song']}.json"
         destino.parent.mkdir(parents=True, exist_ok=True)
         destino.write_text(json.dumps(ref, ensure_ascii=False, indent=0), encoding="utf-8")
@@ -549,6 +570,7 @@ def medir(ref, est_notas, est_compases, diag, ref_cents=0.0, est_cents=0.0, est_
     m["techniques"] = round(bien / m["techniques_marked"], 4) if m["techniques_marked"] else 1.0
     en_ref = sum(len(rn[i]["techniques"]) for i, _ in pares)
     m["techniques_recall"] = round(bien / en_ref, 4) if en_ref else None
+    m.update(medir_tecnicas(rn, est_notas, pares, desvio))
     if ref.get("bars"):
         rb = [{"t": t} for t in ref["bars"]]
         if rn:
@@ -563,6 +585,48 @@ def medir(ref, est_notas, est_compases, diag, ref_cents=0.0, est_cents=0.0, est_
     pesos = {k: w for k, w in PESOS.items() if m.get(k) is not None}
     m["score"] = round(100 * sum(w * m[k] for k, w in pesos.items()) / sum(pesos.values()), 1)
     return m
+
+
+TECNICAS_B2 = ("slide", "legato", "bend")
+
+
+def medir_tecnicas(rn, est_notas, pares, desvio=0.0):
+    """B2's own columns: for slides, legato (hammer-on / pull-off) and bends, how many we mark (every mark in the
+    stretch the reference covers: a mark on a note the official chart doesn't have is wrong in the game too),
+    how many of those fall on an official note with that technique, and how many official notes have it.
+    Also how many of the right slides go to the same pitch as the official one."""
+    m = {}
+    por_est = {j: i for i, j in pares}
+    for k in TECNICAS_B2:
+        marcadas = [j for j, e in enumerate(est_notas) if k in e["techniques"]]
+        bien = [j for j in marcadas if j in por_est and k in rn[por_est[j]]["techniques"]]
+        m[f"{k}_marked"], m[f"{k}_right"] = len(marcadas), len(bien)
+        m[f"{k}_ref"] = sum(1 for r in rn if k in r["techniques"])
+        m[f"{k}_p"] = round(len(bien) / len(marcadas), 4) if marcadas else None
+        m[f"{k}_r"] = round(len(bien) / m[f"{k}_ref"], 4) if m[f"{k}_ref"] else None
+        if k == "slide":
+            m["slide_to_ok"] = sum(1 for j in bien if est_notas[j].get("slide_to") is not None
+                                   and rn[por_est[j]].get("slide_to") is not None
+                                   and abs(est_notas[j]["slide_to"] + desvio - rn[por_est[j]]["slide_to"]) < 0.5)
+    return m
+
+
+def totales_tecnicas(filas):
+    """Precision and coverage of each technique over the whole bench: the counts of every song added up."""
+    t = {}
+    for k in TECNICAS_B2:
+        mk, ok, rf = (sum(f.get(f"{k}_{x}") or 0 for f in filas) for x in ("marked", "right", "ref"))
+        t[f"{k}_marked"], t[f"{k}_right"], t[f"{k}_ref"] = mk, ok, rf
+        t[f"{k}_p"] = round(ok / mk, 4) if mk else None
+        t[f"{k}_r"] = round(ok / rf, 4) if rf else None
+    t["slide_to_ok"] = sum(f.get("slide_to_ok") or 0 for f in filas)
+    return t
+
+
+def texto_tecnicas(t):
+    pct = lambda v: "-" if v is None else f"{100 * v:.0f} %"
+    return "  |  ".join(f"{k}: precision {pct(t[f'{k}_p'])} ({t[f'{k}_right']}/{t[f'{k}_marked']}), "
+                        f"coverage {pct(t[f'{k}_r'])} ({t[f'{k}_right']}/{t[f'{k}_ref']})" for k in TECNICAS_B2)
 
 
 def buscar_carpeta(ref, salida):
@@ -647,6 +711,7 @@ def cmd_evaluate(a):
              for k in ("score", "notes_f", "onsets_f", "string_fret", "bars_f", "techniques", "repeated_recall")
              if any(f.get(k) is not None for f in hechas)}
     total["songs"], total["missing"] = len(hechas), len(filas) - len(hechas)
+    total.update(totales_tecnicas(hechas))
     etiqueta = a.label or version or "sin-version"
     res = {"label": etiqueta, "version": version, "output": str(Path(a.output).resolve()), "total": total,
            "songs": filas}
@@ -656,12 +721,14 @@ def cmd_evaluate(a):
     tabla(filas)
     print(f"\nTOTAL {etiqueta}: score {total.get('score', 0):.1f} over {total['songs']} songs"
           + (f" ({total['missing']} missing)" if total["missing"] else "") + f"  -> {destino}")
+    if any(total.get(f"{k}_marked") for k in TECNICAS_B2):
+        print("Techniques (B2): " + texto_tecnicas(total))
 
 
 def tabla(filas):
     cols = [("score", "score", "{:5.1f}"), ("notes_f", "notes", "{:5.3f}"), ("onsets_f", "onset", "{:5.3f}"),
             ("string_fret", "str/fr", "{:6.3f}"), ("bars_f", "bars", "{:5.3f}"), ("techniques", "tech", "{:5.3f}"),
-            ("repeated_recall", "repeat", "{:6.3f}")]
+            ("repeated_recall", "repeat", "{:6.3f}"), ("slide_p", "sl.P", "{:5.2f}"), ("slide_r", "sl.R", "{:5.2f}")]
     afin = lambda f: ("" if f.get("tuning_ref") in (None, f.get("tuning_est"))
                       else f"  tuning {f.get('tuning_est')} (official {f.get('tuning_ref')})")
     ancho = max([len(f["song"]) for f in filas] + [4])
@@ -891,6 +958,101 @@ def cmd_fingering(a):
     print(f"\n-> {destino}")
 
 
+# technique thresholds tried by 'techniques' (B2): each line changes some of a mode's values (see TEC_PARAMS in
+# auto_cdlc.py); the first two are the modes as they are
+VARIANTES_TECNICAS = [
+    ("safe", {}), ("all", {}),
+    ("safe", {"golpe_db": 1.5, "ataque_debil_db": 1.0}),          # stricter: no loudness rise at all
+    ("safe", {"golpe_db": 3.5, "ataque_debil_db": 2.5}),          # looser on plucks
+    ("safe", {"slide_min_s": 0.08}),                              # only slow slides
+    ("safe", {"escalones_min": 0.45}),                            # two-fret slides with fewer stops
+    ("safe", {"acuerdo": False}),                                 # one pitch tracker is enough
+    ("safe", {"legato_max_s": 0.04}),                             # only sharper legato
+    ("safe", {"caida_max_db": 5.0}),                              # the string must ring on more clearly
+    ("all", {"usar": ("slide", "legato", "bend")}),               # all, without vibrato and slides to nowhere
+]
+
+
+def cmd_techniques(a):
+    """B2 calibration without processing audio again. For a run made with techniques (medir_tecnicas.bat), each
+    song's contorno.npz keeps the pitch contour and the transcribed notes: techniques, quantization, fingering
+    and the XML are made again under each line of VARIANTES_TECNICAS and scored against the official charts:
+    precision and coverage of slides, legato and bends, and notes F and score (splitting a slide changes the
+    notes). Minutes, not hours."""
+    import tempfile
+    c = auto_cdlc()
+    refs = sorted((DATOS / "references").glob("*.json"))
+    if not a.output:
+        hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/contorno.npz"))),
+                         key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
+        if not hechas_:
+            raise SystemExit("No bench run with techniques yet: run medir_tecnicas.bat first "
+                             "(banco.py run --techniques all).")
+        a.output = str(hechas_[-1])
+    canciones = []
+    for r in refs:
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        carpeta = buscar_carpeta(ref, a.output)
+        if carpeta is None or not (carpeta / "contorno.npz").exists():
+            continue
+        _, xml, diag = carpeta_cancion(carpeta)
+        an = json.loads((carpeta / "analisis.json").read_text(encoding="utf-8"))
+        C, notas, grid, pp = c.leer_contorno(carpeta / "contorno.npz")
+        canciones.append({"ref": ref, "diag": diag, "an": an, "C": C, "notas": notas, "grid": grid, "pp": pp,
+                          "pad": silencio_inicial(carpeta, diag), "ref_cents": cents_de_referencia(ref)})
+    if not canciones:
+        raise SystemExit(f"No song of {a.output} has contorno.npz: process the bench with techniques "
+                         "(medir_tecnicas.bat) first.")
+    print(f"{len(canciones)} songs from {a.output}", flush=True)
+    resultados = []
+    variantes = VARIANTES_TECNICAS if not a.only else [v for v in VARIANTES_TECNICAS if v[0] == a.only and not v[1]]
+    tmp = Path(tempfile.mkdtemp(prefix="banco-tecnicas-"))
+    originales = {k: dict(v) for k, v in c.TEC_PARAMS.items()}
+    for modo, cambios in [("off", {})] + variantes:
+        filas = []
+        for cn in canciones:
+            an, diag = cn["an"], cn["diag"]
+            c.TECNICAS_MODO = modo
+            c.TEC_PARAMS.update({k: dict(v) for k, v in originales.items()})
+            if modo != "off":
+                c.TEC_PARAMS[modo].update(cambios)
+            c.DIGITACION = (diag.get("afinacion") or {}).get("digitacion") or c.DIGITACION_POR_DEFECTO
+            c.CUANTIZACION = "soft" if (diag.get("cuantizacion") or {}).get("suave") else "hard"
+            c.DD_MODO, c.DD_INICIAL = an.get("dd_modo", c.DD_MODO), float(an.get("dd_inicial") or 0)
+            c.DIAG.clear()
+            _, _, _, _, _, cuerdas, tab, _, _ = c.tab_desde_notas(cn["notas"], cn["grid"], cn["pp"], cn["C"])
+            x = tmp / "bass.xml"
+            c.escribir_xml_rs(x, np.array(an["completo"]), [tuple(v) for v in an["compases"]], tab, cuerdas,
+                              an["cents"], an["pua"], an["meta"], an["duracion_ogg"])
+            notas_x, compases_x, _ = leer_xml(x, cn["pad"])
+            offsets, cents = afinacion_xml(x)
+            filas.append({"song": cn["ref"]["song"], **medir(cn["ref"], notas_x, compases_x[1:], diag,
+                                                             cn["ref_cents"], cents, offsets)})
+        t = totales_tecnicas(filas)
+        t.update({k: round(float(np.mean([f[k] for f in filas if f.get(k) is not None])), 4)
+                  for k in ("score", "notes_f", "string_fret")})
+        nombre = modo + (" " + " ".join(f"{k}={v}" for k, v in cambios.items()) if cambios else "")
+        resultados.append({"variant": nombre, "total": t, "songs": filas})
+        pct = lambda v: "   -" if v is None else f"{100 * v:4.0f}"
+        print(f"{nombre[:58]:<58} score {t['score']:5.2f} notes {t['notes_f']:.3f}  "
+              f"slide P{pct(t['slide_p'])} R{pct(t['slide_r'])} ({t['slide_right']}/{t['slide_marked']})  "
+              f"legato P{pct(t['legato_p'])} R{pct(t['legato_r'])} ({t['legato_right']}/{t['legato_marked']})  "
+              f"bend P{pct(t['bend_p'])} R{pct(t['bend_r'])} ({t['bend_right']}/{t['bend_marked']})", flush=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+    # per song, for the two modes as they are: where the wrong marks are
+    print("\nPer song (safe): slides right/marked/official, legato right/marked/official")
+    seguro = next(r for r in resultados if r["variant"] == "safe")
+    for f in seguro["songs"]:
+        print(f"  {f['song'][:40]:<40} slides {f['slide_right']}/{f['slide_marked']}/{f['slide_ref']}"
+              f"  legato {f['legato_right']}/{f['legato_marked']}/{f['legato_ref']}"
+              f"  bends {f['bend_right']}/{f['bend_marked']}/{f['bend_ref']}")
+    destino = DATOS / "results" / f"techniques-{Path(a.output).name}.json"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps({"output": a.output, "variants": resultados}, ensure_ascii=False, indent=1),
+                       encoding="utf-8")
+    print(f"\n-> {destino}")
+
+
 def main():
     ap = argparse.ArgumentParser(description="auto-cdlc evaluation bench (roadmap B1)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -909,6 +1071,9 @@ def main():
     s.add_argument("a"); s.add_argument("b")
     s = sub.add_parser("fingering", help="B6: finger again an output's notes under many hand costs (no audio)")
     s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
+    s = sub.add_parser("techniques", help="B2: techniques again under several thresholds, from a run's contorno.npz (no audio)")
+    s.add_argument("output", nargs="?", help="default: the latest bench run with contorno.npz (datos/outputs)")
+    s.add_argument("--only", choices=["safe", "all"], help="only that mode as it is (and off)")
     s = sub.add_parser("idmt", help="fingering (and with --notes, transcription) on IDMT-SMT-Bass-Single-Track")
     s.add_argument("folder")
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")
@@ -931,9 +1096,13 @@ def main():
                    help="quantization to measure (B7; default: config.txt); with soft the label gets -soft")
     s.add_argument("--onset-detector", default="mixed", choices=["auto", "mixed", "neural", "librosa"],
                    help="onset detector to measure (default: mixed, the one not yet on by default)")
+    s.add_argument("--techniques", choices=["off", "safe", "all"],
+                   help="techniques to measure (B2; default: config.txt); with safe or all the label gets it and each "
+                        "song keeps contorno.npz for 'techniques'")
     a = ap.parse_args()
     {"reference": cmd_reference, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
-     "idmt": cmd_idmt, "fingering": cmd_fingering, "prepare": cmd_prepare, "run": cmd_run}[a.cmd](a)
+     "idmt": cmd_idmt, "fingering": cmd_fingering, "prepare": cmd_prepare, "run": cmd_run,
+     "techniques": cmd_techniques}[a.cmd](a)
 
 
 if __name__ == "__main__":

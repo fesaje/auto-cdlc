@@ -112,6 +112,37 @@ TERNARIO_VENTANA = 4       # beats each side of a note used to decide whether it
 TERNARIO_MIN_NOTAS = 4     # off-beat notes needed in the window to decide
 TERNARIO_RAZON = 0.6       # ternary when at least this share of those notes is nearer the triplet grid
 MICRO = {}                 # slot -> where the note really is (float slot) and the grid chosen; set by cuantizar
+# Techniques (roadmap B2), read from the pitch contour (f0 of CREPE and pYIN) of each note: slides, hammer-ons and
+# pull-offs, bends with their curve, and (only with "all") vibrato and slides to nowhere at the end of a note.
+# off: none (up to 0.8.7). safe: only marks that both pitch trackers see and that pass strict thresholds
+# (precision first, rule 4). all: looser thresholds and every technique. auto = TECNICAS_POR_DEFECTO (off until the
+# bench shows slide precision >= 90 %, rule 2). config.txt: techniques
+TECNICAS_POR_DEFECTO = "off"
+TECNICAS_MODO = TECNICAS_POR_DEFECTO
+TECNICAS = {}              # slot -> technique of the note on that slot; set by asignar_tecnicas
+ENLACES = set()            # slots of notes that must be on the same string as the note before (legato, slides)
+TRASTEADAS = set()         # slots of notes that can't be on an open string (slides, bends, vibrato)
+CONTORNO_FPS = 100         # frames per second of the saved pitch contour (CREPE's rate)
+LIGADO_CUERDA = 4.0        # fingering cost of a slide's or legato's second note on another string
+AUDIO_TEC_SR = 2000        # the bass is kept at this rate for the fine pitch of the techniques (up to 1 kHz)
+# Thresholds per mode: (safe, all). Times in s, pitches in semitones, energies in dB. Starting values from the
+# synthetic cases (desarrollo/pruebas/tecnicas.py); the bench calibrates them (banco.py techniques).
+TEC_PARAMS = {
+    "safe": {"guarda": 0.03, "tono_min_per": 0.5, "acuerdo": True, "voz_min": 0.7, "caida_max_db": 8.0,
+             "ataque_debil_db": 1.5, "ataque_debil_rel": 1.2, "hueco_max": 0.03, "golpe_db": 2.5,
+             "slide_min_st": 2, "slide_min_s": 0.055, "slide_max_s": 0.6, "slide_enlace_min": 0.10,
+             "escalones_min": 0.6, "legato_max_s": 0.045, "legato_max_st": 5, "bend_min_st": 0.4,
+             "bend_max_st": 1.3, "bend_max_par": 1, "bend_subida_min_s": 0.05, "vibrato": False, "slide_final": False,
+             "usar": ("slide", "legato", "bend")},
+    "all": {"guarda": 0.025, "tono_min_per": 0.4, "acuerdo": False, "voz_min": 0.6, "caida_max_db": 10.0,
+            "ataque_debil_db": 2.5, "ataque_debil_rel": 1.5, "hueco_max": 0.04, "golpe_db": 3.5,
+            "slide_min_st": 2, "slide_min_s": 0.05, "slide_max_s": 0.8, "slide_enlace_min": 0.08,
+            "escalones_min": 0.5, "legato_max_s": 0.05, "legato_max_st": 7, "bend_min_st": 0.35,
+            "bend_max_st": 2.2, "bend_max_par": 2, "bend_subida_min_s": 0.04, "vibrato": True,
+            "vibrato_min_st": 0.25, "vibrato_hz": (3.5, 9.0),
+            "slide_final": True, "slide_final_min_st": 3.0,
+            "usar": ("slide", "legato", "bend", "vibrato", "unpitched")},
+}
 DD_INICIAL = 0            # % of notes in the easiest level; config.txt: start_difficulty
 DD_MODO = "propia"        # propia (own) | dlcbuilder | ninguna (none); config.txt: difficulty
 UMBRAL_CENTS = 30.0       # minimum deviation (cents) to change the Tuning Pitch; config.txt: cents_threshold
@@ -1129,11 +1160,12 @@ def partir_reataques(notas, y, desde=3.0, sep=0.06, min_dur=0.12):
     return out, cortes
 
 
-def retonar_crepe(notas, y, cents):
+def retonar_crepe(notas, y, cents, contorno=None):
     """Tono de cada nota con CREPE (red neuronal de tono, modelo 'tiny'). CREPE falla en las notas más
     graves del bajo, así que se le pasa el audio una octava más alto (se reproduce al doble de velocidad)
     y luego se baja la octava. Donde CREPE no está seguro se queda el tono de pYIN.
-    Also returns, for each note, whether CREPE was sure of it."""
+    Also returns, for each note, whether CREPE was sure of it. contorno: a dict that gets CREPE's pitch per frame
+    (10 ms, MIDI with the recording's cents taken out) and its periodicity, for the techniques (B2)."""
     try:
         import librosa, torch, torchcrepe
     except Exception as ex:
@@ -1145,6 +1177,8 @@ def retonar_crepe(notas, y, cents):
                                     batch_size=2048, device="cpu")
     midi = librosa.hz_to_midi(f[0].numpy() / 2) - cents / 100
     per = per[0].numpy()
+    if contorno is not None:
+        contorno["crepe"], contorno["crepe_per"] = midi.astype(np.float32), per.astype(np.float32)
     escala, nombre_ton = tonalidad(notas)
     # las notas "de la canción" se miden en la propia canción: así se respetan los modos (en Re mixolidio
     # el Do natural es tan normal como el Do#, y la plantilla de Re mayor lo daría por extraño)
@@ -1311,8 +1345,9 @@ def transcribir(bajo_wav, semicorchea=None):
         notas, cortes_red = partir_con_red(notas, red, guarda if PARTIR_REPETIDAS else 0.12)
         cortes += cortes_red
     info_crepe, crepe_segura = {}, [False] * len(notas)
+    crudo = {}
     if TONO_CREPE and notas:
-        notas, info_crepe, crepe_segura = retonar_crepe(notas, y, cents)
+        notas, info_crepe, crepe_segura = retonar_crepe(notas, y, cents, crudo)
     dur = np.array([t1 - t0 for t0, t1, _ in notas]) if notas else np.zeros(1)
     DIAG["transcripcion"] = {
         "retroceso_tipico_ms": round(retroceso * 1000) if retroceso is not None else None,
@@ -1331,7 +1366,8 @@ def transcribir(bajo_wav, semicorchea=None):
     medible = (~np.isnan(f0)) & (vp > PYIN_MIN_PROB)
     sin_tono = [t0 for (t0, t1, _), segura in zip(notas, crepe_segura)
                 if not segura and int(medible[(tiempos >= t0) & (tiempos < t1)].sum()) < 2]
-    extra = {"cortes": cortes, "sin_tono": sin_tono}
+    extra = {"cortes": cortes, "sin_tono": sin_tono,
+             "contorno": contorno_de_tono(len(y) / SR, f0, vp, rms_db, o_env, cents, crudo, y)}
     DIAG["transcripcion"]["notas_sin_tono_medido"] = len(sin_tono)
     return y, notas, len(ataques), n_cqt, cents, indice_pua(y), pitches_pyin, extra
 
@@ -1366,6 +1402,593 @@ def indice_pua(y):
                        "p50": round(float(np.median(vals)), 2), "p75": round(float(np.percentile(vals, 75)), 2),
                        "umbral": PUA_UMBRAL_DB}
     return float(np.median(vals)) if len(vals) >= 20 else float("nan")
+
+
+# ---------------- 3b. técnicas: slides, ligados y bends (roadmap B2) ----------------
+def contorno_de_tono(duracion, f0, vp, rms_db, o_env, cents, crudo, y=None):
+    """The song's pitch contour at CONTORNO_FPS: pYIN and CREPE pitch (MIDI, cents taken out; NaN where there is
+    none), pYIN's voicing probability, CREPE's periodicity, loudness (dB) and onset strength; and the bass at
+    AUDIO_TEC_SR (for the fine pitch of frecuencia_instantanea). About 1 MB for 4 minutes (float16); saved as
+    contorno.npz when techniques are on, so the bench can try other thresholds without the audio."""
+    import librosa
+    n = int(duracion * CONTORNO_FPS) + 1
+    idx = np.clip(np.round(np.arange(n) / CONTORNO_FPS * SR / HOP).astype(int), 0, len(f0) - 1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        m_py = librosa.hz_to_midi(f0) - cents / 100
+    def a_n(v, relleno):
+        v = np.asarray(v, dtype=np.float32)[:n]
+        return np.concatenate([v, np.full(n - len(v), relleno, dtype=np.float32)])
+    return {"pyin": np.asarray(m_py, dtype=np.float32)[idx], "pyin_vp": np.asarray(vp, dtype=np.float32)[idx],
+            "rms": np.asarray(rms_db, dtype=np.float32)[np.clip(idx, 0, len(rms_db) - 1)],
+            "onset": np.asarray(o_env, dtype=np.float32)[np.clip(idx, 0, len(o_env) - 1)],
+            "crepe": a_n(crudo.get("crepe", []), np.nan), "crepe_per": a_n(crudo.get("crepe_per", []), 0.0),
+            "audio": (librosa.resample(np.asarray(y, dtype=np.float32), orig_sr=SR, target_sr=AUDIO_TEC_SR)
+                      if y is not None else np.zeros(0, dtype=np.float32)),
+            "cents": np.array([cents], dtype=np.float32)}
+
+
+def guardar_contorno(ruta, C, notas, grid, pitches_pyin):
+    """contorno.npz: the pitch contour and what the steps after the transcription need (notes, grid, pYIN
+    pitches), so that banco.py techniques can redo techniques, quantization and fingering in seconds."""
+    np.savez_compressed(ruta, **{k: np.asarray(v, dtype=np.float16) for k, v in C.items()},
+                        notas=np.asarray(notas, dtype=np.float64).reshape(-1, 3), grid=np.asarray(grid, dtype=np.float64),
+                        pitches_pyin=np.asarray(pitches_pyin, dtype=np.int16))
+
+
+def leer_contorno(ruta):
+    d = np.load(ruta)
+    C = {k: d[k].astype(np.float32) for k in ("pyin", "pyin_vp", "rms", "onset", "crepe", "crepe_per", "audio", "cents")}
+    notas = [(float(a), float(b), int(round(p))) for a, b, p in d["notas"]]
+    return C, notas, d["grid"], [int(x) for x in d["pitches_pyin"]]
+
+
+def _sin_saltos_de_octava(v):
+    """Undoes octave errors in a pitch track: a jump of about 12 semitones from one frame to the next is the
+    tracker changing octave, not the bassist (a real slide goes through the frets in between)."""
+    v = v.copy()
+    idx = np.flatnonzero(~np.isnan(v))
+    if len(idx) < 2:
+        return v
+    desplaza, previo = 0.0, v[idx[0]]
+    for i in idx[1:]:
+        d = v[i] + desplaza - previo
+        if abs(abs(d) - 12) < 1.5:
+            desplaza -= 12 * np.sign(d)
+        v[i] += desplaza
+        previo = v[i]
+    return v
+
+
+def _tramo(C, t0, t1, p, par, ref=None):
+    """The contour of t0..t1 (frames of 1/CONTORNO_FPS s): CREPE and pYIN each without octave jumps and moved to
+    the octave of pitch p (measured on ref = (ta, tb), by default the first 60 % of the stretch), and both mixed
+    (CREPE where it is sure, else pYIN). Returns (start frame, CREPE, pYIN, mixed)."""
+    a = max(0, int(round(t0 * CONTORNO_FPS))); b = min(len(C["crepe"]), int(round(t1 * CONTORNO_FPS)))
+    if b - a < 2:
+        return a, np.zeros(0), np.zeros(0), np.zeros(0)
+    cr = np.where(C["crepe_per"][a:b] >= par["tono_min_per"], C["crepe"][a:b], np.nan).astype(float)
+    py = np.where(C["pyin_vp"][a:b] >= PYIN_MIN_PROB, C["pyin"][a:b], np.nan).astype(float)
+    ra, rb = ref if ref is not None else (t0, t0 + 0.6 * (t1 - t0))
+    ia, ib = max(0, int(round(ra * CONTORNO_FPS)) - a), max(1, int(round(rb * CONTORNO_FPS)) - a)
+    out = []
+    for v in (cr, py):
+        v = _sin_saltos_de_octava(v)
+        base = v[ia:ib][~np.isnan(v[ia:ib])]
+        if len(base):
+            v = v + 12 * round((p - float(np.median(base))) / 12)
+        out.append(v)
+    cr, py = out
+    mezcla = np.where(np.isnan(cr), py, cr)
+    return a, cr, py, mezcla
+
+
+def _mediana(v):
+    v = v[~np.isnan(v)]
+    return float(np.median(v)) if len(v) else float("nan")
+
+
+def _transicion(c, pa, pb, desde=0, tol=0.5, quieto=3):
+    """Where a contour leaves pitch pa and settles on pb (within tol semitones, for quieto frames). Returns (last
+    frame on pa, first frame on pb, frames in between that are neither, whether those go one way only) or None if
+    it never settles on pb."""
+    cerca_b = np.abs(c - pb) < tol
+    llega = None
+    for k in range(desde, len(c) - quieto + 1):
+        v = c[k:k + quieto]
+        if np.all(cerca_b[k:k + quieto] | np.isnan(v)) and cerca_b[k]:
+            llega = k; break
+    if llega is None:
+        return None
+    previos = np.flatnonzero(np.abs(c[:llega] - pa) < tol)
+    if not len(previos):
+        return None
+    sale = int(previos[-1])
+    medio = c[sale + 1:llega]
+    medio = medio[~np.isnan(medio)]
+    lo, hi = min(pa, pb) - 0.6, max(pa, pb) + 0.6
+    d = np.diff(medio) if len(medio) > 1 else np.zeros(0)
+    una_via = bool(np.all((medio >= lo) & (medio <= hi))) and bool(np.all(d * np.sign(pb - pa) > -0.4))
+    return sale, llega, len(medio), una_via
+
+
+def _subida_db(C, t):
+    """Rise in loudness at instant t (dB): loudest 40 ms after minus quietest 40 ms before. A pluck makes it jump;
+    a hammer-on, a pull-off or the end of a slide hardly change it."""
+    i = int(round(t * CONTORNO_FPS)); r = C["rms"]
+    if i < 1 or i >= len(r):
+        return 99.0
+    return float(r[i:i + 4].max() - r[max(0, i - 4):i].min())
+
+
+def sigue_sonando(C, t, caida_max_db):
+    """The string keeps sounding into instant t: the quietest moment of the 60 ms before isn't more than
+    caida_max_db under the note that follows. Before a pluck the old note is often stopped (a dip); a hammer-on,
+    a pull-off or a slide never stop the string."""
+    i = int(round(t * CONTORNO_FPS)); r = C["rms"]
+    if i < 6 or i + 6 > len(r):
+        return False
+    return float(r[i - 6:i + 1].min()) >= float(r[i:i + 6].max()) - caida_max_db
+
+
+def _fuerza_ataque(C, t):
+    i = int(round(t * CONTORNO_FPS)); o = C["onset"]
+    return float(o[max(0, i - 3):i + 4].max()) if 0 <= i < len(o) else 0.0
+
+
+def frecuencia_instantanea(C, t0, t1, pa, pb, armonico=None):
+    """Fine pitch (MIDI, cents taken out) of the bass between t0 and t1, one value per ms, from the phase of the
+    bass band-passed around pitches pa..pb (analytic signal). CREPE and pYIN look at 90-130 ms at a time, so
+    any change of pitch looks like a glide to them; this follows the string within a period or two, enough to
+    tell a slide (fret after fret) from a hammer-on or pull-off (one jump). NaN where the band is quiet.
+    Some bass sounds (and stems) have hardly any fundamental: then the second harmonic is followed instead (up to
+    six semitones apart, so the third harmonic stays out). Returns (times, pitches) or None."""
+    if armonico is None:
+        r = frecuencia_instantanea(C, t0, t1, pa, pb, 1)
+        if (r is None or np.mean(np.isnan(r[1])) > 0.3) and abs(pb - pa) <= 6:
+            r2 = frecuencia_instantanea(C, t0, t1, pa, pb, 2)
+            if r2 is not None and (r is None or np.mean(np.isnan(r2[1])) < np.mean(np.isnan(r[1]))):
+                return r2
+        return r
+    from scipy.signal import butter, sosfiltfilt, hilbert
+    x, sr = C.get("audio"), AUDIO_TEC_SR
+    if x is None or not len(x):
+        return None
+    lo_n, hi_n = min(pa, pb), max(pa, pb)
+    f_bajo, f_alto = armonico * 440 * 2 ** ((lo_n - 69) / 12), armonico * 440 * 2 ** ((hi_n - 69) / 12)
+    if hi_n - lo_n > 10 or f_alto * 1.2 > sr / 2:   # the band would let the lower note's next harmonic in
+        return None
+    tope = 1.85 if armonico == 1 else 1.4           # under the next harmonic of the lower note
+    banda = (f_bajo / 2 ** (2.5 / 12), min(f_alto * 2 ** (2.5 / 12), tope * f_bajo))
+    a = max(0, int((t0 - 0.08) * sr)); b = min(len(x), int((t1 + 0.08) * sr))
+    if b - a < int(0.05 * sr):
+        return None
+    sos = butter(4, banda, btype="band", fs=sr, output="sos")
+    z = hilbert(sosfiltfilt(sos, x[a:b].astype(np.float64)))
+    fi = np.diff(np.unwrap(np.angle(z))) * sr / (2 * np.pi)
+    env = np.abs(z[1:])
+    paso = sr // 1000 * 1 or 1
+    ancho = max(3, int(sr / f_bajo))                     # one period of the lower note
+    fi = np.convolve(fi, np.ones(ancho) / ancho, mode="same")
+    env_s = np.convolve(env, np.ones(ancho) / ancho, mode="same")
+    with np.errstate(divide="ignore", invalid="ignore"):
+        m = 69 + 12 * np.log2(np.clip(fi / armonico, 1e-3, None) / 440) - float(C["cents"][0]) / 100
+    m[(env_s < 0.15 * env_s.max()) | (fi <= 0)] = np.nan
+    t = (a + 1 + np.arange(len(m))) / sr
+    dentro = (t >= t0) & (t <= t1)
+    return t[dentro][::paso], m[dentro][::paso]
+
+
+def paso_fino(C, t_sale, t_llega, pa, pb):
+    """The change from pitch pa to pb measured with frecuencia_instantanea around the stretch where the coarse
+    contour moves (t_sale..t_llega). Returns {"dt": s from leaving pa to settling on pb, "t_llega": when it
+    settles, "escalones": share of that time spent on the semitones in between, "una_via": it only goes one way}
+    or None if the fine pitch can't follow it."""
+    r = frecuencia_instantanea(C, t_sale - 0.12, t_llega + 0.12, pa, pb)
+    if r is None:
+        return None
+    t, m = r
+    if len(m) < 20 or np.mean(np.isnan(m)) > 0.3:
+        return None
+    from scipy.ndimage import median_filter
+    m = median_filter(np.nan_to_num(m, nan=np.nanmedian(m)), size=9, mode="nearest")
+    # tight: with 0.5 a one-semitone change would leave pa and reach pb at the same instant
+    tr = _transicion(m, pa, pb, tol=0.2, quieto=20)
+    if tr is None:
+        return None
+    sale, llega, _, una_via = tr
+    # settled on pb: stay there 20 ms
+    # a fretted slide stops a moment on each fret on the way; a bend goes through the pitches in between evenly.
+    # Share of the way spent within 0.2 of a semitone in between: about 0.4 when gliding evenly, more on frets
+    medio = m[sale + 1:llega]
+    medio = medio[(np.abs(medio - pa) > 0.5) & (np.abs(medio - pb) > 0.5)]
+    escalones = float(np.mean(np.abs(medio - np.round(medio)) < 0.2)) if len(medio) >= 5 else 0.0
+    return {"dt": (t[llega] - t[sale]), "t_sale": float(t[sale]), "t_llega": float(t[llega]),
+            "escalones": escalones, "una_via": una_via}
+
+
+def detectar_tecnicas(notas, C, modo, par=None, traza=None):
+    """B2. Techniques from the pitch contour. notas: [(t0, t1, midi)] after the pitch stage; C: contorno_de_tono.
+    Returns (notes, techniques): the notes (changed where a technique says where a note really starts: a slide's
+    arrival note starts when the slide arrives; a note the onset detector cut in the middle of a bend goes back
+    into it; a note whose pitch slides to another one and stays there is split in two) and, for each note, None
+    or a dict:
+      slide: semitones (+ up, - down) and enlace: index of the linked note it arrives at (or None)
+      destino: True for that arrival note (not plucked: it continues the slide)
+      legato: "h" (hammer-on) or "p" (pull-off) and desde: index of the note it comes from
+      bend: [(seconds from the note's start, step in semitones)], with dur: the note's length
+      vibrato: True;  unpitched: semitones of a slide to nowhere at the end of the note."""
+    par = par or TEC_PARAMS[modo]
+    usar = set(par["usar"])
+    fps = CONTORNO_FPS
+    notas = [list(n) for n in notas]
+    if not notas:
+        return [], []
+    fuerzas = np.array([_fuerza_ataque(C, t0) for t0, _, _ in notas])
+    fuerza_tipica = float(np.median(fuerzas)) if len(fuerzas) else 1.0
+    g = par["guarda"]
+    motivos = {}
+
+    def descarte(m, t=None):
+        motivos[m] = motivos.get(m, 0) + 1
+        if traza is not None and t is not None:
+            traza.append((round(t, 3), m))
+
+    def golpe_en(ta, tb):
+        """Loudest rise in loudness between ta and tb (a pluck inside a slide or a bend)."""
+        return max(_subida_db(C, x / fps) for x in range(int(ta * fps), int(tb * fps) + 1))
+
+    def coinciden(cr, py, a, b):
+        """Both trackers give the same pitch over frames a..b (only checked in safe)."""
+        if not par["acuerdo"]:
+            return True
+        x, y_ = _mediana(cr[a:b]), _mediana(py[a:b])
+        return not (np.isnan(x) or np.isnan(y_)) and abs(x - y_) < 0.4
+
+    tec = [None] * len(notas)
+    quitar = set()
+    # ---- between two notes: the second one isn't plucked (slide arriving, hammer-on, pull-off, bend) ----
+    for i in range(len(notas) - 1):
+        (a0, a1, pa_n), (b0, b1, pb_n) = notas[i], notas[i + 1]
+        if pa_n == pb_n or b0 - a1 > par["hueco_max"] or tec[i + 1] is not None or i in quitar:
+            continue
+        a, cr, py, c = _tramo(C, a0, b1, pa_n, par, ref=(a0 + g, a0 + g + 0.6 * max(a1 - a0 - g, 0.02)))
+        if len(c) < 6:
+            continue
+        ib = int(round(b0 * fps)) - a
+        if not sigue_sonando(C, b0, par["caida_max_db"]):
+            descarte("hueco_en_el_sonido", b0); continue
+        # each note's own pitch: the first half of the first one, the end of the second one (the onset detector
+        # often puts the second note where a slide starts, so its beginning is still on the way)
+        ia0 = int(round((a0 + g) * fps)) - a
+        ia1 = max(ia0 + 2, (ib + ia0) // 2)
+        pa = _mediana(c[ia0:ia1])
+        if np.isnan(pa):
+            continue
+        ib0, ib1 = ib + int(round(g * fps)), min(len(c) - 2, ib + int(round((g + 0.12) * fps)))
+        for ib0_, ib1_ in ((ib0, ib1), (ib + max(int(round(g * fps)), int(0.4 * (len(c) - ib))), len(c) - 3)):
+            pb = _mediana(c[ib0_:ib1_])
+            if not np.isnan(pb) and int(round(pb - pa)) == pb_n - pa_n:
+                ib0, ib1 = ib0_, ib1_
+                break
+        if np.isnan(pb):
+            continue
+        dp = int(round(pb - pa))
+        if dp != pb_n - pa_n or abs((pb - pa) - dp) > 0.4:
+            descarte(f"salto_distinto_de_las_notas", b0); continue
+        if not (coinciden(cr, py, ia0, ia1) and coinciden(cr, py, ib0, ib1)):
+            descarte("crepe_y_pyin_discrepan", b0); continue
+        tr = _transicion(c, pa, pb, desde=ia0)
+        if tr is None:
+            continue
+        fino = paso_fino(C, (a + tr[0]) / fps, (a + tr[1]) / fps, pa_n, pb_n)
+        if fino is None:
+            descarte("tono_fino_ilegible", b0); continue
+        dt, golpe = fino["dt"], golpe_en(fino["t_sale"] - 0.03, fino["t_llega"] + 0.03)
+        # two semitones up can be a slide of two frets or a bend of a tone: the stops on the fret in between decide
+        # (three or more is always a slide: bass bends are a tone at most)
+        if "slide" in usar and abs(dp) >= par["slide_min_st"] and par["slide_min_s"] <= dt <= par["slide_max_s"] \
+                and fino["una_via"] and (abs(dp) >= 3 or fino["escalones"] >= par["escalones_min"]) \
+                and golpe < par["golpe_db"]:
+            # the arrival note starts when the slide arrives (the onset detector often hears the start of it)
+            t_llega = max(fino["t_llega"], a0 + 0.05)
+            if t_llega < b1 - 0.03:
+                notas[i][1] = t_llega; notas[i + 1][0] = t_llega
+            tec[i] = {"slide": dp, "enlace": i + 1}
+            tec[i + 1] = {"destino": True}
+        elif "legato" in usar and 1 <= abs(dp) <= par["legato_max_st"] and dt <= par["legato_max_s"] \
+                and _subida_db(C, b0) < par["ataque_debil_db"] \
+                and _fuerza_ataque(C, b0) < par["ataque_debil_rel"] * fuerza_tipica:
+            tec[i + 1] = {"legato": "h" if dp > 0 else "p", "desde": i}
+        elif "bend" in usar and 0 < dp <= par["bend_max_par"] and dt >= par["bend_subida_min_s"] \
+                and fino["escalones"] < par["escalones_min"] and golpe < par["golpe_db"] \
+                and (i + 2 >= len(notas) or notas[i + 2][0] - b1 > 0.02 or notas[i + 2][2] != pa_n
+                     or _subida_db(C, notas[i + 2][0]) >= par["ataque_debil_db"]):
+            # the onset detector cut a bend in two: the second half goes back into the first, which gets the curve
+            a2, cr2, py2, c2 = _tramo(C, a0 + g, b1, pa_n, par, ref=(a0 + g, a1))
+            if len(c2) >= 6:
+                notas[i][1] = b1
+                tec[i] = {"bend": curva_bend(c2 - pa, a2 / fps - a0), "dur": b1 - a0}
+                quitar.add(i + 1)
+        else:
+            descarte("ni_slide_ni_ligado", b0)
+            if traza is not None:
+                traza.append((round(b0, 3), f"  dp={dp} dt={dt:.3f} esc={fino['escalones']:.2f} golpe={golpe:.1f} "
+                                            f"subida={_subida_db(C, b0):.1f} fuerza={_fuerza_ataque(C, b0) / fuerza_tipica:.2f}"))
+
+    # ---- inside one note: slide to another pitch that stays, bend, vibrato, slide to nowhere at the end ----
+    out_n, out_t, mapa = [], [], {}
+    for i, (t0, t1, p) in enumerate(notas):
+        if i in quitar:
+            continue
+        mapa[i] = len(out_n)
+        if tec[i] is not None or t1 - t0 < 0.12:
+            out_n.append((t0, t1, p)); out_t.append(tec[i]); continue
+        a, cr, py, c = _tramo(C, t0 + g, t1, p, par)
+        hecho = None
+        if len(c) >= 8 and np.mean(~np.isnan(c)) >= par["voz_min"]:
+            pa = _mediana(c[:5])
+            pe = _mediana(c[-7:-1]) if len(c) >= 10 else float("nan")
+            if not np.isnan(pa) and round(pa) == p and abs(pa - round(pa)) < 0.35:
+                if "slide" in usar and not np.isnan(pe) and abs(pe - pa) >= par["slide_min_st"] \
+                        and abs(pe - round(pe)) < 0.35:
+                    tr = _transicion(c, pa, pe)
+                    fino = paso_fino(C, (a + tr[0]) / fps, (a + tr[1]) / fps, p, int(round(pe))) if tr else None
+                    if fino is not None and tr[0] >= 4:
+                        golpe = golpe_en(fino["t_sale"] - 0.03, fino["t_llega"] + 0.03)
+                        dp = int(round(pe - pa))
+                        if par["slide_min_s"] <= fino["dt"] <= par["slide_max_s"] and fino["una_via"] \
+                                and (abs(dp) >= 3 or fino["escalones"] >= par["escalones_min"]) \
+                                and golpe < par["golpe_db"] and coinciden(cr, py, 0, 5) \
+                                and coinciden(cr, py, len(c) - 7, len(c) - 1):
+                            t_llega = fino["t_llega"]
+                            if t1 - t_llega >= par["slide_enlace_min"]:
+                                hecho = [(t0, t_llega, p, {"slide": dp, "enlace": "siguiente"}),
+                                         (t_llega, t1, p + dp, {"destino": True})]
+                            else:
+                                hecho = [(t0, t1, p, {"slide": dp, "enlace": None})]
+                        elif golpe >= par["golpe_db"]:
+                            descarte("golpe_dentro_del_slide")
+                # bend: the pitch rises smoothly, less than a tone or so, and comes back or stays
+                if hecho is None and "bend" in usar:
+                    hecho = bend_en_nota(C, c, py, a, t0, t1, p, pa, par, golpe_en, descarte)
+                if hecho is None and "vibrato" in usar and par.get("vibrato") and t1 - t0 >= 0.3:
+                    if vibrato(C, t0, t1, p, par):
+                        hecho = [(t0, t1, p, {"vibrato": True})]
+                        # the swinging pitch makes the onset detector cut the note: an unplucked piece of the
+                        # same pitch just before goes back into it
+                        if out_n and out_t[-1] is None and out_n[-1][2] == p and t0 - out_n[-1][1] < 0.02 \
+                                and _subida_db(C, t0) < par["ataque_debil_db"] and sigue_sonando(C, t0, par["caida_max_db"]):
+                            hecho = [(out_n[-1][0], t1, p, {"vibrato": True})]
+                            out_n.pop(); out_t.pop()
+                            mapa[i - 1] = mapa[i] = len(out_n)
+                if hecho is None and "unpitched" in usar and par.get("slide_final"):
+                    u = slide_final(c, pa, par)
+                    if u:
+                        hecho = [(t0, t1, p, {"unpitched": u})]
+        if hecho is None:
+            out_n.append((t0, t1, p)); out_t.append(tec[i])
+        else:
+            base = len(out_n)
+            for k, (x0, x1, xp, xt) in enumerate(hecho):
+                if xt.get("enlace") == "siguiente":      # a split: its arrival note is the next one, new index
+                    xt = {"slide": xt["slide"], "enlace_nuevo": base + k + 1}
+                out_n.append((x0, x1, xp)); out_t.append(xt)
+    # partners found in the first pass point to old indices: move them to the new ones
+    final = []
+    for t in out_t:
+        if t and "desde" in t:
+            t = dict(t, desde=mapa[t["desde"]])
+        elif t and "enlace_nuevo" in t:
+            t = {"slide": t["slide"], "enlace": t["enlace_nuevo"]}
+        elif t and t.get("enlace") is not None:
+            t = dict(t, enlace=mapa[t["enlace"]])
+        final.append(t)
+    DIAG["tecnicas_deteccion"] = {"descartes": motivos, "notas_unidas_a_un_bend": len(quitar)}
+    return [tuple(n) for n in out_n], final
+
+
+def bend_en_nota(C, c, py, a, t0, t1, p, pa, par, golpe_en, descarte):
+    """A bend inside one note: the pitch rises smoothly (the fine pitch takes bend_subida_min_s or more), by
+    bend_min_st to bend_max_st, stays up a while, and doesn't swing (vibrato). Returns [(t0, t1, p, technique)]
+    or None."""
+    fps = CONTORNO_FPS
+    d = c - pa
+    if not np.any(~np.isnan(d)):
+        return None
+    dmax = float(np.nanmax(d))
+    if not par["bend_min_st"] <= dmax <= par["bend_max_st"]:
+        return None
+    k_alto = int(np.nanargmax(d >= 0.8 * dmax))
+    arriba = np.nansum(d >= 0.5 * dmax) / fps
+    cruces = int(np.sum(np.diff(np.sign(np.nan_to_num(d - 0.5 * dmax, nan=-1))) != 0))
+    visto = (not par["acuerdo"]) or (np.any(~np.isnan(py)) and float(np.nanmax(py - pa)) >= par["bend_min_st"])
+    if arriba < 0.05 or cruces > 2 or not visto:
+        descarte("bend_dudoso"); return None
+    # the rise, with the fine pitch: a bend takes a while; a fret change (slide of one, hammer-on) is a jump
+    t_alto = (a + k_alto) / fps
+    r = frecuencia_instantanea(C, max(t0, t_alto - 0.35), t_alto + 0.05, p, p + max(1, int(np.ceil(dmax))))
+    if r is None:
+        descarte("tono_fino_ilegible"); return None
+    tt, m = r
+    from scipy.ndimage import median_filter
+    m = median_filter(np.nan_to_num(m - pa, nan=0.0), size=9, mode="nearest")
+    alto = np.flatnonzero(m >= 0.8 * dmax)
+    if not len(alto):
+        return None
+    bajos = np.flatnonzero(m[:alto[0]] <= 0.2 * dmax)
+    subida = (tt[alto[0]] - tt[bajos[-1]]) if len(bajos) else 0.0
+    if subida < par["bend_subida_min_s"] or golpe_en(t_alto - subida - 0.03, t_alto + 0.03) >= par["golpe_db"]:
+        descarte("bend_dudoso"); return None
+    return [(t0, t1, p, {"bend": curva_bend(d, a / fps - t0), "dur": t1 - t0})]
+
+
+def curva_bend(d, desplaza):
+    """Bend curve for Rocksmith: [(s from the note's start, step)] where the step (semitones, in quarter tones)
+    changes. d: deviation from the note's pitch per frame; desplaza: s from the note's start to frame 0."""
+    from scipy.ndimage import median_filter
+    d = np.nan_to_num(d, nan=0.0)
+    d = median_filter(d, size=5, mode="nearest")
+    pasos = np.clip(np.round(d * 2) / 2, 0, 3)
+    curva, previo = [], 0.0
+    for k, s in enumerate(pasos):
+        if s != previo:
+            curva.append((round(desplaza + k / CONTORNO_FPS, 3), float(s))); previo = s
+    if len(curva) > 8:                     # keep the shape: rise, peak, release
+        k_max = int(np.argmax([s for _, s in curva]))
+        keep = sorted({0, k_max, len(curva) - 1} | set(range(0, len(curva), max(1, len(curva) // 6))))
+        curva = [curva[k] for k in keep]
+    return curva
+
+
+def vibrato(C, t0, t1, p, par):
+    """Vibrato: with the fine pitch (CREPE smooths it away), the pitch swings around the note at 3.5-9 Hz, a
+    quarter tone or more from peak to peak, four swings or more, and never strays a semitone."""
+    from scipy.ndimage import uniform_filter1d
+    r = frecuencia_instantanea(C, t0 + 0.08, t1 - 0.04, p - 1, p + 1)
+    if r is None:
+        return False
+    _, m = r
+    m = m[::10]                                   # 100 per second
+    ok = ~np.isnan(m)
+    if len(m) < 25 or ok.mean() < 0.8:
+        return False
+    m[~ok] = np.interp(np.flatnonzero(~ok), np.flatnonzero(ok), m[ok])
+    if np.max(np.abs(m - p)) > 1.0:
+        return False
+    x = m - uniform_filter1d(m, size=25, mode="nearest")
+    x = x[5:-5]
+    if len(x) < 20:
+        return False
+    amplitud = float(np.percentile(x, 95) - np.percentile(x, 5))
+    cruces = int(np.sum(np.diff(np.sign(x)) != 0))
+    hz = cruces / 2 / (len(x) / 100)
+    lo, hi = par.get("vibrato_hz", (3.5, 9.0))
+    return amplitud >= par.get("vibrato_min_st", 0.25) and lo <= hz <= hi and cruces >= 8
+
+
+def slide_final(c, pa, par):
+    """Slide to nowhere at the end of a note: the last frames leave the note's pitch one way only, by
+    slide_final_min_st semitones or more. Returns the semitones (rounded) or 0."""
+    cola = c[-15:]
+    cola = cola[~np.isnan(cola)]
+    if len(cola) < 6:
+        return 0
+    d = cola - pa
+    fin = float(d[-1])
+    if abs(fin) < par.get("slide_final_min_st", 3.0) or abs(d[0]) > 0.5:
+        return 0
+    paso = np.diff(d) * np.sign(fin)
+    if np.mean(paso > -0.2) < 0.85:
+        return 0
+    return int(round(fin))
+
+
+def enlaces_y_tecnicas(notas, tec, grid, desfase, q):
+    """Carries the techniques of the transcribed notes to the slots of the quantized line q and fills ENLACES
+    (the slots whose note has to be on the same string as the one before). A technique whose partner note was
+    lost in the quantization (two notes on one slot) is dropped. Returns {slot: technique}."""
+    ENLACES.clear(); TRASTEADAS.clear()
+    if not tec:
+        return {}
+    slot = [int(round(posicion_en_grid(grid, t0 + desfase) * 4)) for t0, _, _ in notas]
+    en_q = {s0: (k, p) for k, (s0, _, p) in enumerate(q)}
+    vivo = lambda i: slot[i] in en_q and en_q[slot[i]][1] == notas[i][2]
+    seguidas = lambda i, j: vivo(i) and vivo(j) and en_q[slot[j]][0] == en_q[slot[i]][0] + 1
+    out = {}
+    for i, t in enumerate(tec):
+        if not t or not vivo(i):
+            continue
+        if "legato" in t:
+            if seguidas(t["desde"], i):
+                out[slot[i]] = {"legato": t["legato"], "desde": slot[t["desde"]]}
+                ENLACES.add(slot[i])
+        elif "slide" in t:
+            j = t.get("enlace")
+            if j is not None and seguidas(i, j):
+                out[slot[i]] = {"slide": t["slide"], "enlace": slot[j]}
+                ENLACES.add(slot[j]); TRASTEADAS.update((slot[i], slot[j]))
+            elif j is None:
+                out[slot[i]] = {"slide": t["slide"], "enlace": None}
+                TRASTEADAS.add(slot[i])
+        elif "bend" in t or "vibrato" in t or "unpitched" in t:
+            out[slot[i]] = dict(t)
+            TRASTEADAS.add(slot[i])
+    return out
+
+
+def asignar_tecnicas(tab, propuestas):
+    """Checks each proposed technique against the fingering (same string, frets that can do it) and fills
+    TECNICAS: {slot: Rocksmith note attributes}. Returns how many of each kind were written and dropped."""
+    TECNICAS.clear()
+    cuenta = {"slide": 0, "legato": 0, "bend": 0, "vibrato": 0, "unpitched": 0, "descartadas": 0}
+    if not propuestas:
+        return cuenta
+    pos = {n[0]: k for k, n in enumerate(tab)}
+    for s0, t in sorted(propuestas.items()):
+        k = pos.get(s0)
+        if k is None:
+            cuenta["descartadas"] += 1; continue
+        _, s1, _, cuerda, traste = tab[k]
+        attrs = None
+        if "legato" in t:
+            j = pos.get(t["desde"])
+            if j is not None and j == k - 1 and tab[j][3] == cuerda and tab[j][1] == s0 and tab[j][4] != traste:
+                sube = traste > tab[j][4]
+                if sube == (t["legato"] == "h") and abs(traste - tab[j][4]) <= 7:
+                    attrs = {"hammerOn": 1, "hopo": 1} if sube else {"pullOff": 1, "hopo": 1}
+                    tipo = "legato"
+        elif "slide" in t:
+            destino = traste + t["slide"]
+            if traste >= 1 and 1 <= destino <= TRASTE_MAX:
+                j = pos.get(t["enlace"]) if t.get("enlace") is not None else None
+                if t.get("enlace") is None:
+                    attrs, tipo = {"slideTo": destino}, "slide"
+                elif j == k + 1 and tab[j][3] == cuerda and tab[j][4] == destino and s1 == tab[j][0]:
+                    attrs, tipo = {"slideTo": destino, "linkNext": 1}, "slide"
+        elif "bend" in t:
+            if traste >= 1 and any(s > 0 for _, s in t["bend"]):
+                attrs, tipo = {"bend": max(s for _, s in t["bend"]), "bendValues": t["bend"], "dur": t["dur"]}, "bend"
+        elif "vibrato" in t:
+            if traste >= 1:
+                attrs, tipo = {"vibrato": 80}, "vibrato"
+        elif "unpitched" in t:
+            destino = traste + t["unpitched"]
+            if traste >= 1 and 1 <= destino <= TRASTE_MAX:
+                attrs, tipo = {"slideUnpitchTo": destino}, "unpitched"
+        if attrs is None:
+            cuenta["descartadas"] += 1
+        else:
+            TECNICAS[s0] = attrs
+            cuenta[tipo] += 1
+    return cuenta
+
+
+def tab_desde_notas(notas, grid, pitches_pyin, contorno=None):
+    """From the transcribed notes to the fingered tab: techniques (when on), quantization, tuning, fingering and
+    the techniques checked against the fingering. Shared by procesar and the bench (banco.py techniques).
+    Returns (notes, q, offset, doubtful share, tuning name, strings, tab, octave-moved notes, lowest note)."""
+    tec = None
+    if TECNICAS_MODO != "off" and contorno is not None:
+        notas, tec = detectar_tecnicas(notas, contorno, TECNICAS_MODO)
+    q, desfase, ambiguas = cuantizar(notas, grid)
+    propuestas = enlaces_y_tecnicas(notas, tec, grid, desfase, q)
+    n_enlaces = len(ENLACES)
+    try:
+        # the linked notes (ENLACES) stay on the string of the note before: the fingering pays for leaving it
+        afin_nombre, cuerdas, tab, movidas, nota_grave = elegir_afinacion(q, pitches_pyin)
+    finally:
+        ENLACES.clear(); TRASTEADAS.clear()
+    cuenta = asignar_tecnicas(tab, propuestas)
+    if TECNICAS_MODO != "off":
+        detectadas = {}
+        for t in tec or []:
+            for k in ("slide", "legato", "bend", "vibrato", "unpitched"):
+                if t and k in t:
+                    detectadas[k] = detectadas.get(k, 0) + 1
+        DIAG["tecnicas"] = {"modo": TECNICAS_MODO, "detectadas": detectadas, "tras_cuantizar": len(propuestas),
+                            "enlaces": n_enlaces, "escritas": cuenta,
+                            **(DIAG.pop("tecnicas_deteccion", None) or {})}
+    return notas, q, desfase, ambiguas, afin_nombre, cuerdas, tab, movidas, nota_grave
 
 
 # ---------------- 4. cuantización + digitación ----------------
@@ -1568,17 +2191,21 @@ def digitar_mano(q, afinacion):
     1 = highest). Returns (tab, cost, hand position per note)."""
     capas = []
     prev = None
-    for _, _, p in q:
+    for s0, _, p in q:
         st = [(si + 1, p - o, h, c) for si, o in enumerate(afinacion) if 0 <= p - o <= TRASTE_MAX
               for h, c in _estados_mano(p - o)]
         if not st:                                     # can't happen after ajustar_a_rango; keep the old path
             return None
         S = np.array([x[0] for x in st]); H = np.array([x[2] for x in st]); C = np.array([x[3] for x in st])
+        if s0 in TRASTEADAS:                           # B2: a slide or a bend can't be on an open string
+            C = C + LIGADO_CUERDA * (np.array([x[1] for x in st]) == 0)
         if prev is None:
             total, atras = C.copy(), np.full(len(st), -1)
         else:
             pS, pH, pT = prev
             m = pT[:, None] + _cambio_mano(pH, H) + MANO_CUERDA * np.abs(S[None, :] - pS[:, None])
+            if s0 in ENLACES:                          # B2: a slide or legato can't change string
+                m = m + LIGADO_CUERDA * (S[None, :] != pS[:, None])
             atras = np.argmin(m, axis=0)
             total = m[atras, np.arange(len(st))] + C
         capas.append((st, atras))
@@ -1623,16 +2250,19 @@ def digitar(q, afinacion, modo=None):
         if r is not None:
             return r[0], r[1]
     capas, prev = [], None
-    for _, _, p in q:
+    for s0, _, p in q:
+        ligada = s0 in ENLACES
+        aire = LIGADO_CUERDA if s0 in TRASTEADAS else 0.0
         capa = []
         for s, o in enumerate(afinacion):
             f = p - o
             if not 0 <= f <= TRASTE_MAX: continue
             if prev is None:
-                capa.append([f * 0.3, f, s + 1, -1]); continue
+                capa.append([f * 0.3 + (aire if f == 0 else 0), f, s + 1, -1]); continue
             bc, bi = 1e9, -1
             for j, (pc, pf, ps, _) in enumerate(prev):
-                c = pc + abs(f - pf) + (0.5 if s + 1 != ps else 0) + f * 0.05
+                c = pc + abs(f - pf) + (0.5 if s + 1 != ps else 0) + f * 0.05 \
+                    + (LIGADO_CUERDA if ligada and s + 1 != ps else 0) + (aire if f == 0 else 0)
                 if c < bc: bc, bi = c, j
             capa.append([bc, f, s + 1, bi])
         capas.append(capa); prev = capa
@@ -2134,20 +2764,71 @@ def niveles_dd(tab, compases, completo):
     return nivel, compas_de
 
 
+def atributos_tecnica(tecs, notas, idx, j, sus):
+    """XML attributes (and bend curve) of note j of a difficulty level. idx: the indices in notas of the level's
+    notes. A legato needs the note it comes from right before it in the level, a link the note it goes to right
+    after; slides, bends and vibrato need the note's own sustain (the easy levels lengthen some notes: there they
+    go). Returns ({attribute: value}, [(time, step)])."""
+    i = idx[j]
+    tec = tecs[i]
+    if not tec:
+        return {}, []
+    t, _, _, sus_propio = notas[i]
+    igual = abs(sus - sus_propio) < 1e-6
+    antes = j > 0 and idx[j - 1] == i - 1
+    despues = j + 1 < len(idx) and idx[j + 1] == i + 1
+    out, curva = {}, []
+    if tec.get("hopo") and antes:
+        out.update({k: 1 for k in ("hammerOn", "pullOff", "hopo") if tec.get(k)})
+    if igual and sus > 0.004:
+        if "slideTo" in tec:
+            if tec.get("linkNext") and despues:
+                out["linkNext"] = 1
+            out["slideTo"] = tec["slideTo"]
+        if "slideUnpitchTo" in tec:
+            out["slideUnpitchTo"] = tec["slideUnpitchTo"]
+        if "vibrato" in tec:
+            out["vibrato"] = tec["vibrato"]
+        if "bend" in tec:
+            # the curve was measured on the real note; the written one can be a little longer or shorter
+            escala = sus / max(float(tec.get("dur") or sus), 1e-3)
+            previo = None
+            for rel, paso in tec["bendValues"]:
+                tb = round(min(max(t + float(rel) * escala, t), t + sus - 0.001), 3)
+                if previo is not None and tb <= previo:
+                    tb = round(previo + 0.001, 3)
+                if tb >= t + sus:
+                    break
+                curva.append((tb, float(paso))); previo = tb
+            if any(p > 0 for _, p in curva):
+                out["bend"] = f'{max(p for _, p in curva):g}'
+            else:
+                curva = []
+    return out, curva
+
+
 def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, duracion_audio, principal=True):
     from xml.sax.saxutils import escape
     E = lambda x: escape(str(x), {'"': "&quot;"})
     offsets = [c - base for c, base in zip(cuerdas, [28, 33, 38, 43])]
     estandar = int(all(o == 0 for o in offsets))
     tab = sorted(tab, key=lambda n: n[0])
-    notas = []
+    notas, tecs = [], []
     previo = -1.0
     for s0, s1, _, cuerda_gp, traste in tab:
         t0, t1 = tiempo_de_slot(completo, slot_escrito(s0) if principal else s0), tiempo_de_slot(completo, s1)
         t0 = max(t0, previo + 0.01); previo = t0          # soft positions never change the order
         cuerda = 4 - cuerda_gp            # XML: 0 = la más grave
-        sustain = (t1 - t0) if (s1 - s0) >= 4 else 0.0
-        notas.append((t0, cuerda, traste, sustain))
+        # techniques (B2) only in the main arrangement; slides, bends and vibrato happen over the sustain
+        tec = TECNICAS.get(s0) if principal else None
+        con_sustain = bool(tec) and any(k in tec for k in ("slideTo", "bend", "vibrato", "slideUnpitchTo"))
+        sustain = (t1 - t0) if (s1 - s0) >= 4 or con_sustain else 0.0
+        notas.append((t0, cuerda, traste, sustain)); tecs.append(tec)
+    for k, tec in enumerate(tecs):
+        # a linked note ends exactly where the next one starts (the game checks it to the millisecond)
+        if tec and tec.get("linkNext") and k + 1 < len(notas):
+            t, cu, f, _ = notas[k]
+            notas[k] = (t, cu, f, round(notas[k + 1][0], 3) - round(t, 3))
     anclas = calcular_anclas([(t, f) for t, _, f, _ in notas])
     beats = completo
     t_count, t_musica = beats[0], beats[4]
@@ -2179,10 +2860,12 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
     w(f"  <albumName>{E(meta['album'])}</albumName>")
     w(f"  <albumYear>{meta['year']}</albumYear>")
     w("  <crowdSpeed>1</crowdSpeed>")
+    hay = lambda clave: int(any(t and clave in t for t in tecs))
     w(f'  <arrangementProperties represent="{int(principal)}" bonusArr="0" standardTuning="{estandar}" nonStandardChords="0" '
       'barreChords="0" powerChords="0" dropDPower="0" openChords="0" fingerPicking="0" pickDirection="0" '
-      'doubleStops="0" palmMutes="0" harmonics="0" pinchHarmonics="0" hopo="0" tremolo="0" slides="0" '
-      'unpitchedSlides="0" bends="0" tapping="0" vibrato="0" fretHandMutes="0" slapPop="0" twoFingerPicking="0" '
+      f'doubleStops="0" palmMutes="0" harmonics="0" pinchHarmonics="0" hopo="{hay("hopo")}" tremolo="0" '
+      f'slides="{hay("slideTo")}" unpitchedSlides="{hay("slideUnpitchTo")}" bends="{hay("bend")}" tapping="0" '
+      f'vibrato="{hay("vibrato")}" fretHandMutes="0" slapPop="0" twoFingerPicking="0" '
       f'fifthsAndOctaves="0" syncopation="0" bassPick="{int(pua)}" sustain="1" pathLead="0" pathRhythm="0" pathBass="1" />')
     # ---- frases y niveles de dificultad ----
     if DD_MODO == "dlcbuilder":
@@ -2191,6 +2874,7 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
         iteraciones = [(t_count, 0), (t_musica, 1), (t_end, 2)]
         secciones = [t_musica]
         niveles = [notas]
+        niveles_idx = [list(range(len(notas)))]
         nivel_frase = None
         # 4-bar blocks, only for the playability index (DLC Builder makes its own phrases)
         bloques = [b for b, _ in compases[1:] if beats[b] < t_end - 0.05][::4] or [compases[min(1, len(compases) - 1)][0]]
@@ -2285,9 +2969,10 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
             conjuntos_por_iter.append(versiones)
         frases.append(("END", 0)); iteraciones.append((t_end, len(frases) - 1))
         n_niveles = max(len(v) for v in conjuntos_por_iter)
-        niveles = []
+        niveles, niveles_idx = [], []
         for d in range(n_niveles):
             sel = sorted(i for v in conjuntos_por_iter for i in v[min(d, len(v) - 1)])
+            niveles_idx.append(sel)
             nivel_notas = []
             for j, i in enumerate(sel):
                 t, cu, f, sus = notas[i]
@@ -2343,14 +3028,36 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
     for etiqueta in ("notes", "chords", "anchors", "handShapes"):
         w(f'      <{etiqueta} count="0"/>')
     w("  </transcriptionTrack>")
+    # a linked note can't have a phrase starting on its sustain (DLC Builder's check): then the link goes
+    inicios_frase = [t for t, _ in iteraciones]
+    for k, tec in enumerate(tecs):
+        if tec and tec.get("linkNext"):
+            t, _, _, sus = notas[k]
+            if any(t + 1e-4 < x <= t + sus + 1e-4 for x in inicios_frase):
+                tecs[k] = {a: b for a, b in tec.items() if a != "linkNext"}
+    escritas = {"slideTo": 0, "hopo": 0, "bend": 0, "vibrato": 0, "slideUnpitchTo": 0}
     w(f'  <levels count="{len(niveles)}">')
     for d, nivel_notas in enumerate(niveles):
         anclas_d = calcular_anclas([(t, f) for t, _, f, _ in nivel_notas]) or [(t_musica, 1)]
+        idx = niveles_idx[d]
         w(f'    <level difficulty="{d}">')
         w(f'      <notes count="{len(nivel_notas)}">')
-        for t, cuerda, traste, sus in nivel_notas:
+        for j, (t, cuerda, traste, sus) in enumerate(nivel_notas):
             extra = f' sustain="{sus:.3f}"' if sus > 0 else ""
-            w(f'        <note time="{t:.3f}" string="{cuerda}" fret="{traste}"{extra} />')
+            atributos, curva = atributos_tecnica(tecs, notas, idx, j, sus)
+            if d == len(niveles) - 1:
+                for clave in escritas:
+                    escritas[clave] += int(clave in atributos)
+            extra += "".join(f' {a}="{v}"' for a, v in atributos.items())
+            if not curva:
+                w(f'        <note time="{t:.3f}" string="{cuerda}" fret="{traste}"{extra} />')
+                continue
+            w(f'        <note time="{t:.3f}" string="{cuerda}" fret="{traste}"{extra}>')
+            w(f'          <bendValues count="{len(curva)}">')
+            for tb, paso in curva:
+                w(f'            <bendValue time="{tb:.3f}" step="{paso:.3f}" />')
+            w("          </bendValues>")
+            w("        </note>")
         w("      </notes>")
         w('      <chords count="0"/>')
         w('      <fretHandMutes count="0"/>')
@@ -2363,6 +3070,8 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
     w("  </levels>")
     w("</song>")
     Path(ruta).write_text("\n".join(L) + "\n", encoding="utf-8")
+    if principal and TECNICAS:
+        DIAG.setdefault("tecnicas", {})["en_el_xml"] = escritas
     DIAG["dificultad" if principal else "dificultad_arreglo_simple"] = {"modo": DD_MODO, "inicial_pct": DD_INICIAL, "niveles": len(niveles),
                           "notas_por_nivel": [len(n) for n in niveles],
                           "frases_distintas": len(frases) - 2, "repeticiones_de_frase": len(iteraciones) - 2,
@@ -2737,6 +3446,43 @@ def _anotar_analisis(carpeta, **campos):
         pass
 
 
+def comprobar_tecnicas_xml(raiz, iters):
+    """DLC Builder's checks on techniques (InstrumentalChecker), in every level: a linked note has its next note
+    on the same string right where its sustain ends, on its fret or the one it slides to; slides and vibrato have
+    a sustain; a bend has a step; a hammer-on or pull-off comes from another fret of the same string; no phrase
+    starts on a linked note's sustain. Returns the problems found (each kind once)."""
+    ms = lambda x: int(round(float(x) * 1000))
+    problemas = []
+    def mal(texto):
+        if texto not in problemas:
+            problemas.append(texto)
+    for nivel in raiz.find("levels"):
+        notas = list(nivel.find("notes"))
+        for k, n in enumerate(notas):
+            t, cu, f, sus = ms(n.get("time")), n.get("string"), int(n.get("fret")), ms(n.get("sustain", 0))
+            if n.get("linkNext") == "1":
+                sig = next((m for m in notas[k + 1:] if m.get("string") == cu), None)
+                if sig is None:
+                    mal("nota enlazada sin nota siguiente")
+                elif ms(sig.get("time")) - (t + sus) > 1:
+                    mal("nota enlazada que no acaba donde empieza la siguiente")
+                elif int(sig.get("fret")) != f and int(n.get("slideTo", -1)) != int(sig.get("fret")):
+                    mal("nota enlazada con otro traste")
+                if any(t < ti <= t + sus for ti, _ in iters):
+                    mal("frase que empieza en el sustain de una nota enlazada")
+            if (n.get("slideTo") or n.get("slideUnpitchTo") or n.get("vibrato")) and sus < 5:
+                mal("técnica sin sustain")
+            if n.get("bend"):
+                pasos = [float(b.get("step", 0)) for b in n.iter("bendValue")]
+                if not any(p > 0 for p in pasos):
+                    mal("bend sin valores")
+            if n.get("hopo") == "1":
+                prev = next((m for m in reversed(notas[:k]) if m.get("string") == cu), None)
+                if prev is None or int(prev.get("fret")) == f:
+                    mal("ligado sin nota anterior en otro traste de la cuerda")
+    return problemas
+
+
 def comprobar_dlc_builder(proyecto_path):
     """Repite las comprobaciones de DLC Builder (BuildValidator + InstrumentalChecker) sobre lo generado.
     Devuelve la lista de problemas (vacía si todo pasaría)."""
@@ -2773,6 +3519,7 @@ def comprobar_dlc_builder(proyecto_path):
         if any(f > 24 for _, _, f, _ in notas): problemas.append("traste mayor que 24")
         if not anclas or anclas[0] > notas[0][0]: problemas.append("falta posición de mano al empezar")
         if notas[-1][0] / 1000 >= float(raiz.findtext("songLength")): problemas.append("notas más allá del final")
+    problemas += comprobar_tecnicas_xml(raiz, iters)
     if len(iters) > 100: problemas.append("más de 100 frases")
     if any(b2 <= b1 for b1, b2 in zip(beats, beats[1:])): problemas.append("beats desordenados")
     if any(t2 < t1 for (t1, _), (t2, _) in zip(iters, iters[1:])): problemas.append("frases desordenadas")
@@ -2895,6 +3642,24 @@ def jugabilidad(tab, compases, completo, info_xml, slots_reataque, pad):
         "sugerir_alt_bass": bool(exigentes) and len(exigentes) >= UMBRAL_ALT_BASS * len(con_notas),
         "por_frase": frases,
     }
+
+
+def texto_tecnicas(info):
+    """The report's line on techniques (B2): how many of each went into the tab, and with which setting."""
+    if TECNICAS_MODO == "off" or not info:
+        return T("no (desactivadas en la configuración: techniques = off)",
+                 "no (disabled in the configuration: techniques = off)")
+    e = info.get("en_el_xml") or {}
+    nombres = [("slideTo", "slides", "slides"), ("hopo", "ligados (hammer-on / pull-off)", "hammer-ons / pull-offs"),
+               ("bend", "bends", "bends"), ("vibrato", "vibratos", "vibratos"),
+               ("slideUnpitchTo", "slides al aire al final", "slides to nowhere")]
+    partes = [f"{e[k]} {T(es, en)}" for k, es, en in nombres if e.get(k)]
+    modo = T("seguras", "safe") if TECNICAS_MODO == "safe" else T("todas", "all")
+    if not partes:
+        return T(f"ninguna marcada ({modo})", f"none marked ({modo})")
+    return (", ".join(partes) + f" ({modo})"
+            + T(". Si alguna no te cuadra al tocar, quítalas con techniques = off y vuelve a procesar",
+                ". If one doesn't feel right when playing, turn them off with techniques = off and process again"))
 
 
 def texto_jugabilidad(j, con_alt_bass):
@@ -3125,8 +3890,14 @@ def procesar(ruta, salida, forzar):
             log(T(f"  Tiempo 1 dudoso: los compases se corren {corridos} tiempo(s) para que empiecen donde cambia el bajo",
                   f"  Doubtful downbeat: bars shifted {corridos} beat(s) to start where the bass changes"))
         log(T("  [4/6] Cuantizando y digitando...", "  [4/6] Quantising and fingering..."))
-        q, desfase, ambiguas = cuantizar(notas, grid)
-        afin_nombre, cuerdas, tab, movidas, nota_grave = elegir_afinacion(q, pitches_pyin)
+        notas_transcritas, contorno = notas, extra_notas.get("contorno")
+        notas, q, desfase, ambiguas, afin_nombre, cuerdas, tab, movidas, nota_grave = tab_desde_notas(
+            notas, grid, pitches_pyin, contorno)
+        if TECNICAS_MODO != "off" and contorno is not None:
+            # for banco.py techniques: other thresholds can be tried on this song without the audio
+            guardar_contorno(dest / "contorno.npz", contorno, notas_transcritas, grid, pitches_pyin)
+        elif (dest / "contorno.npz").exists():
+            (dest / "contorno.npz").unlink()
         marca("cuantizar_y_digitar")
 
         # compás COUNT delante + silencio inicial
@@ -3263,7 +4034,8 @@ def procesar(ruta, salida, forzar):
             "tono": tono, "origen_tono": origen_tono, "velocidad": velocidad,
             "arreglo_simple": ARREGLO_SIMPLE, "dd_inicial": DD_INICIAL, "dd_modo": DD_MODO,
             "pad": pad, "sin_bajo": proyecto_sb is not None,
-            "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None})
+            "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None,
+            "tecnicas_modo": TECNICAS_MODO, "tecnicas": {str(k): v for k, v in TECNICAS.items()}})
         marca("escribir_archivos")
         psarcs, error_psarc = [], T("desactivada (--no-psarc)", "disabled (--no-psarc)")
         if COMPILAR and not problemas:
@@ -3382,6 +4154,7 @@ def procesar(ruta, salida, forzar):
                + T("ARREGLO SIMPLIFICADO", "SIMPLIFIED ARRANGEMENT") + f": {txt_simple}\n"
                + T("VERSIÓN SIN BAJO", "NO-BASS VERSION") + f": {texto_sin_bajo(proyecto_sb, psarcs_sb, error_sb)}\n"
                + T("LETRA", "LYRICS") + f": {txt_letra}\n"
+               + T("TÉCNICAS", "TECHNIQUES") + f": {texto_tecnicas(DIAG.get('tecnicas'))}\n"
                + texto_jugabilidad(DIAG.get("jugabilidad"), xml_simple is not None)
                + texto_compases(DIAG.get("compases_dudosos")) + "\n"
                + T("Tempo mediano", "Median tempo") + f": {bpm:.1f} BPM | {T('compás', 'time signature')}: {metro}/4"
@@ -4068,7 +4841,8 @@ class Registro:
                               f"wwise={WWISE or 'automático'} | partir_repetidas={'si' if PARTIR_REPETIDAS else 'no'} | ataques={DETECTOR_ATAQUES} | digitacion={DIGITACION} "
                               f"({UMBRAL_REATAQUE_DB} dB) | tono_crepe={'si' if TONO_CREPE else 'no'} | tono_bajo={TONO_MODO} | velocidad_scroll={('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)} | letra={'si' if LETRA else 'no'} | arreglo_simple={NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')}"
                               f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'} | version_sin_bajo={'si' if VERSION_SIN_BAJO else 'no'}"
-                              f" | separacion={'auto' if SEPARACION_AUTO else Path(MODELO_BAJO).stem}\n")
+                              f" | separacion={'auto' if SEPARACION_AUTO else Path(MODELO_BAJO).stem}"
+                              f" | cuantizacion={CUANTIZACION} | tecnicas={TECNICAS_MODO}\n")
         except Exception:
             pass
         self._guardar()
@@ -4500,7 +5274,7 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
              "sistema": platform.platform(), "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"),
              "configuracion": {"dificultad": DD_MODO, "dificultad_inicial": DD_INICIAL, "tono_bajo": TONO_MODO,
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
-                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION,
+                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION, "tecnicas": TECNICAS_MODO,
                                "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     try:
@@ -4729,6 +5503,8 @@ def main():
                    help="how strings and frets are chosen (see fingering in config.txt)")
     g.add_argument("--quantize", choices=["auto", "hard", "soft"],
                    help="how notes are placed on the grid in Rocksmith (see quantize in config.txt)")
+    g.add_argument("--techniques", choices=["auto", "off", "safe", "all"],
+                   help="slides, hammer-ons, pull-offs and bends in the tab (see techniques in config.txt)")
     g.add_argument("--crepe-octave", choices=["auto", "crepe", "pyin"],
                    help="who decides the octave when CREPE and pYIN differ by one (see crepe_octave in config.txt)")
     g.add_argument("--separation", choices=["mdx", "demucs", "auto"],
@@ -4777,6 +5553,10 @@ def main():
     CUANTIZACION = conf.get("quantize", "auto").strip().lower()
     if CUANTIZACION not in ("hard", "soft"):
         CUANTIZACION = CUANTIZACION_POR_DEFECTO
+    global TECNICAS_MODO
+    TECNICAS_MODO = conf.get("techniques", "auto").strip().lower()
+    if TECNICAS_MODO not in ("off", "safe", "all"):
+        TECNICAS_MODO = TECNICAS_POR_DEFECTO
     global OCTAVA_CREPE
     OCTAVA_CREPE = conf.get("crepe_octave", "auto").strip().lower()
     if OCTAVA_CREPE not in ("crepe", "pyin"):
@@ -4839,6 +5619,8 @@ def main():
             OCTAVA_CREPE = OCTAVA_POR_DEFECTO if a.crepe_octave == "auto" else a.crepe_octave
         if a.quantize:
             CUANTIZACION = CUANTIZACION_POR_DEFECTO if a.quantize == "auto" else a.quantize
+        if a.techniques:
+            TECNICAS_MODO = TECNICAS_POR_DEFECTO if a.techniques == "auto" else a.techniques
     CARPETA_PSARC = Path(a.psarc or conf.get("psarc_folder") or (AQUI / "psarc"))
     configurado = a.wwise or conf.get("wwise") or None
     WWISE = buscar_wwise(configurado)
@@ -5133,6 +5915,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             tab = [tuple(n) for n in an["tab"]]
             MICRO.clear()
             MICRO.update({int(k): tuple(v) for k, v in (an.get("micro") or {}).items()})
+            TECNICAS.clear()
+            TECNICAS.update({int(k): v for k, v in (an.get("tecnicas") or {}).items()})
             xml_path = carpeta / f"{nombre}_bass_RS2.xml"
             escribir_xml_rs(xml_path, completo, compases, tab, an["cuerdas"], an["cents"], pua, meta,
                             an["duracion_ogg"])
