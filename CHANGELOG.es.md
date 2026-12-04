@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.8.8** (roadmap 0.8, B2; sin publicar todavía):
+- **0.8.8** (roadmap 0.8, B2, cerrada como opción; sin publicar todavía):
   - B2: `techniques = safe` o `all` (o `--techniques`, también en Ajustes) lee las técnicas de cómo se mueve
     el tono de cada nota y las escribe en el arreglo de Rocksmith: slides (`slideTo`, con la nota a la que
     llegan enlazada con `linkNext`), ligados (`hopo`: hammer-on y pull-off), bends con su curva (`bend` y
@@ -22,9 +22,12 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     dinámica una técnica solo se queda si siguen su nota pareja y su sustain.
   - `safe` pide además que los dos detectores de tono coincidan y usa umbrales más estrictos. En líneas
     sintéticas con técnicas conocidas (`desarrollo/pruebas/tecnicas.py`, 3 casos): slides 100 % de precisión
-    (16 de 16) y 89 % encontrados, ligados 100 % y 92 %, bends 100 % y 58 %; notas F 0,80 → 0,87.
-    **Desactivado por defecto** (`auto` = `off`) hasta que el banco lo mida con los arreglos oficiales (regla
-    2; la puerta 0.8 → 0.9 pide precisión de slides del 90 % o más).
+    (16 de 16) y 89 % encontrados, ligados 100 % y 92 %, bends 100 % y 58 %. **Pero en canciones reales no
+    funciona**: en el banco (20 arreglos oficiales) solo acierta el 6–7 % de los slides que marca, el 4–7 % de
+    los ligados y el 1–4 % de los bends, y ningún ajuste de umbrales pasa del 10 %. En el bajo separado de
+    una mezcla real, una nota pulsada apenas sube de volumen (0,77 dB de mediana), así que pulsadas y técnicas
+    se parecen. **Desactivado por defecto y no recomendado**; se queda para pruebas, y las técnicas solo
+    volverán con un detector entrenado con grabaciones etiquetadas (roadmap B4).
   - Las comprobaciones de técnicas de DLC Builder (notas enlazadas, sustains, valores de bend, ligados)
     entran en la comprobación del proyecto.
   - Banco: columnas propias de slides, ligados y bends (precisión y cobertura, `sl.P` / `sl.R` en la tabla,

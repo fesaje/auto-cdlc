@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.8.8** (roadmap 0.8, B2; not released yet):
+- **0.8.8** (roadmap 0.8, B2, closed as an option; not released yet):
   - B2: `techniques = safe` or `all` (or `--techniques`, also in Settings) reads techniques from how the pitch
     of each note moves and writes them in the Rocksmith arrangement: slides (`slideTo`, with the note they
     arrive at linked by `linkNext`), hammer-ons and pull-offs (`hopo`), bends with their curve (`bend` and
@@ -22,9 +22,12 @@ files: code, configuration, README and installers.
     difficulty a technique stays only if its partner note and its sustain do.
   - `safe` also asks both pitch trackers to agree and uses stricter thresholds. On synthetic lines with
     known techniques (`desarrollo/pruebas/tecnicas.py`, 3 cases): slides 100 % precise (16 of 16) and 89 %
-    found, legato 100 % and 92 %, bends 100 % and 58 %; notes F 0.80 → 0.87. **Off by default** (`auto` =
-    `off`) until the bench measures it on the official charts (rule 2; the 0.8 → 0.9 gate asks for slide
-    precision of 90 % or more).
+    found, legato 100 % and 92 %, bends 100 % and 58 %. **But on real songs it doesn't work**: on the bench
+    (20 official charts) only 6–7 % of the slides it marks are right, 4–7 % of the legato and 1–4 % of the
+    bends, and no threshold setting gets past 10 %. In a bass separated from a real mix a pluck hardly gets
+    louder (0.77 dB on average), so plucked notes and techniques look alike. **Off by default and not
+    recommended**; it stays for testing, and techniques will only come back with a detector trained on
+    labelled recordings (roadmap B4).
   - DLC Builder's technique checks (linked notes, sustains, bend values, legato) are now part of the
     project check.
   - Bench: own columns for slides, legato and bends (precision and coverage, `sl.P` / `sl.R` in the table,

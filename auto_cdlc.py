@@ -115,8 +115,10 @@ MICRO = {}                 # slot -> where the note really is (float slot) and t
 # Techniques (roadmap B2), read from the pitch contour (f0 of CREPE and pYIN) of each note: slides, hammer-ons and
 # pull-offs, bends with their curve, and (only with "all") vibrato and slides to nowhere at the end of a note.
 # off: none (up to 0.8.7). safe: only marks that both pitch trackers see and that pass strict thresholds
-# (precision first, rule 4). all: looser thresholds and every technique. auto = TECNICAS_POR_DEFECTO (off until the
-# bench shows slide precision >= 90 %, rule 2). config.txt: techniques
+# (precision first, rule 4). all: looser thresholds and every technique. auto = TECNICAS_POR_DEFECTO = off: on the
+# bench (0.8.8, 20 official charts) only 6-7 % of the slides marked are right; in real stems a pluck hardly gets
+# louder, so plucks and techniques look alike. Closed as an option (control session 04-12-2026); techniques come
+# back only with a trained detector (roadmap B4). config.txt: techniques
 TECNICAS_POR_DEFECTO = "off"
 TECNICAS_MODO = TECNICAS_POR_DEFECTO
 TECNICAS = {}              # slot -> technique of the note on that slot; set by asignar_tecnicas

@@ -68,9 +68,9 @@ crepe_octave = auto
 quantize = auto
 
 # Techniques in the tab: slides, hammer-ons and pull-offs, and bends with their curve, read from how the pitch
-# of each note moves. auto: the recommended one (for now off, as up to 0.8.7). off: none. safe: only the ones
-# both pitch trackers see clearly (a wrong mark is worse than a missing one). all: also the doubtful ones,
-# vibrato and slides to nowhere at the end of a note. Being measured on the bench.
+# of each note moves. auto: off. Not recommended: on real songs most of the marks are wrong (bench, 0.8.8);
+# it stays for testing. safe: only the ones both pitch trackers see clearly. all: also the doubtful ones,
+# vibrato and slides to nowhere at the end of a note.
 techniques = auto
 
 # 5-string bass: songs that go below E use BEAD (your B, E, A and D strings), so you don't retune.

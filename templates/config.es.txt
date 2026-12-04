@@ -69,9 +69,9 @@ crepe_octave = auto
 quantize = auto
 
 # Técnicas en la tablatura: slides, ligados (hammer-on y pull-off) y bends con su curva, leídos de cómo se
-# mueve el tono de cada nota. auto: la recomendada (de momento off, como hasta la 0.8.7). off: ninguna. safe:
-# solo las que los dos detectores de tono ven claras (mejor una técnica de menos que una mal puesta). all:
-# también las dudosas, el vibrato y los slides al aire al final de una nota. En medida en el banco.
+# mueve el tono de cada nota. auto: off. No recomendado: en canciones reales casi todas las marcas salen mal
+# (banco, 0.8.8); se queda para pruebas. safe: solo las que los dos detectores de tono ven claras. all:
+# también las dudosas, el vibrato y los slides al aire al final de una nota.
 techniques = auto
 
 # Bajo de 5 cuerdas: las canciones que bajan de Mi van en BEAD (tus cuerdas B, E, A y D), sin reafinar.
