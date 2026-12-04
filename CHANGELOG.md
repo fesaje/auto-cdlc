@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.9.0** (unreleased; roadmap 0.9, A12):
+- **0.9.0** (unreleased; roadmap 0.9, A12, closed as an option):
   - A12: with `sections = named` (or `--sections named`, also in Settings) the sections in Riff Repeater and
     Learn a Song have names (intro, verse, prechorus, chorus, bridge, solo, riff, outro) instead of all being
     "riff", one every 8 bars. They come from the parts that repeat in the mix (harmony, timbre and loudness per
@@ -20,9 +20,10 @@ files: code, configuration, README and installers.
     Riff Repeater follow the song's shape. The game's preview starts 2 s before the first chorus (without a
     chorus, at the loudest part, as before). The report has a SECTIONS line; `analisis.json` keeps the sections
     for `--regenerate`.
-  - **Off by default** (`auto` = `fixed`) until it's measured on the bench (rule 2). Tested on synthetic songs
-    with a known structure (with and without lyrics, also with a prechorus and a bridge) and end to end with
-    cdlc-pack; not yet on real songs.
+  - **Off by default and not recommended** (`auto` = `fixed`). On the bench (20 official charts, 17 with lyrics
+    on LRCLIB) the boundaries are no better than fixed ones (F within 2 bars 0.645 vs 0.639), only 37 % of the
+    bars it calls chorus are one (24 % of the official ones found) and the preview lands in a chorus as often as
+    the loudest part (17 %). No threshold tried goes past 47 %. It stays for testing.
   - Bench: section columns (not in the score): boundaries within 1 and 2 bars (`sec_f1`, `sec_f2`), names bar
     by bar (`sec_names`), chorus bars right (`chorus_p`, `chorus_r`) and preview in a chorus
     (`preview_chorus`), against the sections of the official charts (read from the XML `preparar.bat` took

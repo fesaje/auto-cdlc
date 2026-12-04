@@ -76,8 +76,9 @@ techniques = auto
 
 # Secciones con nombre (intro, estrofa, estribillo, solo...) en Riff Repeater y Learn a Song, sacadas de las
 # partes que se repiten en la canción y de la letra sincronizada (las líneas que vuelven son el estribillo).
-# Las frases empiezan donde empieza cada sección y la vista previa en el primer estribillo. auto: fixed, de
-# momento (en medida en el banco). fixed: todas se llaman "riff", una cada 8 compases, como hasta la 0.8.8.
+# Las frases empiezan donde empieza cada sección y la vista previa en el primer estribillo. auto: fixed. No
+# recomendado: en el banco (0.9.0) solo acierta el 37 % de los estribillos y los límites no mejoran; se queda para
+# pruebas. fixed: todas se llaman "riff", una cada 8 compases, como hasta la 0.8.8.
 # named: secciones con nombre. Sin letra en LRCLIB solo salen intro, riff y final.
 sections = auto
 

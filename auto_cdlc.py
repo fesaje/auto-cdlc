@@ -124,8 +124,10 @@ TECNICAS_MODO = TECNICAS_POR_DEFECTO
 # Song structure (roadmap A12): sections with names (intro, verse, chorus, solo...) found from the bars that repeat
 # in the mix and from the synced lyrics (the lines that come back are the chorus); phrases are cut at the section
 # starts and then every 4 bars, and the preview starts at the first chorus. fixed: every section is a "riff" every
-# 8 bars and phrases every 4 (up to 0.8.8). named: the new structure. auto = SECCIONES_POR_DEFECTO = fixed until the
-# bench measures it (rule 2; banco.py sections, secciones.bat). config.txt: sections
+# 8 bars and phrases every 4 (up to 0.8.8). named: the new structure. auto = SECCIONES_POR_DEFECTO = fixed: on the
+# bench (04-12-2026, 20 official charts, 17 with lyrics) the boundaries are no better than fixed ones (F within 2 bars
+# 0.645 vs 0.639) and only 37 % of the bars called chorus are one; the preview lands in a chorus as often as the
+# loudest part (17 %). Closed as an option; it stays for testing (banco.py sections, secciones.bat). config.txt: sections
 SECCIONES_POR_DEFECTO = "fixed"
 SECCIONES_MODO = SECCIONES_POR_DEFECTO
 # Every section name the game knows (Rocksmith2014.NET, AttributesCreation.getSectionUIName): any other name makes

@@ -75,8 +75,9 @@ techniques = auto
 
 # Named sections (intro, verse, chorus, solo...) in Riff Repeater and Learn a Song, found from the parts that
 # repeat in the song and from the synced lyrics (the lines that come back are the chorus). Phrases start where
-# each section starts and the preview at the first chorus. auto: fixed, for now (being measured on the bench).
-# fixed: every section is a "riff", one every 8 bars, as up to 0.8.8. named: named sections. Without lyrics on
+# each section starts and the preview at the first chorus. auto: fixed. Not
+# recommended: on the bench (0.9.0) only 37 % of the choruses are right and the boundaries don't improve; it stays for
+# testing. fixed: every section is a "riff", one every 8 bars, as up to 0.8.8. named: named sections. Without lyrics on
 # LRCLIB only intro, riff and outro come out.
 sections = auto
 

@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.9.0** (sin publicar; roadmap 0.9, A12):
+- **0.9.0** (sin publicar; roadmap 0.9, A12, cerrada como opción):
   - A12: con `sections = named` (o `--sections named`, también en Ajustes) las secciones de Riff Repeater y
     Learn a Song tienen nombre (intro, estrofa, preestribillo, estribillo, puente, solo, riff, final) en vez de
     ser todas "riff", una cada 8 compases. Salen de las partes que se repiten en la mezcla (armonía, timbre y
@@ -20,9 +20,11 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     dinámica y Riff Repeater siguen la forma de la canción. La vista previa del juego empieza 2 s antes del
     primer estribillo (sin estribillo, en el tramo con más energía, como antes). El informe tiene una línea
     SECCIONES; `analisis.json` guarda las secciones para `--regenerate`.
-  - **Desactivado por defecto** (`auto` = `fixed`) hasta medirlo en el banco (regla 2). Probado con canciones
-    sintéticas de estructura conocida (con y sin letra, también con preestribillo y puente) y de punta a punta
-    con cdlc-pack; todavía no con canciones reales.
+  - **Desactivado por defecto y no recomendado** (`auto` = `fixed`). En el banco (20 arreglos oficiales, 17
+    con letra en LRCLIB) los límites no mejoran a los fijos (medida F a 2 compases 0,645 frente a 0,639), solo
+    el 37 % de los compases que llama estribillo lo son (24 % de los oficiales encontrados) y la vista previa
+    cae en un estribillo tan a menudo como la del tramo con más volumen (17 %). Ningún ajuste de umbrales pasa
+    del 47 %. Se queda para pruebas.
   - Banco: columnas de secciones (no cuentan en la puntuación): límites a 1 y 2 compases (`sec_f1`, `sec_f2`),
     nombres por compás (`sec_names`), compases de estribillo bien (`chorus_p`, `chorus_r`) y vista previa en
     un estribillo (`preview_chorus`), frente a las secciones de los arreglos oficiales (se leen del XML que sacó
