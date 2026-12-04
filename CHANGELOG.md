@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.8.8** (roadmap 0.8, B2, closed as an option; not released yet):
+- **0.8.8** (roadmap 0.8, B2, closed as an option; 04-12-2026):
   - B2: `techniques = safe` or `all` (or `--techniques`, also in Settings) reads techniques from how the pitch
     of each note moves and writes them in the Rocksmith arrangement: slides (`slideTo`, with the note they
     arrive at linked by `linkNext`), hammer-ons and pull-offs (`hopo`), bends with their curve (`bend` and

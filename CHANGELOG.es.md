@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.8.8** (roadmap 0.8, B2, cerrada como opción; sin publicar todavía):
+- **0.8.8** (roadmap 0.8, B2, cerrada como opción; 04-12-2026):
   - B2: `techniques = safe` o `all` (o `--techniques`, también en Ajustes) lee las técnicas de cómo se mueve
     el tono de cada nota y las escribe en el arreglo de Rocksmith: slides (`slideTo`, con la nota a la que
     llegan enlazada con `linkNext`), ligados (`hopo`: hammer-on y pull-off), bends con su curva (`bend` y
