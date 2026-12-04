@@ -7,6 +7,27 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.9.0** (unreleased; roadmap 0.9, A12):
+  - A12: with `sections = named` (or `--sections named`, also in Settings) the sections in Riff Repeater and
+    Learn a Song have names (intro, verse, prechorus, chorus, bridge, solo, riff, outro) instead of all being
+    "riff", one every 8 bars. They come from the parts that repeat in the mix (harmony, timbre and loudness per
+    bar) and from LRCLIB's synced lyrics: the lines that are sung again are the chorus. Without lyrics only
+    intro, riff and outro are written. Names come only from the list the game knows, numbered per name
+    (Verse 1, Verse 2...).
+  - Phrases start where each section starts and then every 4 bars inside it, so the dynamic difficulty and
+    Riff Repeater follow the song's shape. The game's preview starts 2 s before the first chorus (without a
+    chorus, at the loudest part, as before). The report has a SECTIONS line; `analisis.json` keeps the sections
+    for `--regenerate`.
+  - **Off by default** (`auto` = `fixed`) until it's measured on the bench (rule 2). Tested on synthetic songs
+    with a known structure (with and without lyrics, also with a prechorus and a bridge) and end to end with
+    cdlc-pack; not yet on real songs.
+  - Bench: section columns (not in the score): boundaries within 1 and 2 bars (`sec_f1`, `sec_f2`), names bar
+    by bar (`sec_names`), chorus bars right (`chorus_p`, `chorus_r`) and preview in a chorus
+    (`preview_chorus`), against the sections of the official charts (read from the XML `preparar.bat` took
+    out, without running it again). `banco.py sections` (`secciones.bat`) tries in minutes the fixed layout,
+    the named one with and without lyrics and several thresholds on any run already made, without processing
+    audio (the lyrics are downloaded from LRCLIB once). `run --sections named` measures a full batch with names.
+
 - **0.8.8** (roadmap 0.8, B2, closed as an option; 04-12-2026):
   - B2: `techniques = safe` or `all` (or `--techniques`, also in Settings) reads techniques from how the pitch
     of each note moves and writes them in the Rocksmith arrangement: slides (`slideTo`, with the note they

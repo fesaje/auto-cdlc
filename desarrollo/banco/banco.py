@@ -13,6 +13,7 @@ stay out of the public repository (desarrollo/banco/datos/ is in .gitignore); th
   uv run python desarrollo/banco/banco.py compare results/0.7.0.json results/0.7.1.json
   uv run python desarrollo/banco/banco.py idmt IDMT_FOLDER [--notes]      # fingering (and notes) on IDMT-SMT-Bass-Single-Track
   uv run python desarrollo/banco/banco.py techniques [OUTPUT]             # B2 thresholds on a run made with techniques
+  uv run python desarrollo/banco/banco.py sections [OUTPUT]               # A12 sections on any run (lyrics from LRCLIB)
 
 Metrics per song (see README.md):
   notes_f     F-measure of notes: onset within 50 ms and the same pitch (MIDI)
@@ -25,6 +26,11 @@ Metrics per song (see README.md):
               notes with it, how many we mark). The totals add up the counts of every song (the 0.8 -> 0.9 gate
               asks for slide precision >= 90 %)
   bars_f      F-measure of bar starts within 70 ms (unless the reference was made with --no-bars)
+  sec_f1, sec_f2  their own columns (roadmap A12, not in the score): F-measure of the section boundaries within 1
+              and 2 bars (the first section of each side left out: it always starts the song)
+  sec_names   share of the official bars whose section has the same name as ours (verse = modverse...)
+  chorus_p/_r bars we call chorus that are a chorus in the official chart, and official chorus bars we find
+  preview_chorus  the preview (2.5 s in, after its fade-in) is inside an official chorus
   score       100 x weighted mean: notes 0.55, string/fret 0.2, bars 0.2, techniques 0.05 (weights of the
               missing parts are spread over the rest)
 """
@@ -363,7 +369,94 @@ def referencia_de_xml(xml, info, audio, c):
     nombre = f"{info['artist']} - {info['title']}"
     return {"song": nombre, "folder": None, "fingerprint": c._huella(Path(audio)), "file": Path(audio).name,
             "from_version": "rocksmith", "dlc_key": info.get("key"), "tuning": info.get("tuning"),
-            "cents": info.get("cents", 0.0), "notes": notas, "bars": compases}
+            "cents": info.get("cents", 0.0), "notes": notas, "bars": compases, "sections": leer_secciones(xml, 0.0)}
+
+
+# ---------------------------------------------------------------- sections (roadmap A12)
+FAMILIA_SECCION = {"modverse": "verse", "modchorus": "chorus", "modbridge": "bridge", "rifff": "riff"}
+
+
+def familia(nombre):
+    """A section name without numbers, with the modulated parts as the plain ones (official: "solo7", "modchorus")."""
+    n = re.sub(r"[^a-z]", "", (nombre or "").lower())
+    return FAMILIA_SECCION.get(n, n)
+
+
+def leer_secciones(ruta, pad):
+    """[[time, name]] of the sections of a Rocksmith XML, in song time."""
+    raiz = ET.parse(ruta).getroot()
+    return sorted([[round(float(x.get("startTime")) - pad, 4), x.get("name") or ""] for x in _hijos(raiz, "sections")])
+
+
+def secciones_de_referencia(ref):
+    """The official sections of a reference; older references don't keep them: then from the XML that
+    'prepare' took out (datos/extracted), which is still there."""
+    if ref.get("sections"):
+        return ref["sections"]
+    xml = DATOS / "extracted" / nombre_archivo(str(ref.get("dlc_key") or "")) / "bass_RS2.xml"
+    if ref.get("dlc_key") and xml.exists():
+        return leer_secciones(xml, 0.0)
+    return None
+
+
+def medir_secciones(ref_secs, ref, est_secs, preview=None):
+    """Section columns (A12) of one song: boundaries within 1 and 2 bars, names bar by bar, chorus bars, and
+    whether the preview falls in a chorus. Times in song time; bars measured with the official bars."""
+    barras = np.array(ref.get("bars") or [], dtype=float)
+    notas = ref.get("notes") or []
+    if len(barras) < 4 or not ref_secs or not est_secs or not notas:
+        return {}
+    largo = float(np.median(np.diff(barras)))
+    pos = lambda t: float(np.interp(t, barras, np.arange(len(barras)), left=(t - barras[0]) / largo,
+                                     right=len(barras) - 1 + (t - barras[-1]) / largo))
+    t0, t1 = notas[0]["t"] - largo, notas[-1]["t"]
+    dentro = lambda secs: [(t, n) for t, n in secs if t0 <= t <= t1]
+    r, e = dentro(ref_secs), dentro(est_secs)
+    rl, el = [pos(t) for t, _ in r[1:]], [pos(t) for t, _ in e[1:]]
+    out = {}
+    for tol, clave in ((1.01, "sec_f1"), (2.01, "sec_f2")):
+        pares = sorted((abs(a - b), i, j) for i, a in enumerate(rl) for j, b in enumerate(el) if abs(a - b) <= tol)
+        usados_r, usados_e, ok = set(), set(), 0
+        for _, i, j in pares:
+            if i not in usados_r and j not in usados_e:
+                usados_r.add(i); usados_e.add(j); ok += 1
+        p_ = ok / len(el) if el else None
+        r_ = ok / len(rl) if rl else None
+        out[clave] = round(2 * ok / (len(el) + len(rl)), 4) if (el or rl) else None
+    nombre_en = lambda secs, t: familia(next((n for u, n in reversed(secs) if u <= t + 1e-3), secs[0][1]))
+    compases_ref = [b + 0.05 * largo for b in barras if t0 <= b <= t1]
+    if compases_ref:
+        rn = [nombre_en(ref_secs, t) for t in compases_ref]
+        en = [nombre_en(est_secs, t) for t in compases_ref]
+        out["sec_names"] = round(float(np.mean([a == b for a, b in zip(rn, en)])), 4)
+        ce = [a == "chorus" for a in rn], [b == "chorus" for b in en]
+        out["chorus_ref_bars"], out["chorus_est_bars"] = int(sum(ce[0])), int(sum(ce[1]))
+        out["chorus_right_bars"] = int(sum(a and b for a, b in zip(*ce)))
+        out["chorus_p"] = round(out["chorus_right_bars"] / out["chorus_est_bars"], 4) if out["chorus_est_bars"] else None
+        out["chorus_r"] = round(out["chorus_right_bars"] / out["chorus_ref_bars"], 4) if out["chorus_ref_bars"] else None
+    if preview is not None and any(familia(n) == "chorus" for _, n in ref_secs):
+        out["preview_chorus"] = int(nombre_en(ref_secs, preview + 2.5) == "chorus")
+    out["sections_ref"], out["sections_est"] = len(r), len(e)
+    return out
+
+
+def totales_secciones(filas):
+    """Means of the section columns, and chorus precision and coverage over every bar of every song."""
+    t = {}
+    for k in ("sec_f1", "sec_f2", "sec_names", "preview_chorus"):
+        v = [f[k] for f in filas if f.get(k) is not None]
+        t[k] = round(float(np.mean(v)), 4) if v else None
+    bien, est, ref = (sum(f.get(k) or 0 for f in filas) for k in ("chorus_right_bars", "chorus_est_bars", "chorus_ref_bars"))
+    t["chorus_p"] = round(bien / est, 4) if est else None
+    t["chorus_r"] = round(bien / ref, 4) if ref else None
+    return t
+
+
+def texto_secciones(t):
+    v = lambda x, pct=False: "-" if x is None else (f"{100 * x:.0f} %" if pct else f"{x:.3f}")
+    return (f"boundaries F (1 bar) {v(t.get('sec_f1'))}, (2 bars) {v(t.get('sec_f2'))}  |  names {v(t.get('sec_names'), True)}"
+            f"  |  chorus precision {v(t.get('chorus_p'), True)}, coverage {v(t.get('chorus_r'), True)}"
+            f"  |  preview in a chorus {v(t.get('preview_chorus'), True)}")
 
 
 def cmd_prepare(a):
@@ -455,7 +548,8 @@ def cmd_run(a):
                                    + ([a.fingering] if a.fingering else [])
                                    + (["pyin"] if a.crepe_octave == "pyin" else [])
                                    + (["soft"] if a.quantize == "soft" else [])
-                                   + ([a.techniques] if a.techniques in ("safe", "all") else []))
+                                   + ([a.techniques] if a.techniques in ("safe", "all") else [])
+                                   + (["named"] if a.sections == "named" else []))
     salida = DATOS / "outputs" / etiqueta
     n = len(list(audio.glob("*.ogg")))
     print(T(f"Procesando {n} canciones con auto-cdlc {c.VERSION} en {salida}\n"
@@ -468,7 +562,8 @@ def cmd_run(a):
         + (["--fingering", a.fingering] if a.fingering else []) \
         + (["--crepe-octave", a.crepe_octave] if a.crepe_octave else []) \
         + (["--quantize", a.quantize] if a.quantize else []) \
-        + (["--techniques", a.techniques] if a.techniques else [])
+        + (["--techniques", a.techniques] if a.techniques else []) \
+        + (["--sections", a.sections] if a.sections else [])
     entorno = dict(os.environ, PYTHONUTF8="1")
     entorno.pop("AUTO_CDLC_BAT", None)
     r = subprocess.run(orden, cwd=str(RAIZ), env=entorno)
@@ -669,7 +764,7 @@ def motivo_ausente(ref, salida):
 
 
 DIAG_CLAVES = ("afinacion", "transcripcion", "sonoridad", "fiabilidad", "cuantizacion", "beats", "compases_dudosos",
-               "jugabilidad", "pua", "tiempos_s", "modelo_separacion", "separacion_auto")
+               "jugabilidad", "pua", "tiempos_s", "modelo_separacion", "separacion_auto", "frases")
 
 
 def cmd_evaluate(a):
@@ -693,9 +788,10 @@ def cmd_evaluate(a):
             print(f"  {ref['song']}: not found in {a.output}" + (f"\n    {motivo}" if motivo else ""))
             filas.append({"song": ref["song"], "missing": True, "why": motivo})
             continue
-        _, xml, diag = carpeta_cancion(carpeta)
+        proyecto, xml, diag = carpeta_cancion(carpeta)
         version = version or diag.get("version")
-        notas, compases, _ = leer_xml(xml, silencio_inicial(carpeta, diag))
+        pad = silencio_inicial(carpeta, diag)
+        notas, compases, _ = leer_xml(xml, pad)
         offsets, cents = afinacion_xml(xml)
         ref_cents = cents_de_referencia(ref)
         afin = {"tuning_ref": nombre_afinacion(ref.get("tuning")) if ref.get("tuning") is not None else None,
@@ -703,6 +799,7 @@ def cmd_evaluate(a):
                 "onset_detector": (diag.get("transcripcion") or {}).get("detector_ataques", "librosa")}
         filas.append({"song": ref["song"], "folder": carpeta.name, **afin,
                       **medir(ref, notas, compases[1:], diag, ref_cents, cents, offsets),
+                      **secciones_de_salida(ref, proyecto, xml, pad, diag),
                       # what the program saw (tuning candidates, onsets, levels...): enough to study a bad song
                       # from the results file alone, without sending its output folder
                       "diag": {k: diag.get(k) for k in DIAG_CLAVES if diag.get(k) is not None}})
@@ -712,6 +809,7 @@ def cmd_evaluate(a):
              if any(f.get(k) is not None for f in hechas)}
     total["songs"], total["missing"] = len(hechas), len(filas) - len(hechas)
     total.update(totales_tecnicas(hechas))
+    total.update(totales_secciones(hechas))
     etiqueta = a.label or version or "sin-version"
     res = {"label": etiqueta, "version": version, "output": str(Path(a.output).resolve()), "total": total,
            "songs": filas}
@@ -723,12 +821,27 @@ def cmd_evaluate(a):
           + (f" ({total['missing']} missing)" if total["missing"] else "") + f"  -> {destino}")
     if any(total.get(f"{k}_marked") for k in TECNICAS_B2):
         print("Techniques (B2): " + texto_tecnicas(total))
+    if total.get("sec_f2") is not None:
+        print("Sections (A12): " + texto_secciones(total))
+
+
+def secciones_de_salida(ref, proyecto, xml, pad, diag):
+    """Section columns (A12) of one of our songs: its XML's sections and its project's preview start."""
+    ref_secs = secciones_de_referencia(ref)
+    if not ref_secs:
+        return {}
+    pr = json.loads(Path(proyecto).read_text(encoding="utf-8"))
+    preview = pr.get("AudioPreviewStartTime")
+    out = medir_secciones(ref_secs, ref, leer_secciones(xml, pad), float(preview) - pad if preview is not None else None)
+    out["sections_mode"] = "named" if (diag.get("frases") or {}).get("por_secciones") else "fixed"
+    return out
 
 
 def tabla(filas):
     cols = [("score", "score", "{:5.1f}"), ("notes_f", "notes", "{:5.3f}"), ("onsets_f", "onset", "{:5.3f}"),
             ("string_fret", "str/fr", "{:6.3f}"), ("bars_f", "bars", "{:5.3f}"), ("techniques", "tech", "{:5.3f}"),
-            ("repeated_recall", "repeat", "{:6.3f}"), ("slide_p", "sl.P", "{:5.2f}"), ("slide_r", "sl.R", "{:5.2f}")]
+            ("repeated_recall", "repeat", "{:6.3f}"), ("slide_p", "sl.P", "{:5.2f}"), ("slide_r", "sl.R", "{:5.2f}"),
+            ("sec_f2", "sec", "{:5.2f}"), ("chorus_r", "chor", "{:5.2f}")]
     afin = lambda f: ("" if f.get("tuning_ref") in (None, f.get("tuning_est"))
                       else f"  tuning {f.get('tuning_est')} (official {f.get('tuning_ref')})")
     ancho = max([len(f["song"]) for f in filas] + [4])
@@ -1053,6 +1166,126 @@ def cmd_techniques(a):
     print(f"\n-> {destino}")
 
 
+# section thresholds tried by 'sections' (A12), with the lyrics: each line changes some of SEC_PARAMS (auto_cdlc.py)
+VARIANTES_SECCIONES = [
+    {"umbral": 0.2}, {"umbral": 0.45}, {"umbral": 0.6},
+    {"grupo": 0.45}, {"grupo": 0.65},
+    {"estribillo": 0.45}, {"estribillo": 0.75},
+    {"kernel": 8}, {"min_compases": 8},
+    {"letra_bonus": 0.0}, {"letra_bonus": 0.7},
+    {"voz": 0.15}, {"voz": 0.4},
+]
+
+
+def letra_cacheada(c, ref, an, refrescar=False, sin_red=False):
+    """The synced lyrics of a bench song from LRCLIB, kept in datos/lyrics (a miss too, so the next run doesn't ask
+    again). None when LRCLIB has none with the same length as the bench audio."""
+    carpeta = DATOS / "lyrics"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    f = carpeta / f"{nombre_archivo(ref['song'])}.json"
+    if f.exists() and not refrescar:
+        return json.loads(f.read_text(encoding="utf-8")).get("lrc")
+    if sin_red:
+        return None
+    import soundfile as sf
+    audio = DATOS / "audio" / str(ref.get("file") or "")
+    meta = an.get("meta") or {}
+    dur = sf.info(str(audio)).duration if audio.exists() else float(an["duracion_ogg"]) - float(an.get("pad") or 0)
+    rec, intentos = c.buscar_letra(meta.get("artista"), meta.get("titulo"), meta.get("album"), dur)
+    lrc = rec.get("syncedLyrics") if rec else None
+    f.write_text(json.dumps({"lrc": lrc, "lrclib_id": (rec or {}).get("id"), "tries": intentos}, ensure_ascii=False,
+                            indent=0), encoding="utf-8")
+    return lrc
+
+
+def cmd_sections(a):
+    """A12 without processing audio again: for every song of a run (any run: it needs the song's .ogg and
+    analisis.json), the structure is found again under the fixed layout, the named one with and without lyrics,
+    and each line of VARIANTES_SECCIONES; the XML is written as auto-cdlc writes it and its sections are scored
+    against the official charts. The lyrics come from LRCLIB (internet) and stay in datos/lyrics. Minutes."""
+    import tempfile
+    c = auto_cdlc()
+    refs = sorted((DATOS / "references").glob("*.json"))
+    if not a.output:
+        hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/analisis.json"))),
+                         key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
+        if not hechas_:
+            raise SystemExit("No bench run yet (run medir.bat first).")
+        a.output = str(hechas_[-1])
+    canciones = []
+    for r in refs:
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        carpeta = buscar_carpeta(ref, a.output)
+        ref_secs = secciones_de_referencia(ref)
+        if carpeta is None or not (carpeta / "analisis.json").exists() or not ref_secs:
+            continue
+        an = json.loads((carpeta / "analisis.json").read_text(encoding="utf-8"))
+        ogg = carpeta / f"{an['nombre']}.ogg"
+        if not ogg.exists():
+            continue
+        _, _, diag = carpeta_cancion(carpeta)
+        print(f"  {ref['song']}: ", end="", flush=True)
+        completo, compases = np.array(an["completo"]), [tuple(v) for v in an["compases"]]
+        pad = silencio_inicial(carpeta, diag)
+        lrc = None if a.no_lyrics else letra_cacheada(c, ref, an, a.refresh_lyrics, a.offline)
+        rasgos = c.rasgos_por_compas(ogg, completo, compases)
+        energia = c.inicio_por_energia(ogg, an["duracion_ogg"])
+        print(("lyrics" if lrc else "no lyrics") + f", {len(ref_secs)} official sections", flush=True)
+        canciones.append({"ref": ref, "an": an, "diag": diag, "ogg": ogg, "completo": completo, "compases": compases,
+                          "pad": pad, "lineas": c.lineas_de_lrc(lrc, pad) if lrc else None, "rasgos": rasgos,
+                          "energia": energia, "ref_secs": ref_secs})
+    if not canciones:
+        raise SystemExit(f"No song of {a.output} has its .ogg, analisis.json and official sections.")
+    con_letra = sum(1 for cn in canciones if cn["lineas"])
+    print(f"\n{len(canciones)} songs from {a.output} ({con_letra} with lyrics on LRCLIB)\n", flush=True)
+    tmp = Path(tempfile.mkdtemp(prefix="banco-secciones-"))
+    variantes = [("fixed", False, {}), ("named", True, {}), ("named, no lyrics", False, {})] \
+        + [("named " + " ".join(f"{k}={v}" for k, v in p.items()), True, p) for p in VARIANTES_SECCIONES]
+    resultados = []
+    for nombre, usar_letra, cambios in variantes:
+        filas = []
+        for cn in canciones:
+            an, diag = cn["an"], cn["diag"]
+            c.DIGITACION = (diag.get("afinacion") or {}).get("digitacion") or c.DIGITACION_POR_DEFECTO
+            c.CUANTIZACION = "soft" if (diag.get("cuantizacion") or {}).get("suave") else "hard"
+            c.DD_MODO, c.DD_INICIAL = an.get("dd_modo", c.DD_MODO), float(an.get("dd_inicial") or 0)
+            c.MICRO.clear(); c.MICRO.update({int(k): tuple(v) for k, v in (an.get("micro") or {}).items()})
+            c.TECNICAS.clear(); c.TECNICAS.update({int(k): v for k, v in (an.get("tecnicas") or {}).items()})
+            c.DIAG.clear()
+            est = None
+            if nombre != "fixed":
+                est = c.estructura_cancion(cn["ogg"], cn["completo"], cn["compases"],
+                                           cn["lineas"] if usar_letra else None, cambios, rasgos=cn["rasgos"])
+            x = tmp / "bass.xml"
+            c.escribir_xml_rs(x, cn["completo"], cn["compases"], [tuple(n) for n in an["tab"]], an["cuerdas"],
+                              an["cents"], an["pua"], an["meta"], an["duracion_ogg"], estructura=est)
+            prev = c.inicio_preview(est, cn["completo"], an["duracion_ogg"]) if est else None
+            prev = cn["energia"] if prev is None else prev
+            fila = {"song": cn["ref"]["song"], "lyrics": bool(cn["lineas"]) and usar_letra,
+                    **medir_secciones(cn["ref_secs"], cn["ref"], leer_secciones(x, cn["pad"]), prev - cn["pad"])}
+            if nombre in ("fixed", "named"):
+                fila["official"] = [[round(t, 1), n] for t, n in cn["ref_secs"]]
+                fila["ours"] = [[round(t, 1), n] for t, n in leer_secciones(x, cn["pad"])]
+            filas.append(fila)
+        t = totales_secciones(filas)
+        t_letra = totales_secciones([f for f in filas if f["lyrics"]]) if usar_letra else None
+        resultados.append({"variant": nombre, "total": t, "with_lyrics": t_letra, "songs": filas})
+        print(f"{nombre[:34]:<34} " + texto_secciones(t), flush=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+    print("\nPer song: boundaries F (2 bars) / names / chorus bars right of official, fixed -> named (lyrics)")
+    fijo, nom = resultados[0]["songs"], resultados[1]["songs"]
+    for f, g in zip(fijo, nom):
+        v = lambda d, k, fmt="{:.2f}": "-" if d.get(k) is None else fmt.format(d[k])
+        print(f"  {f['song'][:40]:<40} {'L' if g['lyrics'] else ' '}  {v(f, 'sec_f2')}/{v(f, 'sec_names')} -> "
+              f"{v(g, 'sec_f2')}/{v(g, 'sec_names')}  chorus {g.get('chorus_right_bars', 0)}/{g.get('chorus_ref_bars', 0)}"
+              f" (we say {g.get('chorus_est_bars', 0)})  preview {v(f, 'preview_chorus', '{}')} -> {v(g, 'preview_chorus', '{}')}")
+    destino = DATOS / "results" / f"sections-{Path(a.output).name}.json"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps({"output": a.output, "variants": resultados}, ensure_ascii=False, indent=1),
+                       encoding="utf-8")
+    print(f"\n-> {destino}")
+
+
 def main():
     ap = argparse.ArgumentParser(description="auto-cdlc evaluation bench (roadmap B1)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1074,6 +1307,11 @@ def main():
     s = sub.add_parser("techniques", help="B2: techniques again under several thresholds, from a run's contorno.npz (no audio)")
     s.add_argument("output", nargs="?", help="default: the latest bench run with contorno.npz (datos/outputs)")
     s.add_argument("--only", choices=["safe", "all"], help="only that mode as it is (and off)")
+    s = sub.add_parser("sections", help="A12: named sections again under several thresholds, from any run (no audio processing)")
+    s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
+    s.add_argument("--no-lyrics", action="store_true", help="don't use lyrics at all")
+    s.add_argument("--refresh-lyrics", action="store_true", help="ask LRCLIB again (default: datos/lyrics)")
+    s.add_argument("--offline", action="store_true", help="only the lyrics already in datos/lyrics")
     s = sub.add_parser("idmt", help="fingering (and with --notes, transcription) on IDMT-SMT-Bass-Single-Track")
     s.add_argument("folder")
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")
@@ -1099,10 +1337,13 @@ def main():
     s.add_argument("--techniques", choices=["off", "safe", "all"],
                    help="techniques to measure (B2; default: config.txt); with safe or all the label gets it and each "
                         "song keeps contorno.npz for 'techniques'")
+    s.add_argument("--sections", choices=["fixed", "named"],
+                   help="sections to measure (A12; default: config.txt); with named the label gets -named. Offline, so "
+                        "without lyrics: for the lyrics use 'sections' on the run")
     a = ap.parse_args()
     {"reference": cmd_reference, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
      "idmt": cmd_idmt, "fingering": cmd_fingering, "prepare": cmd_prepare, "run": cmd_run,
-     "techniques": cmd_techniques}[a.cmd](a)
+     "techniques": cmd_techniques, "sections": cmd_sections}[a.cmd](a)
 
 
 if __name__ == "__main__":

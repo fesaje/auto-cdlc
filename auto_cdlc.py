@@ -121,6 +121,32 @@ MICRO = {}                 # slot -> where the note really is (float slot) and t
 # back only with a trained detector (roadmap B4). config.txt: techniques
 TECNICAS_POR_DEFECTO = "off"
 TECNICAS_MODO = TECNICAS_POR_DEFECTO
+# Song structure (roadmap A12): sections with names (intro, verse, chorus, solo...) found from the bars that repeat
+# in the mix and from the synced lyrics (the lines that come back are the chorus); phrases are cut at the section
+# starts and then every 4 bars, and the preview starts at the first chorus. fixed: every section is a "riff" every
+# 8 bars and phrases every 4 (up to 0.8.8). named: the new structure. auto = SECCIONES_POR_DEFECTO = fixed until the
+# bench measures it (rule 2; banco.py sections, secciones.bat). config.txt: sections
+SECCIONES_POR_DEFECTO = "fixed"
+SECCIONES_MODO = SECCIONES_POR_DEFECTO
+# Every section name the game knows (Rocksmith2014.NET, AttributesCreation.getSectionUIName): any other name makes
+# the build fail. auto-cdlc only writes some of them.
+NOMBRES_SECCION = ("fadein", "fadeout", "buildup", "chorus", "hook", "head", "bridge", "ambient", "breakdown",
+                   "interlude", "intro", "melody", "modbridge", "modchorus", "modverse", "outro", "postbrdg",
+                   "postchorus", "postvs", "prebrdg", "prechorus", "preverse", "riff", "silence", "solo",
+                   "transition", "vamp", "variation", "verse", "tapping", "noguitar")
+SEC_PARAMS = {
+    "min_compases": 4,       # shortest section
+    "kernel": 4,             # half width (bars) of the checkerboard kernel that finds the changes
+    "umbral": 0.30,          # a change needs at least this novelty (0-1)
+    "ajuste": 0.8,           # a boundary moves 1-2 bars to make its section a multiple of 4 bars if novelty there >= this share
+    "grupo": 0.55,           # two sections are the same part (verse, chorus...) from this similarity (0-1)
+    "voz": 0.25,             # a section is sung when the lyric lines cover at least this share of it
+    "estribillo": 0.6,       # a sung section is a chorus when at least this share of its lines come back elsewhere
+    "solo_min": 8,           # an instrumental section in the middle is a solo from this length (bars) if it is unique
+    "unir_max": 16,          # neighbouring sections with the same name are joined up to this length (bars)
+    "letra_bonus": 0.35,     # novelty added where the lyrics change from repeated lines to new ones (or back)
+}
+PREVIEW_ANTES_S = 2.0      # the preview starts this much before the first chorus, so the fade-in ends as it begins
 TECNICAS = {}              # slot -> technique of the note on that slot; set by asignar_tecnicas
 ENLACES = set()            # slots of notes that must be on the same string as the note before (legato, slides)
 TRASTEADAS = set()         # slots of notes that can't be on an open string (slides, bends, vibrato)
@@ -2686,8 +2712,8 @@ def crear_portada(ruta_audio, destino, artista, titulo, caratula=None):
     return destino, origen
 
 
-def escribir_preview(ogg, destino, duracion):
-    """Vista previa de 28 s del tramo con más energía (como la de DLC Builder), con fundidos."""
+def inicio_por_energia(ogg, duracion):
+    """Start of the 28 s with the most energy (as DLC Builder does), away from the first 10 s and the end."""
     import librosa
     y, sr = librosa.load(str(ogg), sr=11025, mono=True)
     rms = librosa.feature.rms(y=y, frame_length=2048, hop_length=1024)[0]
@@ -2695,10 +2721,273 @@ def escribir_preview(ogg, destino, duracion):
     ventana = int(28 * sr / 1024)
     energia = np.convolve(rms, np.ones(ventana), mode="valid")
     validos = (t[:len(energia)] > 10) & (t[:len(energia)] < duracion - 30)
-    inicio = float(t[:len(energia)][validos][np.argmax(energia[validos])]) if validos.any() else 0.0
+    return float(t[:len(energia)][validos][np.argmax(energia[validos])]) if validos.any() else 0.0
+
+
+def inicio_preview(estructura, completo, duracion):
+    """Where the preview starts with named sections (A12): a little before the first chorus, if the 28 s fit.
+    None: no chorus (or too late), so the loudest part is used."""
+    for s in (estructura or {}).get("secciones") or []:
+        if s["nombre"] == "chorus":
+            t = float(completo[s["beat"]]) - PREVIEW_ANTES_S
+            return t if 0 <= t <= duracion - 29 else None
+    return None
+
+
+def escribir_preview(ogg, destino, duracion, inicio=None):
+    """Vista previa de 28 s, con fundidos: desde inicio (el primer estribillo, A12) o, si no se da, del tramo
+    con más energía (como la de DLC Builder)."""
+    if inicio is None:
+        inicio = inicio_por_energia(ogg, duracion)
     ffmpeg("-ss", f"{inicio:.2f}", "-t", "28", "-i", str(ogg),
            "-af", "afade=t=in:st=0:d=2.5,afade=t=out:st=25.5:d=2.5", "-c:a", "libvorbis", "-q:a", "5", str(destino))
     return inicio
+
+
+# ---------------- song structure (roadmap A12) ----------------
+def lineas_de_lrc(lrc, desplazamiento=0.0):
+    """[(time, text)] of a synced lyric (LRC), sorted, with the lead-in silence added. Lines without text (the
+    LRC's instrumental marks) are kept: they end the line before."""
+    lineas = []
+    for l in (lrc or "").splitlines():
+        marcas = re.findall(r"\[(\d+):(\d+(?:\.\d+)?)\]", l)
+        texto = INVISIBLES.sub("", re.sub(r"\[[^\]]*\]", "", l)).strip()
+        for mm, ss in marcas:
+            lineas.append((int(mm) * 60 + float(ss) + desplazamiento, texto))
+    return sorted(lineas)
+
+
+def _palabras(texto):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", texto.lower()).encode("ascii", "ignore").decode()
+    return re.findall(r"[a-z0-9']+", t)
+
+
+def rasgos_por_compas(audio, completo, compases):
+    """Per music bar (compases[1:]): harmony (chroma of each quarter of the bar, 48 values), timbre (13 MFCC) and
+    loudness (dB), from the mix (the song's .ogg, with the lead-in silence: the times of completo)."""
+    import librosa
+    sr, hop = 22050, 512
+    y, _ = librosa.load(str(audio), sr=sr, mono=True)
+    croma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop)
+    mfcc = librosa.feature.mfcc(y=y, sr=sr, hop_length=hop, n_mfcc=14)[1:]
+    rms = librosa.feature.rms(y=y, hop_length=hop)[0]
+    fps, n = sr / hop, croma.shape[1]
+    H, M, V = [], [], []
+    for b, nb in compases[1:]:
+        f0 = int(np.clip(completo[b] * fps, 0, n - 1))
+        f1 = int(np.clip(completo[min(b + nb, len(completo) - 1)] * fps, f0 + 4, n))
+        cuartos = np.array_split(np.arange(f0, f1), 4)
+        h = np.concatenate([croma[:, q].mean(axis=1) if len(q) else np.zeros(12) for q in cuartos])
+        H.append(h / (np.linalg.norm(h) + 1e-9))
+        M.append(mfcc[:, f0:f1].mean(axis=1))
+        V.append(20 * np.log10(float(rms[f0:f1].mean()) + 1e-6))
+    return np.array(H), np.array(M), np.array(V)
+
+
+def _afinidad(S):
+    """A similarity matrix on 0-1 by its own spread (median of the off-diagonal -> 0, 95th percentile -> 1):
+    chroma similarities of a whole song are all high, what matters is which are higher."""
+    fuera = S[~np.eye(len(S), dtype=bool)]
+    if not len(fuera):
+        return np.ones_like(S)
+    p50, p95 = np.percentile(fuera, 50), np.percentile(fuera, 95)
+    return np.clip((S - p50) / max(p95 - p50, 1e-6), 0, 1)
+
+
+def _novedad(S, w):
+    """Foote novelty: a Gaussian-tapered checkerboard kernel of half width w bars along the diagonal. Value at i =
+    change between bar i-1 and bar i. Normalised to 0-1."""
+    n = len(S)
+    g = np.exp(-0.5 * ((np.arange(-w, w) + 0.5) / (w / 2)) ** 2)
+    K = np.outer(g, g) * np.outer(np.sign(np.arange(-w, w) + 0.5), np.sign(np.arange(-w, w) + 0.5))
+    P = np.pad(S, w, mode="edge")
+    nov = np.array([float((K * P[i:i + 2 * w, i:i + 2 * w]).sum()) for i in range(n)])
+    nov = np.maximum(nov, 0)
+    return nov / nov.max() if nov.max() > 0 else nov
+
+
+def estructura_cancion(audio, completo, compases, lineas=None, p=None, rasgos=None):
+    """Sections of a song (A12). audio: the mix with the lead-in silence (times of completo); compases: [(beat, n)]
+    with the COUNT bar first; lineas: synced lyric lines [(time, text)] in the same times, or None.
+      1. Per bar, harmony, timbre and loudness; similarity of every pair of bars, and the same along 4 bars
+         (repeated passages show as diagonal stripes).
+      2. Boundaries: where the novelty peaks (and where the lyrics change from new lines to lines that come back),
+         at least min_compases apart, nudged 1-2 bars to make sections of a multiple of 4 bars.
+      3. Sections that sound alike (along their bars) form a group: the same part of the song.
+      4. Names from the game's list: with lyrics, sung sections whose lines come back elsewhere are the chorus and
+         the rest verses (a short one right before the choruses, prechorus; one unique after a chorus, bridge);
+         unsung ones are intro, outro, solo (long and unique) or riff. Without lyrics only intro, outro and riff:
+         precision before coverage.
+    Returns {"secciones": [{"compas", "beat", "nombre", "grupo", "compases", "voz", "repetidas"}], "info": {...}}
+    or None when the song is too short. p: thresholds that change those of SEC_PARAMS; rasgos: rasgos_por_compas
+    already computed (banco.py sections tries several thresholds on the same audio)."""
+    p = {**SEC_PARAMS, **(p or {})}
+    nb = len(compases) - 1
+    if nb < 2 * p["min_compases"]:
+        return None
+    H, M, V = rasgos if rasgos is not None else rasgos_por_compas(audio, completo, compases)
+    Sc = _afinidad(H @ H.T)
+    Z = np.column_stack([(M - M.mean(0)) / (M.std(0) + 1e-6), (V - V.mean()) / (V.std() + 1e-6)])
+    D = np.sqrt(((Z[:, None, :] - Z[None, :, :]) ** 2).sum(-1))
+    Sm = np.exp(-D / (np.median(D[D > 0]) if (D > 0).any() else 1.0))
+    L = 4                                   # repeated passages: similarity along 4 bars
+    Sp = np.zeros_like(Sc)
+    for k in range(L):
+        Sp[:nb - k, :nb - k] += Sc[k:, k:]
+    Sp /= L
+    nov = 0.5 * _novedad(0.5 * Sc + 0.5 * Sm, p["kernel"]) + 0.5 * _novedad(Sp, p["kernel"])
+    # times of the bars (beat index -> time), for the lyrics
+    t_comp = np.array([completo[b] for b, _ in compases[1:]] + [completo[min(compases[-1][0] + compases[-1][1],
+                                                                          len(completo) - 1)]])
+    con_texto = [(t, x) for t, x in (lineas or []) if _palabras(x)]
+    voz, rep_linea, linea_bar = np.zeros(nb), [], []
+    if con_texto:
+        # how many times each line comes back (the same words, in another place)
+        claves = [" ".join(_palabras(x)) for _, x in con_texto]
+        cuenta = {c_: claves.count(c_) for c_ in claves}
+        todas = sorted(lineas or [])
+        for (t, x), clave in zip(con_texto, claves):
+            sig = next((u for u, _ in todas if u > t + 1e-3), t + 8.0)
+            fin = min(sig, t + max(2.5, 0.45 * len(_palabras(x))) + 0.5)
+            for i in range(nb):
+                solape = min(fin, t_comp[i + 1]) - max(t, t_comp[i])
+                if solape > 0:
+                    voz[i] += solape / max(t_comp[i + 1] - t_comp[i], 1e-3)
+            # the bar a line belongs to: a line sung as a pick-up just before the bar counts in that bar
+            mitad = 0.5 * float(np.median(np.diff(t_comp)))
+            linea_bar.append(int(np.clip(np.searchsorted(t_comp, t + mitad, side="right") - 1, 0, nb - 1)))
+            rep_linea.append(cuenta[clave] >= 2)
+        voz = np.clip(voz, 0, 1)
+        # the lyrics change from new lines to lines that come back (or back): likely a section start
+        orden = np.argsort(linea_bar, kind="stable")
+        for a, b in zip(orden[:-1], orden[1:]):
+            if rep_linea[a] != rep_linea[b] and linea_bar[b] > linea_bar[a]:
+                nov[linea_bar[b]] += p["letra_bonus"]
+        nov = nov / max(nov.max(), 1e-9)
+    # boundaries: peaks, strongest first, at least min_compases from each other and from both ends
+    m = p["min_compases"]
+    pico = [i for i in range(m, nb - m + 1) if nov[i] >= p["umbral"]
+            and nov[i] == max(nov[max(0, i - 2):i + 3])]
+    limites = []
+    for i in sorted(pico, key=lambda i: -nov[i]):
+        if all(abs(i - j) >= m for j in limites):
+            limites.append(i)
+    limites = sorted(limites)
+    ajustados, previo = [], 0
+    for i in limites:
+        if (i - previo) % 4:
+            for j in (i - 1, i + 1, i - 2, i + 2):
+                if (j - previo) % 4 == 0 and j - previo >= m and nb - j >= m and nov[j] >= p["ajuste"] * nov[i] \
+                        and j not in ajustados:
+                    i = j
+                    break
+        ajustados.append(i); previo = i
+    cortes = [0] + sorted(set(ajustados)) + [nb]
+    segs = [(a, b) for a, b in zip(cortes[:-1], cortes[1:]) if b > a]
+    novedad_limites = list(cortes[1:-1])
+
+    # groups: sections that sound alike along their bars
+    def similitud(s, r):
+        n = min(s[1] - s[0], r[1] - r[0])
+        k = np.arange(n)
+        return float(0.6 * Sc[s[0] + k, r[0] + k].mean() + 0.4 * Sm[s[0] + k, r[0] + k].mean())
+    def agrupar(segs):
+        grupos, miembros = [], []
+        for s in segs:
+            mejor, g = -1.0, None
+            for gi, ms in enumerate(miembros):
+                v = float(np.mean([similitud(s, segs[x]) for x in ms]))
+                if v >= p["grupo"] and v > mejor:
+                    mejor, g = v, gi
+            if g is None:
+                g = len(miembros); miembros.append([])
+            miembros[g].append(len(grupos)); grupos.append(g)
+        return grupos, miembros
+    grupos, miembros = agrupar(segs)
+    # a boundary the novelty missed, found from a repetition: a section longer than another of its part, whose extra
+    # bars sound like what comes after that other one (a prechorus run into its chorus), is split there
+    for _ in range(len(segs)):
+        partido = False
+        for i, (a, b) in enumerate(segs):
+            for j in miembros[grupos[i]]:
+                lj = segs[j][1] - segs[j][0]
+                if j == i or j + 1 >= len(segs) or b - a - lj < m or lj < m:
+                    continue
+                if similitud((a + lj, b), segs[j + 1]) >= p["grupo"]:
+                    segs = segs[:i] + [(a, a + lj), (a + lj, b)] + segs[i + 1:]
+                    partido = True
+                    break
+            if partido:
+                break
+        if not partido:
+            break
+        grupos, miembros = agrupar(segs)
+
+    # names
+    info = []
+    for (a, b), g in zip(segs, grupos):
+        mias = [r for r, lb in zip(rep_linea, linea_bar) if a <= lb < b]
+        info.append({"voz": float(voz[a:b].mean()), "lineas": len(mias),
+                     "repetidas": (sum(mias) / len(mias)) if mias else 0.0})
+    hay_letra = len(con_texto) >= 4
+    cantadas = [k for k, x in enumerate(info) if hay_letra and (x["voz"] >= p["voz"] or x["lineas"] >= 2)]
+    nombres = []
+    for k, ((a, b), x) in enumerate(zip(segs, info)):
+        if k in cantadas:
+            nombres.append("chorus" if x["repetidas"] >= p["estribillo"] else "verse")
+        elif hay_letra and cantadas and k < cantadas[0]:
+            nombres.append("intro")
+        elif hay_letra and cantadas and k > cantadas[-1]:
+            nombres.append("outro")
+        elif not hay_letra and k == 0 and b - a <= 8 and len(segs) >= 3:
+            nombres.append("intro")
+        elif not hay_letra and k == len(segs) - 1 and b - a <= 8 and len(segs) >= 3:
+            nombres.append("outro")
+        elif hay_letra and b - a >= p["solo_min"] and len(miembros[grupos[k]]) == 1:
+            nombres.append("solo")
+        else:
+            nombres.append("riff")
+    if hay_letra and "chorus" in nombres:
+        # two sung parts with lines that come back, one always right before the other: the short one leading in
+        # is the prechorus
+        for g, ms in enumerate(miembros):
+            if all(nombres[j] == "chorus" and j + 1 < len(segs) and nombres[j + 1] == "chorus"
+                   and grupos[j + 1] != g and segs[j][1] - segs[j][0] <= 8 for j in ms) and len(ms) >= 2:
+                for j in ms:
+                    nombres[j] = "prechorus"
+    if hay_letra and "chorus" in nombres:
+        primer = nombres.index("chorus")
+        for k in range(len(segs)):
+            if nombres[k] != "verse":
+                continue
+            g = grupos[k]
+            # prechorus: a short sung part right before choruses, the same part more than once, after a verse
+            antes = [j for j in miembros[g] if j + 1 < len(segs) and nombres[j + 1] == "chorus"]
+            if segs[k][1] - segs[k][0] <= 8 and len(antes) >= 2 and k + 1 < len(segs) and nombres[k + 1] == "chorus" \
+                    and k > 0 and nombres[k - 1] == "verse" and grupos[k - 1] != g:
+                nombres[k] = "prechorus"
+            # bridge: sung once, after a chorus, sounding like no verse, when the verses do repeat
+            elif k > primer and len(miembros[g]) == 1 and any(
+                    nombres[j] == "verse" and len(miembros[grupos[j]]) >= 2 for j in range(len(segs))):
+                nombres[k] = "bridge"
+    # neighbours with the same name that are the same part (a chorus played twice) are one section (up to unir_max
+    # bars); two different parts keep their boundary even with the same name (a riff and another riff)
+    secs = []
+    for (a, b), g, nm, x in zip(segs, grupos, nombres, info):
+        if secs and secs[-1]["nombre"] == nm and secs[-1]["grupo"] == g and b - secs[-1]["inicio"] <= p["unir_max"]:
+            secs[-1]["fin"] = b
+            continue
+        secs.append({"inicio": a, "fin": b, "nombre": nm, "grupo": g, "voz": round(x["voz"], 2),
+                     "repetidas": round(x["repetidas"], 2)})
+    out = [{"compas": s["inicio"] + 1, "beat": int(compases[s["inicio"] + 1][0]), "nombre": s["nombre"],
+            "grupo": s["grupo"], "compases": s["fin"] - s["inicio"], "voz": s["voz"], "repetidas": s["repetidas"]}
+           for s in secs]
+    return {"secciones": out,
+            "info": {"letra": hay_letra, "lineas": len(con_texto), "compases": nb, "grupos": len(miembros),
+                     "limites": [int(a) + 1 for a, _ in segs[1:]],
+                     "limites_novedad": [int(i) + 1 for i in novedad_limites],
+                     "novedad": [round(float(v), 2) for v in nov]}}
 
 
 def tiempo_de_slot(completo, s):
@@ -2809,7 +3098,10 @@ def atributos_tecnica(tecs, notas, idx, j, sus):
     return out, curva
 
 
-def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, duracion_audio, principal=True):
+def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, duracion_audio, principal=True,
+                    estructura=None):
+    """estructura: the named sections of estructura_cancion (A12), or None for the fixed layout (a riff every
+    8 bars)."""
     from xml.sax.saxutils import escape
     E = lambda x: escape(str(x), {'"': "&quot;"})
     offsets = [c - base for c, base in zip(cuerdas, [28, 33, 38, 43])]
@@ -2874,7 +3166,7 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
         # una sola frase musical: DLC Builder crea las frases y la DD a su manera
         frases = [("COUNT", 0), ("riff", 0), ("END", 0)]
         iteraciones = [(t_count, 0), (t_musica, 1), (t_end, 2)]
-        secciones = [t_musica]
+        secciones = [(t_musica, "riff")]
         niveles = [notas]
         niveles_idx = [list(range(len(notas)))]
         nivel_frase = None
@@ -2886,6 +3178,24 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
         # frases de 4 compases (8 si la canción es muy larga; Rocksmith admite 100)
         compases_musica = [b for b, _ in compases[1:] if beats[b] < t_end - 0.05]
         paso = 4 if len(compases_musica) / 4 <= 96 else 8
+        secs = [s for s in ((estructura or {}).get("secciones") or []) if beats[s["beat"]] < t_end - 0.05]
+        if secs:
+            secs[0] = {**secs[0], "beat": compases_musica[0]}
+
+        def bloques_por_secciones(paso):
+            # A12: a phrase starts at each section start, then every `paso` bars inside the section (a last
+            # piece shorter than 2 bars goes with the phrase before)
+            pos = {b: k for k, b in enumerate(compases_musica)}
+            inicios = [pos[s["beat"]] for s in secs if s["beat"] in pos] + [len(compases_musica)]
+            out = []
+            for a, e in zip(inicios[:-1], inicios[1:]):
+                trozos = list(range(a, e, paso))
+                if len(trozos) > 1 and e - trozos[-1] < 2:
+                    trozos.pop()
+                out += [compases_musica[i] for i in trozos]
+            return out
+        if secs and len(bloques_por_secciones(4)) > 96:
+            paso = 8
 
         def firmas_de(bl):
             lim_ = [beats[x] for x in bl] + [t_end]
@@ -2912,8 +3222,11 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
             fs = firmas_de(bl)
             opciones.append((distintas(fs) / max(len(fs), 1), o, bl))
         _, desplazamiento, bloques = min(opciones, key=lambda x: (x[0], x[1]))
+        if secs:
+            bloques, desplazamiento = bloques_por_secciones(paso), None
         if principal:
             DIAG.setdefault("frases", {})["desplazamiento_compases"] = desplazamiento
+            DIAG["frases"]["por_secciones"] = bool(secs)
         cortes = [beats[b] for b in bloques]
         cortes[0] = t_musica
         lim = cortes + [t_end]
@@ -2986,7 +3299,10 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
                         sus = max(sus, min(hueco - 0.1, medio))
                 nivel_notas.append((t, cu, f, sus))
             niveles.append(nivel_notas)
-        secciones = [lim[k] for k in range(0, len(cortes), 2)]
+        if secs:
+            secciones = [(t_musica if k == 0 else beats[s["beat"]], s["nombre"]) for k, s in enumerate(secs)]
+        else:
+            secciones = [(lim[k], "riff") for k in range(0, len(cortes), 2)]
         nivel_frase = [len(v) - 1 for v in conjuntos_por_iter]
     w(f'  <phrases count="{len(frases)}">')
     for nombre, maxd in frases:
@@ -3015,8 +3331,11 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
         w(f'    <ebeat time="{t:.3f}" measure="{medida[i]}" />' if i in medida else f'    <ebeat time="{t:.3f}" />')
     w("  </ebeats>")
     w(f'  <sections count="{len(secciones)}">')
-    for k, t in enumerate(secciones, 1):
-        w(f'    <section name="riff" number="{k}" startTime="{t:.3f}"/>')
+    numeros = {}
+    for t, nombre in secciones:
+        # numbered per name, as in the official charts (verse 1, verse 2...); the game shows "Verse 2"
+        numeros[nombre] = numeros.get(nombre, 0) + 1
+        w(f'    <section name="{nombre}" number="{numeros[nombre]}" startTime="{t:.3f}"/>')
     w("  </sections>")
     eventos, previo = [], None
     for b, n in compases:
@@ -3664,6 +3983,27 @@ def texto_tecnicas(info):
                 ". If one doesn't feel right when playing, turn them off with techniques = off and process again"))
 
 
+NOMBRES_SECCION_ES = {"intro": "intro", "verse": "estrofa", "prechorus": "preestribillo", "chorus": "estribillo",
+                      "bridge": "puente", "solo": "solo", "riff": "riff", "outro": "final"}
+
+
+def texto_secciones(info):
+    """The report's line on the song's structure (A12)."""
+    if SECCIONES_MODO != "named":
+        return T("fijas, un riff cada 8 compases (sections = fixed)", "fixed, a riff every 8 bars (sections = fixed)")
+    if not info or not info.get("secciones"):
+        motivo = (info or {}).get("error") or T("canción demasiado corta", "song too short")
+        return T(f"no se pudieron buscar ({motivo}); fijas", f"couldn't be found ({motivo}); fixed")
+    nombre = (lambda n: NOMBRES_SECCION_ES.get(n, n)) if IDIOMA == "es" else (lambda n: n)
+    mmss = lambda t: f"{int(max(t, 0) // 60)}:{int(max(t, 0) % 60):02d}"
+    partes = [f"{nombre(s['nombre'])} {mmss(s.get('t', 0.0))}" for s in info["secciones"]]
+    origen = T("con la letra", "with the lyrics") if info["info"].get("letra") else T(
+        "sin letra: solo intro, riff y final", "without lyrics: only intro, riff and outro")
+    prev = info.get("preview")
+    txt_prev = T(f"; vista previa desde {mmss(prev)}", f"; preview from {mmss(prev)}") if prev is not None else ""
+    return ", ".join(partes) + f" ({origen}{txt_prev})"
+
+
 def texto_jugabilidad(j, con_alt_bass):
     """The playability block of informe.txt."""
     if not j or not j.get("frases"):
@@ -3957,11 +4297,51 @@ def procesar(ruta, salida, forzar):
             elif meta.get("year_de_etiqueta") is False and caratula["year"]:
                 meta["year"] = caratula["year"]
         duracion_ogg = sf.info(str(dest / f"{nombre}.ogg")).duration
+        # letra (arreglo de voz) de LRCLIB
+        lineas_letra = None
+        xml_letra, txt_letra = None, T("no (desactivada en la configuración)", "no (disabled in the configuration)")
+        if LETRA and SIN_INTERNET:
+            txt_letra = T("no (sin internet)", "no (offline)")
+        elif LETRA:
+            rec, intentos = buscar_letra(meta["artista"], meta["titulo"], meta.get("album"), duracion)
+            DIAG["letra"] = {"intentos": intentos}
+            if rec:
+                xml_letra = dest / f"{nombre}_vocals_RS2.xml"
+                n_lineas = escribir_letra(xml_letra, rec["syncedLyrics"], pad, duracion_ogg)
+                lineas_letra = lineas_de_lrc(rec["syncedLyrics"], pad)
+                DIAG["letra"].update({"lrclib_id": rec.get("id"), "album": rec.get("albumName"),
+                                      "duracion": rec.get("duration"), "lineas": n_lineas})
+                if n_lineas:
+                    txt_letra = T(f"sí, {n_lineas} líneas de LRCLIB (disco '{rec.get('albumName')}'). Sincronizada "
+                                  "por líneas: dentro de cada línea las palabras van repartidas, no clavadas",
+                                  f"yes, {n_lineas} lines from LRCLIB (album '{rec.get('albumName')}'). Synced "
+                                  "by line: words within each line are spread out, not exact")
+                else:
+                    xml_letra, txt_letra = None, T("no: la letra encontrada está vacía", "no: the lyrics found are empty")
+            else:
+                txt_letra = T("no encontrada en LRCLIB con la misma duración", "not found on LRCLIB with the same length")
+        # song structure (A12): named sections, phrases at their starts and the preview at the first chorus
+        estructura = None
+        if SECCIONES_MODO == "named":
+            if lineas_letra is None and not LETRA and not SIN_INTERNET:
+                # lyrics off: they are still looked up for the structure (the chorus), not shown in the game
+                rec, _ = buscar_letra(meta["artista"], meta["titulo"], meta.get("album"), duracion)
+                if rec and rec.get("syncedLyrics"):
+                    lineas_letra = lineas_de_lrc(rec["syncedLyrics"], pad)
+            try:
+                estructura = estructura_cancion(dest / f"{nombre}.ogg", completo, compases, lineas_letra)
+            except Exception as e:
+                DIAG["estructura"] = {"error": f"{type(e).__name__}: {e}"}
+            if estructura:
+                for sec in estructura["secciones"]:
+                    sec["t"] = round(float(completo[sec["beat"]]) - pad, 2)     # song time (the mp3's), for the report
+                DIAG["estructura"] = estructura
+            marca("estructura")
         xml_path = dest / f"{nombre}_bass_RS2.xml"
         # Tuning Pitch: sólo si el desvío es grande (si no, 440 para no reafinar en cada canción)
         cents_aplicado = cents if abs(cents) >= UMBRAL_CENTS else 0.0
         info_xml = escribir_xml_rs(xml_path, completo, compases, tab, cuerdas, cents_aplicado,
-                                   es_pua(pua), meta, duracion_ogg)
+                                   es_pua(pua), meta, duracion_ogg, estructura=estructura)
         # playability per phrase (B11a) and the per-bar confidence map (A4)
         slots_reataque = {int(round(posicion_en_grid(grid, t + desfase) * 4)) for t in extra_notas["cortes"]}
         DIAG["jugabilidad"] = jugabilidad(tab, compases, completo, info_xml, slots_reataque, pad)
@@ -3985,7 +4365,7 @@ def procesar(ruta, salida, forzar):
             if len(tab_s) >= 8 and len(tab_s) <= 0.85 * len(tab):
                 xml_simple = dest / f"{nombre}_bass2_RS2.xml"
                 escribir_xml_rs(xml_simple, completo, compases, tab_s, cuerdas, cents_aplicado, con_pua, meta,
-                                duracion_ogg, principal=False)
+                                duracion_ogg, principal=False, estructura=estructura)
                 txt_simple = T(f"sí, 'Alt. Bass' en el juego: {len(tab_s)} de {len(tab)} notas "
                                f"({NOMBRES_SIMPLE[ARREGLO_SIMPLE]})",
                                f"yes, 'Alt. Bass' in the game: {len(tab_s)} of {len(tab)} notes "
@@ -3997,28 +4377,10 @@ def procesar(ruta, salida, forzar):
                                "almost the same as the full one (or almost empty)")
             DIAG["arreglo_simple"] = {"nivel": NOMBRES_SIMPLE[ARREGLO_SIMPLE], "notas": len(tab_s),
                                       "notas_completo": len(tab), "incluido": xml_simple is not None}
-        # letra (arreglo de voz) de LRCLIB
-        xml_letra, txt_letra = None, T("no (desactivada en la configuración)", "no (disabled in the configuration)")
-        if LETRA and SIN_INTERNET:
-            txt_letra = T("no (sin internet)", "no (offline)")
-        elif LETRA:
-            rec, intentos = buscar_letra(meta["artista"], meta["titulo"], meta.get("album"), duracion)
-            DIAG["letra"] = {"intentos": intentos}
-            if rec:
-                xml_letra = dest / f"{nombre}_vocals_RS2.xml"
-                n_lineas = escribir_letra(xml_letra, rec["syncedLyrics"], pad, duracion_ogg)
-                DIAG["letra"].update({"lrclib_id": rec.get("id"), "album": rec.get("albumName"),
-                                      "duracion": rec.get("duration"), "lineas": n_lineas})
-                if n_lineas:
-                    txt_letra = T(f"sí, {n_lineas} líneas de LRCLIB (disco '{rec.get('albumName')}'). Sincronizada "
-                                  "por líneas: dentro de cada línea las palabras van repartidas, no clavadas",
-                                  f"yes, {n_lineas} lines from LRCLIB (album '{rec.get('albumName')}'). Synced "
-                                  "by line: words within each line are spread out, not exact")
-                else:
-                    xml_letra, txt_letra = None, T("no: la letra encontrada está vacía", "no: the lyrics found are empty")
-            else:
-                txt_letra = T("no encontrada en LRCLIB con la misma duración", "not found on LRCLIB with the same length")
-        inicio_prev = escribir_preview(dest / f"{nombre}.ogg", dest / f"{nombre}_preview.ogg", duracion_ogg)
+        inicio_prev = escribir_preview(dest / f"{nombre}.ogg", dest / f"{nombre}_preview.ogg", duracion_ogg,
+                                       inicio_preview(estructura, completo, duracion_ogg))
+        if estructura:
+            DIAG["estructura"]["preview"] = round(inicio_prev - pad, 2)
         portada, origen_portada = crear_portada(ruta, dest / "portada.png", artista, titulo, caratula)
         tono, origen_tono = elegir_tono(meta["artista"], meta["titulo"],
                                         es_pua(pua), bajo)
@@ -4037,7 +4399,8 @@ def procesar(ruta, salida, forzar):
             "arreglo_simple": ARREGLO_SIMPLE, "dd_inicial": DD_INICIAL, "dd_modo": DD_MODO,
             "pad": pad, "sin_bajo": proyecto_sb is not None,
             "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None,
-            "tecnicas_modo": TECNICAS_MODO, "tecnicas": {str(k): v for k, v in TECNICAS.items()}})
+            "tecnicas_modo": TECNICAS_MODO, "tecnicas": {str(k): v for k, v in TECNICAS.items()},
+            "estructura": {"secciones": estructura["secciones"]} if estructura else None})
         marca("escribir_archivos")
         psarcs, error_psarc = [], T("desactivada (--no-psarc)", "disabled (--no-psarc)")
         if COMPILAR and not problemas:
@@ -4157,6 +4520,7 @@ def procesar(ruta, salida, forzar):
                + T("VERSIÓN SIN BAJO", "NO-BASS VERSION") + f": {texto_sin_bajo(proyecto_sb, psarcs_sb, error_sb)}\n"
                + T("LETRA", "LYRICS") + f": {txt_letra}\n"
                + T("TÉCNICAS", "TECHNIQUES") + f": {texto_tecnicas(DIAG.get('tecnicas'))}\n"
+               + T("SECCIONES", "SECTIONS") + f": {texto_secciones(DIAG.get('estructura'))}\n"
                + texto_jugabilidad(DIAG.get("jugabilidad"), xml_simple is not None)
                + texto_compases(DIAG.get("compases_dudosos")) + "\n"
                + T("Tempo mediano", "Median tempo") + f": {bpm:.1f} BPM | {T('compás', 'time signature')}: {metro}/4"
@@ -4844,7 +5208,7 @@ class Registro:
                               f"({UMBRAL_REATAQUE_DB} dB) | tono_crepe={'si' if TONO_CREPE else 'no'} | tono_bajo={TONO_MODO} | velocidad_scroll={('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)} | letra={'si' if LETRA else 'no'} | arreglo_simple={NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')}"
                               f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'} | version_sin_bajo={'si' if VERSION_SIN_BAJO else 'no'}"
                               f" | separacion={'auto' if SEPARACION_AUTO else Path(MODELO_BAJO).stem}"
-                              f" | cuantizacion={CUANTIZACION} | tecnicas={TECNICAS_MODO}\n")
+                              f" | cuantizacion={CUANTIZACION} | tecnicas={TECNICAS_MODO} | secciones={SECCIONES_MODO}\n")
         except Exception:
             pass
         self._guardar()
@@ -5276,7 +5640,7 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
              "sistema": platform.platform(), "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"),
              "configuracion": {"dificultad": DD_MODO, "dificultad_inicial": DD_INICIAL, "tono_bajo": TONO_MODO,
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
-                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION, "tecnicas": TECNICAS_MODO,
+                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION, "tecnicas": TECNICAS_MODO, "secciones": SECCIONES_MODO,
                                "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     try:
@@ -5507,6 +5871,8 @@ def main():
                    help="how notes are placed on the grid in Rocksmith (see quantize in config.txt)")
     g.add_argument("--techniques", choices=["auto", "off", "safe", "all"],
                    help="slides, hammer-ons, pull-offs and bends in the tab (see techniques in config.txt)")
+    g.add_argument("--sections", choices=["auto", "fixed", "named"],
+                   help="named sections (intro, verse, chorus...) and the preview at the chorus (see sections in config.txt)")
     g.add_argument("--crepe-octave", choices=["auto", "crepe", "pyin"],
                    help="who decides the octave when CREPE and pYIN differ by one (see crepe_octave in config.txt)")
     g.add_argument("--separation", choices=["mdx", "demucs", "auto"],
@@ -5559,6 +5925,10 @@ def main():
     TECNICAS_MODO = conf.get("techniques", "auto").strip().lower()
     if TECNICAS_MODO not in ("off", "safe", "all"):
         TECNICAS_MODO = TECNICAS_POR_DEFECTO
+    global SECCIONES_MODO
+    SECCIONES_MODO = conf.get("sections", "auto").strip().lower()
+    if SECCIONES_MODO not in ("fixed", "named"):
+        SECCIONES_MODO = SECCIONES_POR_DEFECTO
     global OCTAVA_CREPE
     OCTAVA_CREPE = conf.get("crepe_octave", "auto").strip().lower()
     if OCTAVA_CREPE not in ("crepe", "pyin"):
@@ -5623,6 +5993,8 @@ def main():
             CUANTIZACION = CUANTIZACION_POR_DEFECTO if a.quantize == "auto" else a.quantize
         if a.techniques:
             TECNICAS_MODO = TECNICAS_POR_DEFECTO if a.techniques == "auto" else a.techniques
+        if a.sections:
+            SECCIONES_MODO = SECCIONES_POR_DEFECTO if a.sections == "auto" else a.sections
     CARPETA_PSARC = Path(a.psarc or conf.get("psarc_folder") or (AQUI / "psarc"))
     configurado = a.wwise or conf.get("wwise") or None
     WWISE = buscar_wwise(configurado)
@@ -5921,14 +6293,14 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             TECNICAS.update({int(k): v for k, v in (an.get("tecnicas") or {}).items()})
             xml_path = carpeta / f"{nombre}_bass_RS2.xml"
             escribir_xml_rs(xml_path, completo, compases, tab, an["cuerdas"], an["cents"], pua, meta,
-                            an["duracion_ogg"])
+                            an["duracion_ogg"], estructura=an.get("estructura"))
             xml_simple = None
             if ARREGLO_SIMPLE is not None:
                 tab_s = tab_simplificada(tab, compases, completo, ARREGLO_SIMPLE)
                 if 8 <= len(tab_s) <= 0.85 * len(tab):
                     xml_simple = carpeta / f"{nombre}_bass2_RS2.xml"
                     escribir_xml_rs(xml_simple, completo, compases, tab_s, an["cuerdas"], an["cents"], pua,
-                                    meta, an["duracion_ogg"], principal=False)
+                                    meta, an["duracion_ogg"], principal=False, estructura=an.get("estructura"))
             if xml_simple is None and (carpeta / f"{nombre}_bass2_RS2.xml").exists():
                 (carpeta / f"{nombre}_bass2_RS2.xml").unlink()
             if dd_inicial is not None:

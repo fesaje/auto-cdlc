@@ -78,7 +78,8 @@ Cada nota recibe un nivel rítmico: 0 si es la primera del compás, 1 si es la d
 tiempo, 3 la de la corchea y 4 el resto.
 
 Las frases son de 4 compases (8 si la canción es muy larga). El corte de las frases se desplaza de 0 a 3
-compases para encontrar más repeticiones.
+compases para encontrar más repeticiones. Con `sections = named` (ver abajo) las frases empiezan donde empieza
+cada sección y luego cada 4 compases dentro de ella.
 
 Para cada frase se generan versiones de más fácil a completa. Cada paso rítmico entra primero en los
 compases impares y luego en todos, como en el DDC de la comunidad, hasta 10 niveles.
@@ -86,6 +87,28 @@ compases impares y luego en todos, como en el DDC de la comunidad, hasta 10 nive
 Las frases repetidas se reconocen con una semicorchea de margen y comparten nombre, así Rocksmith suma su
 progreso. Cada repetición lleva sus *heroLevels* (fácil, medio y difícil), sin los que el juego daría el
 100 % desde el principio.
+
+### Secciones con nombre (`sections = named`)
+
+Rocksmith enseña el nombre de la sección en Riff Repeater y en Learn a Song. Con `fixed` (por defecto) todas
+se llaman "riff", una cada 8 compases. Con `named`:
+
+1. Por compás se miden la armonía (croma de cada cuarto del compás), el timbre (MFCC) y el volumen de la
+   mezcla, y se compara cada compás con todos los demás, también a lo largo de 4 compases seguidos (un
+   pasaje que se repite se ve como una diagonal).
+2. Los límites salen donde la canción cambia de golpe (novedad de Foote) y donde la letra pasa de líneas
+   nuevas a líneas que se repiten. Cada sección dura al menos 4 compases y, si puede, un múltiplo de 4.
+3. Las secciones que suenan igual a lo largo de sus compases son la misma parte. Si una es más larga que otra
+   de su parte y lo que le sobra suena como lo que va detrás de la otra (un preestribillo pegado a su
+   estribillo), se parte ahí.
+4. Nombres, solo de la lista que reconoce el juego: con letra, una sección cantada cuyas líneas vuelven a
+   cantarse es el estribillo y las demás son estrofas (una corta que va siempre justo antes del estribillo,
+   preestribillo; una que aparece una sola vez después de un estribillo, puente). Sin voz: intro antes de la
+   primera voz, final después de la última, solo si es larga y única, riff si no. Sin letra en LRCLIB solo
+   intro, riff y final.
+
+La vista previa empieza 2 s antes del primer estribillo (lo que dura el fundido de entrada); sin estribillo,
+en los 28 s con más energía, como antes.
 
 ## 7. Tono, letra y arreglo simplificado
 

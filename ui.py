@@ -350,6 +350,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("crepe_pitch", "bool", None, ("Tono de las notas con CREPE", "Note pitch with CREPE")),
     ("quantize", "select", ["auto", "hard", "soft"], ("Cuantización en Rocksmith (auto = la recomendada)", "Quantization in Rocksmith (auto = the recommended one)")),
     ("techniques", "select", ["auto", "off", "safe", "all"], ("Técnicas: slides, ligados, bends (auto = la recomendada)", "Techniques: slides, legato, bends (auto = the recommended one)")),
+    ("sections", "select", ["auto", "fixed", "named"], ("Secciones con nombre y vista previa en el estribillo (auto = la recomendada)", "Named sections and preview at the chorus (auto = the recommended one)")),
     ("crepe_octave", "select", ["auto", "crepe", "pyin"], ("Octava si CREPE y pYIN discrepan (auto = la recomendada)", "Octave when CREPE and pYIN disagree (auto = the recommended one)")),
     ("five_string", "bool", None, ("Bajo de 5 cuerdas (BEAD sin reafinar)", "5-string bass (BEAD without retuning)")),
     ("separation_model", "select", ["auto", "mdx", "demucs"], ("Separación del bajo (modelo)", "Bass separation (model)")),

@@ -75,7 +75,8 @@ Each note gets a rhythmic level: 0 if it's the first of the bar, 1 the half-bar 
 eighth and 4 the rest.
 
 Phrases are 4 bars long (8 for very long songs). The phrase boundaries are shifted by 0 to 3 bars to find
-more repetitions.
+more repetitions. With `sections = named` (see below) phrases start where each section starts and then every
+4 bars inside it.
 
 For each phrase, versions from easiest to complete are generated. Each rhythmic step is added first in the
 odd bars and then in all of them, like the community's DDC, up to 10 levels.
@@ -83,6 +84,27 @@ odd bars and then in all of them, like the community's DDC, up to 10 levels.
 Repeated phrases are recognised with a one-sixteenth margin and share a name, so Rocksmith adds up their
 progress. Each repetition gets its *heroLevels* (easy, medium and hard); without them the game would show
 100 % from the start.
+
+### Named sections (`sections = named`)
+
+Rocksmith shows the section's name in Riff Repeater and Learn a Song. With `fixed` (the default) they're all
+called "riff", one every 8 bars. With `named`:
+
+1. For each bar, the mix's harmony (chroma of each quarter of the bar), timbre (MFCC) and loudness are
+   measured, and every bar is compared with every other, also along 4 bars in a row (a passage that repeats
+   shows as a diagonal).
+2. Boundaries go where the song changes sharply (Foote novelty) and where the lyrics go from new lines to
+   lines that repeat. Each section is at least 4 bars long and, where it can be, a multiple of 4.
+3. Sections that sound alike along their bars are the same part. If one is longer than another of its part
+   and its extra bars sound like what comes after the other one (a prechorus run into its chorus), it's split
+   there.
+4. Names, only from the list the game knows: with lyrics, a sung section whose lines are sung again is the
+   chorus and the others are verses (a short one always right before the chorus, prechorus; one that comes
+   once, after a chorus, bridge). Unsung: intro before the first vocals, outro after the last, solo if long
+   and unique, riff otherwise. Without lyrics on LRCLIB, only intro, riff and outro.
+
+The preview starts 2 s before the first chorus (the length of its fade-in); without a chorus, at the loudest
+28 s, as before.
 
 ## 7. Tone, lyrics and simplified arrangement
 

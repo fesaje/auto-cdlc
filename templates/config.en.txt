@@ -73,6 +73,13 @@ quantize = auto
 # vibrato and slides to nowhere at the end of a note.
 techniques = auto
 
+# Named sections (intro, verse, chorus, solo...) in Riff Repeater and Learn a Song, found from the parts that
+# repeat in the song and from the synced lyrics (the lines that come back are the chorus). Phrases start where
+# each section starts and the preview at the first chorus. auto: fixed, for now (being measured on the bench).
+# fixed: every section is a "riff", one every 8 bars, as up to 0.8.8. named: named sections. Without lyrics on
+# LRCLIB only intro, riff and outro come out.
+sections = auto
+
 # 5-string bass: songs that go below E use BEAD (your B, E, A and D strings), so you don't retune.
 # With "no", the tuning that best fits the low notes is chosen (BEAD only when the lowest is B).
 five_string = no

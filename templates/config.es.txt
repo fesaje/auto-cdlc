@@ -74,6 +74,13 @@ quantize = auto
 # también las dudosas, el vibrato y los slides al aire al final de una nota.
 techniques = auto
 
+# Secciones con nombre (intro, estrofa, estribillo, solo...) en Riff Repeater y Learn a Song, sacadas de las
+# partes que se repiten en la canción y de la letra sincronizada (las líneas que vuelven son el estribillo).
+# Las frases empiezan donde empieza cada sección y la vista previa en el primer estribillo. auto: fixed, de
+# momento (en medida en el banco). fixed: todas se llaman "riff", una cada 8 compases, como hasta la 0.8.8.
+# named: secciones con nombre. Sin letra en LRCLIB solo salen intro, riff y final.
+sections = auto
+
 # Bajo de 5 cuerdas: las canciones que bajan de Mi van en BEAD (tus cuerdas B, E, A y D), sin reafinar.
 # Con "no" se elige la afinación que mejor encaja con las notas graves (BEAD solo si la más grave es Si).
 five_string = no

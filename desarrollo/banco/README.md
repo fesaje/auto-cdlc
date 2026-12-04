@@ -41,6 +41,8 @@ On Linux or macOS, the same from the program's folder: `uv run python desarrollo
 | `run --quantize soft` (`medir_suave.bat`) | The same with soft quantization and the triplet grid in shuffle sections (B7); the result is labelled `<version>-soft` |
 | `run --techniques all` (`medir_tecnicas.bat`) | The same with techniques (B2); the result is labelled `<version>-all` and each song keeps `contorno.npz` (pitch contour and notes, about 1 MB) for `techniques`. The table gets slide precision and coverage (`sl.P`, `sl.R`) and the total prints precision and coverage of slides, legato and bends, adding up the counts of every song |
 | `techniques [OUTPUT]` (`tecnicas.bat`) | B2 calibration in minutes: from the `contorno.npz` of a run made with techniques, does techniques, quantization, fingering and XML again under several thresholds (`VARIANTES_TECNICAS`) and gives score, notes F and precision/coverage of slides, legato and bends for each, and per song where the marks are (no audio processed) |
+| `sections [OUTPUT]` (`secciones.bat`) | A12 in minutes, on any run: finds the sections again with the fixed layout, the named one with and without lyrics and several thresholds (`VARIANTES_SECCIONES`), writes the XML as auto-cdlc does and scores its sections against the official ones (no audio processed). The lyrics come from LRCLIB (needs internet the first time) and stay in `datos/lyrics`; `--offline` uses only those, `--no-lyrics` none |
+| `run --sections named` | The same with named sections; the result is labelled `<version>-named`. It runs offline, so without lyrics: for the lyrics use `sections` on the run |
 | `run --separation auto` (`medir_auto.bat`) | The same with automatic separation: MDX and Demucs, one kept per song (B8); the result is labelled `<version>-auto`. Takes about twice as long |
 | `evaluate [OUTPUT] [--label NAME]` | Scores an output folder that is already processed (default: the latest run) |
 | `compare A.json B.json` | Song by song, the difference between two results |
@@ -88,6 +90,10 @@ All from the Rocksmith 2014 disc, chosen to cover different cases:
 | `techniques` | Precision of the technique marks; 1.0 while nothing is marked (a missing technique costs nothing, a wrong one does) |
 | `bars_f` | F-measure of bar starts within 70 ms |
 | `repeated_recall` (`repeat` in the table) | Share of the official notes that repeat the one before (same pitch, at most 0.5 s later) that we found; not part of the score |
+| `sec_f1`, `sec_f2` (`sec` in the table: 2 bars) | F-measure of the section boundaries within 1 and 2 bars, without the first section of each side (it always starts the song); not part of the score (A12) |
+| `sec_names` | Share of the official bars whose section has our name (`modverse` counts as `verse`, `modchorus` as `chorus`) |
+| `chorus_p`, `chorus_r` (`chor`: coverage) | Of the bars we call chorus, how many are an official chorus; of the official chorus bars, how many we find. The totals add up the bars of every song |
+| `preview_chorus` | The preview (2.5 s in, after its fade-in) falls in an official chorus |
 | `score` | 100 × (0.55 notes + 0.2 string/fret + 0.2 bars + 0.05 techniques), spreading the weight of what a reference lacks |
 
 The reference is the complete arrangement: for each phrase, its hardest level (what the game plays at
@@ -151,6 +157,8 @@ En Linux o macOS, lo mismo desde la carpeta del programa: `uv run python desarro
 | `run --quantize soft` (`medir_suave.bat`) | Lo mismo con cuantización suave y rejilla de tresillos en las partes con shuffle (B7); el resultado se llama `<versión>-soft` |
 | `run --techniques all` (`medir_tecnicas.bat`) | Lo mismo con técnicas (B2); el resultado se llama `<versión>-all` y cada canción guarda `contorno.npz` (contorno de tono y notas, 1 MB más o menos) para `techniques`. La tabla gana precisión y cobertura de slides (`sl.P`, `sl.R`) y el total da precisión y cobertura de slides, ligados y bends, sumando las cuentas de todas las canciones |
 | `techniques [SALIDA]` (`tecnicas.bat`) | Calibración de B2 en minutos: con los `contorno.npz` de una medida con técnicas, repite técnicas, cuantización, digitación y XML con varios umbrales (`VARIANTES_TECNICAS`) y da score, notas F y precisión/cobertura de slides, ligados y bends de cada uno, y por canción dónde caen las marcas (sin procesar audio) |
+| `sections [SALIDA]` (`secciones.bat`) | A12 en minutos, sobre cualquier medida: vuelve a buscar las secciones con el reparto fijo, con nombres con y sin letra y con varios umbrales (`VARIANTES_SECCIONES`), escribe el XML como auto-cdlc y puntúa sus secciones frente a las oficiales (sin procesar audio). La letra se baja de LRCLIB (hace falta internet la primera vez) y se guarda en `datos/lyrics`; `--offline` usa solo esa, `--no-lyrics` ninguna |
+| `run --sections named` | Lo mismo con secciones con nombre; el resultado se llama `<versión>-named`. Va sin internet, así que sin letra: para la letra, `sections` sobre la medida |
 | `run --separation auto` (`medir_auto.bat`) | Lo mismo con separación automática: MDX y Demucs, y cada canción se queda con uno (B8); el resultado se llama `<versión>-auto`. Tarda el doble más o menos |
 | `evaluate [SALIDA] [--label NOMBRE]` | Puntúa una carpeta de salida ya procesada (por defecto, la última medida) |
 | `compare A.json B.json` | Canción a canción, la diferencia entre dos resultados |
@@ -198,6 +206,10 @@ Todas del disco de Rocksmith 2014, elegidas para cubrir casos distintos:
 | `techniques` | Precisión de las técnicas marcadas; 1,0 mientras no se marque ninguna (una técnica que falta no resta, una mal puesta sí) |
 | `bars_f` | Medida F de los inicios de compás a menos de 70 ms |
 | `repeated_recall` (`repeat` en la tabla) | Parte de las notas oficiales que repiten la anterior (mismo tono, como mucho 0,5 s después) que hemos encontrado; no cuenta en la puntuación |
+| `sec_f1`, `sec_f2` (`sec` en la tabla: 2 compases) | Medida F de los límites de sección a 1 y a 2 compases, sin la primera sección de cada lado (siempre empieza la canción); no cuenta en la puntuación (A12) |
+| `sec_names` | Parte de los compases oficiales cuya sección tiene nuestro nombre (`modverse` cuenta como `verse`, `modchorus` como `chorus`) |
+| `chorus_p`, `chorus_r` (`chor`: cobertura) | De los compases que llamamos estribillo, cuántos lo son en el oficial; de los compases de estribillo oficiales, cuántos encontramos. Los totales suman los compases de todas las canciones |
+| `preview_chorus` | La vista previa (a 2,5 s, pasado el fundido) cae en un estribillo oficial |
 | `score` | 100 × (0,55 notas + 0,2 cuerda/traste + 0,2 compases + 0,05 técnicas), repartiendo el peso de lo que una referencia no tenga |
 
 La referencia es el arreglo completo: de cada frase, su nivel más difícil (lo que el juego toca al 100 %);
