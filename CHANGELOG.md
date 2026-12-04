@@ -13,7 +13,9 @@ files: code, configuration, README and installers.
     "riff", one every 8 bars. They come from the parts that repeat in the mix (harmony, timbre and loudness per
     bar) and from LRCLIB's synced lyrics: the lines that are sung again are the chorus. Without lyrics only
     intro, riff and outro are written. Names come only from the list the game knows, numbered per name
-    (Verse 1, Verse 2...).
+    (Verse 1, Verse 2...). Only one part of the song can be the chorus: the one that comes back most, at least
+    twice (first bench measure: in rock the verses repeat lines too and came out as choruses); the prechorus
+    has to be shorter than the chorus.
   - Phrases start where each section starts and then every 4 bars inside it, so the dynamic difficulty and
     Riff Repeater follow the song's shape. The game's preview starts 2 s before the first chorus (without a
     chorus, at the loudest part, as before). The report has a SECTIONS line; `analisis.json` keeps the sections

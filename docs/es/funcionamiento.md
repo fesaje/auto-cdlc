@@ -102,7 +102,8 @@ se llaman "riff", una cada 8 compases. Con `named`:
    de su parte y lo que le sobra suena como lo que va detrás de la otra (un preestribillo pegado a su
    estribillo), se parte ahí.
 4. Nombres, solo de la lista que reconoce el juego: con letra, una sección cantada cuyas líneas vuelven a
-   cantarse es el estribillo y las demás son estrofas (una corta que va siempre justo antes del estribillo,
+   cantarse es el estribillo y las demás son estrofas. Solo una parte puede ser el estribillo, la que más
+   vuelve (al menos dos veces), porque en rock las estrofas también repiten líneas (una corta que va siempre justo antes del estribillo,
    preestribillo; una que aparece una sola vez después de un estribillo, puente). Sin voz: intro antes de la
    primera voz, final después de la última, solo si es larga y única, riff si no. Sin letra en LRCLIB solo
    intro, riff y final.

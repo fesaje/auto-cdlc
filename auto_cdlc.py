@@ -145,6 +145,7 @@ SEC_PARAMS = {
     "solo_min": 8,           # an instrumental section in the middle is a solo from this length (bars) if it is unique
     "unir_max": 16,          # neighbouring sections with the same name are joined up to this length (bars)
     "letra_bonus": 0.35,     # novelty added where the lyrics change from repeated lines to new ones (or back)
+    "un_estribillo": True,   # only one part (group) can be the chorus, and only if it comes at least twice
 }
 PREVIEW_ANTES_S = 2.0      # the preview starts this much before the first chorus, so the fade-in ends as it begins
 TECNICAS = {}              # slot -> technique of the note on that slot; set by asignar_tecnicas
@@ -2816,7 +2817,8 @@ def estructura_cancion(audio, completo, compases, lineas=None, p=None, rasgos=No
          at least min_compases apart, nudged 1-2 bars to make sections of a multiple of 4 bars.
       3. Sections that sound alike (along their bars) form a group: the same part of the song.
       4. Names from the game's list: with lyrics, sung sections whose lines come back elsewhere are the chorus and
-         the rest verses (a short one right before the choruses, prechorus; one unique after a chorus, bridge);
+         the rest verses (only one part can be the chorus, the one that comes back most, at least twice; a short
+         one right before the choruses, prechorus; one unique after a chorus, bridge);
          unsung ones are intro, outro, solo (long and unique) or riff. Without lyrics only intro, outro and riff:
          precision before coverage.
     Returns {"secciones": [{"compas", "beat", "nombre", "grupo", "compases", "voz", "repetidas"}], "info": {...}}
@@ -2953,9 +2955,24 @@ def estructura_cancion(audio, completo, compases, lineas=None, p=None, rasgos=No
         # is the prechorus
         for g, ms in enumerate(miembros):
             if all(nombres[j] == "chorus" and j + 1 < len(segs) and nombres[j + 1] == "chorus"
-                   and grupos[j + 1] != g and segs[j][1] - segs[j][0] <= 8 for j in ms) and len(ms) >= 2:
+                   and grupos[j + 1] != g and segs[j][1] - segs[j][0] <= 8
+                   and segs[j][1] - segs[j][0] < segs[j + 1][1] - segs[j + 1][0] for j in ms) and len(ms) >= 2:
                 for j in ms:
                     nombres[j] = "prechorus"
+    if hay_letra and "chorus" in nombres and p["un_estribillo"]:
+        # only one part of the song is the chorus: the one whose sections come back most, with the most repeated lines
+        # (bench, 04-12-2026: in rock many verse lines repeat too, and every sung part with them was called chorus).
+        # It has to be there at least twice; the other sung parts are verses
+        cand = {}
+        for k, nm in enumerate(nombres):
+            if nm == "chorus":
+                cand.setdefault(grupos[k], []).append(k)
+        puntos = {g: sum(info[k]["repetidas"] * (segs[k][1] - segs[k][0]) for k in ks) for g, ks in cand.items()
+                  if len(ks) >= 2}
+        elegido = max(puntos, key=lambda g: (puntos[g], -cand[g][0])) if puntos else None
+        for k, nm in enumerate(nombres):
+            if nm == "chorus" and grupos[k] != elegido:
+                nombres[k] = "verse"
     if hay_letra and "chorus" in nombres:
         primer = nombres.index("chorus")
         for k in range(len(segs)):

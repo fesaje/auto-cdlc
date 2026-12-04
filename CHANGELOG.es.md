@@ -13,7 +13,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     ser todas "riff", una cada 8 compases. Salen de las partes que se repiten en la mezcla (armonía, timbre y
     volumen por compás) y de la letra sincronizada de LRCLIB: las líneas que vuelven a cantarse son el
     estribillo. Sin letra solo se ponen intro, riff y final. Los nombres son solo de la lista que reconoce el
-    juego, numerados por nombre (Verse 1, Verse 2...).
+    juego, numerados por nombre (Verse 1, Verse 2...). Solo una parte de la canción puede ser el estribillo:
+    la que más vuelve, al menos dos veces (primera medida del banco: en rock las estrofas también repiten
+    líneas y salían como estribillo); el preestribillo tiene que ser más corto que el estribillo.
   - Las frases empiezan donde empieza cada sección y luego cada 4 compases dentro de ella, así la dificultad
     dinámica y Riff Repeater siguen la forma de la canción. La vista previa del juego empieza 2 s antes del
     primer estribillo (sin estribillo, en el tramo con más energía, como antes). El informe tiene una línea

@@ -1174,6 +1174,9 @@ VARIANTES_SECCIONES = [
     {"kernel": 8}, {"min_compases": 8},
     {"letra_bonus": 0.0}, {"letra_bonus": 0.7},
     {"voz": 0.15}, {"voz": 0.4},
+    {"un_estribillo": False},                       # as in the first measure: every part with repeated lines is a chorus
+    {"un_estribillo": False, "letra_bonus": 0.7},
+    {"umbral": 0.45, "letra_bonus": 0.7},
 ]
 
 

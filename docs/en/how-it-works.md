@@ -99,7 +99,8 @@ called "riff", one every 8 bars. With `named`:
    and its extra bars sound like what comes after the other one (a prechorus run into its chorus), it's split
    there.
 4. Names, only from the list the game knows: with lyrics, a sung section whose lines are sung again is the
-   chorus and the others are verses (a short one always right before the chorus, prechorus; one that comes
+   chorus and the others are verses. Only one part can be the chorus, the one that comes back most (at least
+   twice), because in rock the verses repeat lines too (a short one always right before the chorus, prechorus; one that comes
    once, after a chorus, bridge). Unsung: intro before the first vocals, outro after the last, solo if long
    and unique, riff otherwise. Without lyrics on LRCLIB, only intro, riff and outro.
 
