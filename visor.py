@@ -847,6 +847,10 @@ class Visor(Screen):
 
     def on_unmount(self):
         self.parar()
+        try:
+            self.wav.unlink(missing_ok=True)       # also when the app is closed with the viewer open
+        except Exception:
+            pass
 
     # ----- apply / leave
     def action_aplicar(self):
