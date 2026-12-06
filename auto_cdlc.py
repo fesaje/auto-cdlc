@@ -933,6 +933,18 @@ def reparar_beats(beats):
     return np.array(out), puestos, quitados
 
 
+def precargar_modulos():
+    """Imports in the main thread what the beats thread and the bass separation both import. The first time,
+    two threads importing scipy at once can make Python stop one of them with "deadlock detected by
+    _ModuleLock('scipy.linalg.cython_lapack')" (a report from 0.8.5): the song then failed before starting."""
+    for nombre in ("scipy.linalg", "scipy.signal", "scipy.ndimage", "scipy.interpolate", "scipy.special",
+                   "scipy.fft", "torch", "audio_separator.separator"):
+        try:
+            __import__(nombre)
+        except Exception:
+            pass
+
+
 def detectar_beats(wav_mezcla):
     """Beats y activación de 'tiempo 1'. Beats: madmom (DBN, tempo 60-180), o Beat This! cuando madmom
     salta de tempo. Tiempo 1: Beat This! si cuenta el mismo pulso (o la mitad); si no, la red de compases
@@ -4186,6 +4198,7 @@ def procesar(ruta, salida, forzar):
         # Los beats solo dependen de la mezcla: se detectan en otro hilo mientras se separa el bajo
         # (las dos cosas tardan; a la vez se ahorra casi todo el tiempo de los beats)
         import threading
+        precargar_modulos()
         pulso = {}
 
         def _beats():
@@ -5071,6 +5084,16 @@ def version_wwise(exe):
     return int(m.group(1)) if m else None
 
 
+def texto_sin_wwise():
+    """Short reason for a song without .psarc because Wwise isn't installed, with what to do (shown per song,
+    in the log line, the report and the interface)."""
+    lanzador = "process.bat" if SISTEMA == "win" else "process.sh"
+    return T(f"Wwise no está instalado (hace falta 2019, 2021, 2022 o 2023, de "
+             f"https://ignition4.customsforge.com/tools/wwise); instálalo y ejecuta {lanzador} --rebuild",
+             f"Wwise isn't installed (2019, 2021, 2022 or 2023 is needed, from "
+             f"https://ignition4.customsforge.com/tools/wwise); install it and run {lanzador} --rebuild")
+
+
 def texto_wwise_no_valida():
     """Explains that the Wwise found is a version Rocksmith's tools can't use, and what to do."""
     vistas = ", ".join(f"{v or '?'} ({Path(r).parents[4] if len(Path(r).parents) > 4 else r})" for r, v in WWISE_NO_VALIDAS)
@@ -5200,9 +5223,13 @@ def compilar_psarc(proyecto, carpeta, wwise=None):
         if m:
             return [], T(f"Wwise {m.group(1)} no vale, hace falta 2019, 2021, 2022 o 2023",
                          f"Wwise {m.group(1)} won't work, it needs 2019, 2021, 2022 or 2023")
-        if "Could not find Wwise" in todo:
-            return [], T("no encuentro Wwise", "Wwise not found")
-        detalle = todo.strip().splitlines()
+        if re.search(r"Could not (?:find|locate) Wwise", todo):
+            return [], texto_sin_wwise()
+        # the real cause is the last ERROR line (the last line of the output is only the step it was in)
+        detalle = [l.strip() for l in todo.strip().splitlines() if l.strip()]
+        errores = [l for l in detalle if l.upper().startswith("ERROR")]
+        if errores:
+            return [], errores[-1].split(":", 1)[1].strip() if ":" in errores[-1] else errores[-1]
         return [], (detalle[-1] if detalle else f"código {r.returncode}")
     return rutas, None
 
@@ -6031,10 +6058,9 @@ def main():
         if COMPILAR and not WWISE and WWISE_NO_VALIDAS:
             log(T("AVISO: ", "WARNING: ") + texto_wwise_no_valida())
         elif COMPILAR and not WWISE:
-            log(T("AVISO: no encuentro Wwise (WwiseConsole.exe), así que no se podrán crear los .psarc.\n"
-                  "  Pon en config.txt, clave wwise, la carpeta de Wwise o la ruta de WwiseConsole.exe.",
-                  "WARNING: Wwise (WwiseConsole.exe) not found, so the .psarc files can't be built.\n"
-                  "  Set the wwise key in config.txt to the Wwise folder or to WwiseConsole.exe."))
+            log(T("AVISO: ", "WARNING: ") + texto_sin_wwise() + ".\n" +
+                T("  Si ya lo tienes en otra carpeta, pon en config.txt, clave wwise, esa carpeta o la ruta de WwiseConsole.exe.",
+                  "  If it's already in another folder, set the wwise key in config.txt to it or to WwiseConsole.exe."))
     if a.reempaquetar:
         sys.exit(reempaquetar(a.entradas, a.salida))
     if a.regenerar:

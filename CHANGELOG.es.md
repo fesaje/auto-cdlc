@@ -31,6 +31,14 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     `preparar.bat`, sin repetirlo). `banco.py sections` (`secciones.bat`) prueba en minutos el reparto fijo, el
     de nombres con y sin letra y varios umbrales sobre cualquier medida ya hecha, sin procesar audio (la letra
     se baja de LRCLIB una vez). `run --sections named` mide una tanda completa con nombres.
+  - Arreglos sacados de los informes enviados: si Wwise no está instalado, cada canción sin `.psarc` lo dice
+    ahora, con lo que hay que hacer (instalar Wwise 2019, 2021, 2022 o 2023 y ejecutar `process.bat --rebuild`),
+    en el registro, el informe y la interfaz. Antes salía como motivo la última línea de cdlc-pack ("Convirtiendo
+    audio con Wwise: …"), porque su mensaje dice "Could not locate Wwise" y solo se reconocía "Could not find".
+    Los demás fallos de cdlc-pack enseñan su línea `ERROR` en vez de la última línea de la salida.
+  - Una canción podía fallar al empezar con "deadlock detected by _ModuleLock('scipy.linalg.cython_lapack')": el
+    hilo de los beats y la separación del bajo importaban scipy a la vez. Ahora esos módulos se cargan antes de
+    arrancar el hilo.
 
 - **0.8.8** (roadmap 0.8, B2, cerrada como opción; 04-12-2026):
   - B2: `techniques = safe` o `all` (o `--techniques`, también en Ajustes) lee las técnicas de cómo se mueve

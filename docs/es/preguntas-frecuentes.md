@@ -97,7 +97,8 @@ las normas de CustomsForge.
 ## Problemas
 
 ### No se crea el `.psarc`
-Casi siempre es Wwise. El resumen final lista las canciones "sin .psarc" con el motivo. Hace falta Wwise
+Casi siempre es Wwise. El resumen final lista las canciones "sin .psarc" con el motivo; "Wwise no está
+instalado" quiere decir que no se ha encontrado ninguno (el proyecto `.rs2dlc` se crea igual). Hace falta Wwise
 2019, 2021, 2022 o 2023: **la 2024 y posteriores no valen**, y el Audiokinetic Launcher instala por defecto
 la más nueva. Instala también la 2023.1 desde el Launcher (pueden convivir) y auto-cdlc usará esa. Si está
 en otra unidad, pon su carpeta en `wwise` en `config.txt`. Después, `process.bat --rebuild` sin nada más

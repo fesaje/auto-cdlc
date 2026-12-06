@@ -535,8 +535,11 @@ class AutoCdlc(App):
                             "[yellow]Warning: .psarc files can't be built (cdlc-pack missing or disabled); "
                             "only the projects will be rewritten.[/yellow]"))
         elif c.COMPILAR and not c.WWISE:
-            self.escribir(T("[yellow]Aviso: no encuentro Wwise; no se podrán crear .psarc.[/yellow]",
-                            "[yellow]Warning: Wwise not found; .psarc files can't be built.[/yellow]"))
+            self.escribir("[yellow]" + T("Aviso: ", "Warning: ") + (
+                c.texto_wwise_no_valida() if c.WWISE_NO_VALIDAS else
+                c.texto_sin_wwise() + T(". Hasta entonces, cada canción deja el proyecto .rs2dlc, pero no el .psarc.",
+                                        ". Until then, each song leaves the .rs2dlc project but no .psarc."))
+                + "[/yellow]")
         # songs and input files are read in the background, so the window shows up at once and the line at the
         # bottom says what is being read (with hundreds of songs this takes a while)
         self._giro, self._texto_carga = 0, T("Cargando…", "Loading…")

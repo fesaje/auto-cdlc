@@ -30,6 +30,14 @@ files: code, configuration, README and installers.
     out, without running it again). `banco.py sections` (`secciones.bat`) tries in minutes the fixed layout,
     the named one with and without lyrics and several thresholds on any run already made, without processing
     audio (the lyrics are downloaded from LRCLIB once). `run --sections named` measures a full batch with names.
+  - Fixes from the submitted reports: when Wwise isn't installed, each song without `.psarc` now says so and
+    what to do (install Wwise 2019, 2021, 2022 or 2023 and run `process.bat --rebuild`), in the log, the report
+    and the interface. Before, the reason shown was the last line of cdlc-pack ("Convirtiendo audio con Wwise:
+    …"), because its message says "Could not locate Wwise" and only "Could not find" was recognised. Other
+    cdlc-pack failures show their `ERROR` line instead of the last line of output.
+  - A song could fail at the start with "deadlock detected by _ModuleLock('scipy.linalg.cython_lapack')": the
+    beats thread and the bass separation imported scipy at the same time. Those modules are now loaded before
+    the thread starts.
 
 - **0.8.8** (roadmap 0.8, B2, closed as an option; 04-12-2026):
   - B2: `techniques = safe` or `all` (or `--techniques`, also in Settings) reads techniques from how the pitch
