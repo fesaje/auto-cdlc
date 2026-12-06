@@ -36,7 +36,13 @@ async function avisarTelegram(env, datos, clave) {
   if (!env.TELEGRAM_TOKEN || !env.TELEGRAM_CHAT_ID) return;
   const c = datos.cancion || {};
   const ok = c.estado === "ok";
-  const texto = datos.tipo === "sistema" ? textoSistema(datos) : [
+  // correcciones del visor de tablatura (tipo "correcciones", desde la 0.9.0): compases marcados como mal y notas cambiadas
+  const texto = datos.tipo === "sistema" ? textoSistema(datos) : datos.tipo === "correcciones" ? [
+    `✏️ auto-cdlc ${datos.version || "?"} · CORRECCIONES`,
+    String(c.archivo || "?").slice(0, 200),
+    String(c.resumen || "").slice(0, 300),
+    `instalación ${String(datos.instalacion || "?").slice(0, 8)} · ${datos.idioma || "?"}`,
+  ].join("\n") : [
     `${ok ? "🎸" : "⚠️"} auto-cdlc ${datos.version || "?"} · ${ok ? "OK" : "ERROR"}`,
     String(c.archivo || "?").slice(0, 200),
     String(c.resumen || "").slice(0, 300),
@@ -80,7 +86,8 @@ async function recibir(request, env, ctx) {
 
   const ahora = new Date();
   const dia = ahora.toISOString().slice(0, 10);
-  const prefijo = datos.tipo === "sistema" ? `sistema-${String(datos.etapa || "x").replace(/[^a-z]/gi, "")}_` : "";
+  const prefijo = datos.tipo === "sistema" ? `sistema-${String(datos.etapa || "x").replace(/[^a-z]/gi, "")}_`
+    : datos.tipo === "correcciones" ? "correcciones_" : "";
   const clave = `envios/${dia}/${prefijo}${ahora.toISOString().replace(/[:.]/g, "-")}_${crypto.randomUUID().slice(0, 8)}.json.gz`;
   await env.ENVIOS.put(clave, cuerpo, {
     httpMetadata: { contentType: "application/gzip" },

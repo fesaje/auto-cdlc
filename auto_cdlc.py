@@ -6283,8 +6283,182 @@ def leer_cancion(carpeta):
             "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists()}
 
 
+# ---------------- corrections from the tab viewer (roadmap A2+A3) ----------------
+# Saved in analisis.json under "correcciones"; the original "tab" is never changed, so every correction can be
+# undone and the marked bars can be sent as labelled data. Indices are those of the original tab.
+#   notas:     {"<note index>": {"p": pitch, "c": GP string (1 = highest), "f": fret}} or {"borrar": true}
+#   mover:     {"<bar index>": sixteenths}  the bar's notes moved earlier (<0) or later (>0)
+#   mal:       [bar index, ...]             bars the player marked as wrong
+#   secciones: [{"compas": bar index, "nombre": name}, ...]  sections named by hand (None/absent: automatic)
+#   sin_aplicar: true while the XML and the .psarc don't have them yet
+# Bar index = position in compases (0 = the empty COUNT bar), the same numbering minus one as the .gp5 and the
+# per-bar map (bar k of the report = index k - 1).
+SECCIONES_A_MANO = ("intro", "verse", "prechorus", "chorus", "bridge", "solo", "riff", "outro")
+
+
+def compas_de_slot(compases, s):
+    """Index in compases of the bar a sixteenth (grid slot, without the COUNT) falls in."""
+    import bisect
+    return max(0, bisect.bisect_right([b for b, _ in compases], s / 4 + 4) - 1)
+
+
+def cuerdas_gp(cuerdas):
+    """Open-string pitch of each Guitar Pro string number (1 = highest), from cuerdas (low to high)."""
+    return {k + 1: o for k, o in enumerate(reversed(list(cuerdas)))}
+
+
+def nota_otra_octava(p, cuerda, traste, cuerdas, d):
+    """The note an octave up (d = 1) or down (d = -1) where the hand is: on the string whose fret is closest to
+    the current one (the usual octave shape, two strings over), the same string on a tie. None if it doesn't fit."""
+    abiertas = cuerdas_gp(cuerdas)
+    p2 = p + 12 * d
+    opciones = [(abs(p2 - o - traste), abs(c - cuerda), c, p2 - o) for c, o in abiertas.items()
+                if 0 <= p2 - o <= TRASTE_MAX]
+    if not opciones:
+        return None
+    _, _, c, f = min(opciones)
+    return p2, c, f
+
+
+def nota_otra_cuerda(p, cuerda, cuerdas, d):
+    """The same note on the next higher string (d = -1, GP numbers go down) or lower string (d = 1). None if it
+    doesn't fit there."""
+    abiertas = cuerdas_gp(cuerdas)
+    c2 = cuerda + d
+    if c2 not in abiertas or not 0 <= p - abiertas[c2] <= TRASTE_MAX:
+        return None
+    return p, c2, p - abiertas[c2]
+
+
+def aplicar_correcciones(tab, compases, corr, tecnicas=None, micro=None):
+    """The tab with the viewer's corrections. Returns (tab, techniques, micro): the techniques (B2) and soft
+    positions (B7) follow moved notes and are dropped for changed or deleted notes and the note before them."""
+    tecnicas, micro = tecnicas or {}, micro or {}
+    if not corr:
+        return [list(n) for n in tab], dict(tecnicas), dict(micro)
+    notas = corr.get("notas") or {}
+    mover = {int(k): int(v) for k, v in (corr.get("mover") or {}).items() if int(v)}
+    tocadas = {int(k) for k in notas}
+    out, tec, mic = [], {}, {}
+    for i, (s0, s1, p, cu, f) in enumerate(tab):
+        e = notas.get(str(i)) or {}
+        if e.get("borrar"):
+            continue
+        if "p" in e:
+            p, cu, f = int(e["p"]), int(e["c"]), int(e["f"])
+        k = mover.get(compas_de_slot(compases, s0), 0)
+        if s0 + k < 0:
+            k = -s0
+        limpia = i not in tocadas and (i + 1) not in tocadas
+        if s0 in tecnicas and limpia:
+            tec[s0 + k] = tecnicas[s0]
+        if s0 in micro and limpia and not k:
+            mic[s0] = micro[s0]
+        out.append([s0 + k, s1 + k, p, cu, f, bool(k)])
+    # a moved bar: same start as another note -> the moved one stays; overlaps -> the earlier note is cut
+    out.sort(key=lambda n: (n[0], not n[5]))
+    unicas = []
+    for n in out:
+        if unicas and unicas[-1][0] == n[0]:
+            if n[5] or not unicas[-1][5]:
+                continue
+        unicas.append(n)
+    for a, b in zip(unicas, unicas[1:]):
+        if (a[5] or b[5]) and a[1] > b[0]:
+            a[1] = max(a[0] + 1, b[0])
+    return [n[:5] for n in unicas], tec, mic
+
+
+def secciones_de_correcciones(corr, compases):
+    """The hand-named sections as the XML writer takes them (estructura["secciones"]), or None. A first section
+    that doesn't start at the first bar gets a "riff" before it (the game needs a section from the start)."""
+    secs = (corr or {}).get("secciones")
+    if not secs:
+        return None
+    out = sorted(({"compas": int(s["compas"]), "beat": int(compases[int(s["compas"])][0]), "nombre": s["nombre"]}
+                  for s in secs if 1 <= int(s["compas"]) < len(compases) and s.get("nombre") in NOMBRES_SECCION),
+                 key=lambda s: s["compas"])
+    if not out:
+        return None
+    if out[0]["compas"] > 1:
+        out.insert(0, {"compas": 1, "beat": int(compases[1][0]), "nombre": "riff"})
+    return out
+
+
+def resumen_correcciones(corr):
+    """Counts for messages: (changed notes, deleted notes, moved bars, bars marked wrong, named sections)."""
+    corr = corr or {}
+    notas = (corr.get("notas") or {}).values()
+    return (sum(1 for e in notas if "p" in e), sum(1 for e in notas if e.get("borrar")),
+            sum(1 for v in (corr.get("mover") or {}).values() if int(v)), len(corr.get("mal") or []),
+            len(corr.get("secciones") or []))
+
+
+def guardar_correcciones(carpeta, corr):
+    """Saves the viewer's corrections in analisis.json as not applied yet (any regeneration applies them)."""
+    import json
+    ruta = Path(carpeta) / ANALISIS
+    an = json.loads(ruta.read_text(encoding="utf-8"))
+    corr = {k: v for k, v in (corr or {}).items() if v and k != "sin_aplicar"}
+    an["correcciones"] = {**corr, "sin_aplicar": True} if corr else (
+        {"sin_aplicar": True} if an.get("correcciones") else None)
+    guardar_analisis(carpeta, an)
+
+
+def texto_correcciones(corr):
+    cambiadas, borradas, movidos, mal, secs = resumen_correcciones(corr)
+    partes = []
+    if cambiadas:
+        partes.append(T(f"{cambiadas} notas cambiadas", f"{cambiadas} notes changed"))
+    if borradas:
+        partes.append(T(f"{borradas} notas quitadas", f"{borradas} notes removed"))
+    if movidos:
+        partes.append(T(f"{movidos} compases movidos", f"{movidos} bars moved"))
+    if mal:
+        partes.append(T(f"{mal} compases marcados como mal", f"{mal} bars marked wrong"))
+    if secs:
+        partes.append(T(f"{secs} secciones con nombre", f"{secs} named sections"))
+    return ", ".join(partes) or T("ninguna", "none")
+
+
+def enviar_correcciones(carpeta):
+    """Uploads the corrections and the bars marked wrong of a song (labelled data to improve the detection):
+    the original tab, the corrections, the bars and the diagnosis. Never the audio. Saved for later if the
+    server can't be reached. Returns True if sent or queued."""
+    import json, gzip, platform
+    if not ENVIOS_URL:
+        return False
+    carpeta = Path(carpeta)
+    try:
+        an = json.loads((carpeta / ANALISIS).read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    corr = an.get("correcciones") or {}
+    if not any(resumen_correcciones(corr)):
+        return False
+    datos = {"programa": "auto-cdlc", "tipo": "correcciones", "version": VERSION, "idioma": IDIOMA,
+             "instalacion": id_instalacion(), "sistema": platform.platform(),
+             "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"),
+             "cancion": {"archivo": carpeta.name, "estado": "correcciones", "resumen": texto_correcciones(corr),
+                         "version_procesada": an.get("version")},
+             "correcciones": corr,
+             "analisis": {k: an.get(k) for k in ("tab", "compases", "completo", "cuerdas", "cents", "bpm", "pad",
+                                                  "estructura", "tecnicas_modo", "dd_modo")}}
+    try:
+        if (carpeta / "diagnostico.json").exists():
+            datos["cancion"]["diagnostico"] = (carpeta / "diagnostico.json").read_text(encoding="utf-8")
+        cuerpo = gzip.compress(_anonimizar(json.dumps(datos, ensure_ascii=False, default=str)).encode("utf-8"))
+    except Exception:
+        return False
+    try:
+        _post_envio(cuerpo)
+        return True
+    except Exception:
+        return _guardar_pendiente(cuerpo)
+
+
 def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True,
-              sin_bajo=None):
+              sin_bajo=None, correcciones=None):
     """Rewrites a processed song's arrangement and project with other settings and rebuilds its .psarc,
     without analysing the audio again (seconds instead of minutes).
       tono:       bass_tone value (auto, clean, overdrive... or an official tone name)
@@ -6294,6 +6468,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
       dd_inicial: starting difficulty in %                                           [needs analisis.json]
       sin_bajo:   True / False: add or remove the no-bass version (adding it separates the song again
                   when it has no _nobass.ogg). None: keep it as it is (and rebuild it along with the song)
+      correcciones: the tab viewer's corrections (see aplicar_correcciones), saved in analisis.json; {} removes
+                  them. Saved corrections not applied yet are applied by any regeneration  [needs analisis.json]
     Returns (psarc_paths, error, changes)."""
     import json, re as _re
     global PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE
@@ -6301,13 +6477,18 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
     if info is None:
         return [], T("no hay proyecto .rs2dlc en esa carpeta", "no .rs2dlc project in that folder"), []
     carpeta, proyecto, an = info["carpeta"], info["datos"], info["analisis"]
-    if (simple != "igual" or dd_inicial is not None) and an is None:
+    if (simple != "igual" or dd_inicial is not None or correcciones is not None) and an is None:
         return [], T("esta canción se procesó con una versión anterior a la 0.5.1: para cambiar el arreglo "
                      "simplificado o la dificultad hay que volver a procesarla (--force)",
                      "this song was processed with a version older than 0.5.1: to change the simplified "
                      "arrangement or the difficulty it has to be processed again (--force)"), []
     cambios = []
     DIAG.clear()
+    if correcciones is not None:
+        corr = {k: v for k, v in correcciones.items() if v and k != "sin_aplicar"}
+        an["correcciones"] = {**corr, "sin_aplicar": True} if corr else None
+        cambios.append(T("correcciones: ", "corrections: ") + texto_correcciones(corr))
+    corregir = an is not None and bool((an.get("correcciones") or {}).get("sin_aplicar") or correcciones is not None)
     meta = (an or {}).get("meta") or {"artista": proyecto["ArtistName"]["Value"], "titulo": proyecto["Title"]["Value"]}
     if pua is None:
         pua = info["pua"]
@@ -6323,7 +6504,7 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         velocidad = round(min(5.0, max(0.5, float(velocidad))), 2)
         cambios.append(T(f"velocidad: {velocidad}", f"scroll speed: {velocidad}"))
     nombre = info["proyecto"].stem
-    if an is not None and (simple != "igual" or dd_inicial is not None or pua != info["pua"]):
+    if an is not None and (simple != "igual" or dd_inicial is not None or pua != info["pua"] or corregir):
         # rewrite the XMLs from the saved analysis with the new settings
         guardados = PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE
         try:
@@ -6331,21 +6512,50 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             DD_INICIAL = float(dd_inicial) if dd_inicial is not None else float(an.get("dd_inicial") or 0)
             ARREGLO_SIMPLE = an.get("arreglo_simple") if simple == "igual" else simple
             completo = np.array(an["completo"]); compases = [tuple(c) for c in an["compases"]]
-            tab = [tuple(n) for n in an["tab"]]
-            MICRO.clear()
-            MICRO.update({int(k): tuple(v) for k, v in (an.get("micro") or {}).items()})
-            TECNICAS.clear()
-            TECNICAS.update({int(k): v for k, v in (an.get("tecnicas") or {}).items()})
+            # the viewer's corrections (A2+A3) go on top of the analysed tab, which is kept as it was
+            corr = an.get("correcciones") or {}
+            tab, tec, mic = aplicar_correcciones([tuple(n) for n in an["tab"]], compases, corr,
+                                                 {int(k): v for k, v in (an.get("tecnicas") or {}).items()},
+                                                 {int(k): tuple(v) for k, v in (an.get("micro") or {}).items()})
+            tab = [tuple(n) for n in tab]
+            MICRO.clear(); MICRO.update(mic)
+            TECNICAS.clear(); TECNICAS.update(tec)
+            secs_mano = secciones_de_correcciones(corr, compases)
+            estructura = {"secciones": secs_mano} if secs_mano else an.get("estructura")
             xml_path = carpeta / f"{nombre}_bass_RS2.xml"
             escribir_xml_rs(xml_path, completo, compases, tab, an["cuerdas"], an["cents"], pua, meta,
-                            an["duracion_ogg"], estructura=an.get("estructura"))
+                            an["duracion_ogg"], estructura=estructura)
+            if corregir:
+                tempos = [int(round(60 / np.mean(np.diff(completo[b:b + n + 1])))) for b, n in compases]
+                try:
+                    escribir_gp5(carpeta / f"{nombre}.gp5", tab, compases, tempos, meta["artista"], meta["titulo"],
+                                 an["cuerdas"])
+                except Exception as ex:
+                    log(T(f"  Aviso: no se pudo reescribir el .gp5: {ex}", f"  Warning: couldn't rewrite the .gp5: {ex}"))
+                # preview at the first hand-named chorus; back where it was when those sections go
+                inicio = inicio_preview(estructura, completo, an["duracion_ogg"]) if secs_mano else None
+                if inicio is None and an.get("inicio_preview_antes") is not None:
+                    inicio = float(an["inicio_preview_antes"])
+                if (inicio is not None and (carpeta / f"{nombre}.ogg").exists()
+                        and abs(inicio - float(an.get("inicio_preview") or 0)) > 0.05):
+                    an.setdefault("inicio_preview_antes", an.get("inicio_preview"))
+                    an["inicio_preview"] = escribir_preview(carpeta / f"{nombre}.ogg", carpeta / f"{nombre}_preview.ogg",
+                                                            an["duracion_ogg"], inicio)
+                    cambios.append(T("vista previa en el estribillo", "preview at the chorus") if secs_mano else
+                                   T("vista previa como estaba", "preview back where it was"))
+                if not secs_mano:
+                    an.pop("inicio_preview_antes", None)
+                if an.get("correcciones"):
+                    an["correcciones"]["sin_aplicar"] = False
+                    if correcciones is None:
+                        cambios.append(T("correcciones aplicadas: ", "corrections applied: ") + texto_correcciones(corr))
             xml_simple = None
             if ARREGLO_SIMPLE is not None:
                 tab_s = tab_simplificada(tab, compases, completo, ARREGLO_SIMPLE)
                 if 8 <= len(tab_s) <= 0.85 * len(tab):
                     xml_simple = carpeta / f"{nombre}_bass2_RS2.xml"
                     escribir_xml_rs(xml_simple, completo, compases, tab_s, an["cuerdas"], an["cents"], pua,
-                                    meta, an["duracion_ogg"], principal=False, estructura=an.get("estructura"))
+                                    meta, an["duracion_ogg"], principal=False, estructura=estructura)
             if xml_simple is None and (carpeta / f"{nombre}_bass2_RS2.xml").exists():
                 (carpeta / f"{nombre}_bass2_RS2.xml").unlink()
             if dd_inicial is not None:

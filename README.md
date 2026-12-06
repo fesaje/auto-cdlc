@@ -31,7 +31,7 @@ uploaded anywhere.
 | 🎼 **Bass tab** with **dynamic difficulty**, up to 10 levels per phrase, like official songs | 🐢 A **simplified arrangement** ("Alt. Bass") to warm up: one note per bar, half bar, beat or eighth |
 | 🎛️ The **amp tone**: the official one when the artist has DLC, or the one you choose per album | 🎤 **On-screen lyrics**, **album art**, album and year, when they can be found |
 | 🎚️ The **tuning** (E, Eb, Drop D, D… down to BEAD, also for 5-string basses) and a **fingering** that keeps your hand still | 📦 A ready **`.psarc`**, built without opening DLC Builder, straight into Rocksmith's `dlc` folder |
-| 🖥️ A **text interface** to browse your songs, launch batches and change settings | ✏️ **Retouch in seconds** (tone, pick, scroll speed, difficulty) without analysing again |
+| 🖥️ A **text interface** to browse your songs, launch batches and change settings | ✏️ A **tab viewer** that plays along with the song, to **correct** notes and bars and name the sections; and **retouch in seconds** (tone, pick, scroll speed, difficulty) without analysing again |
 | 🔇 An optional **no-bass version** of each song, to play the bass line with the band | 🗺️ A **bar-by-bar map** of where the tab may be wrong, and how demanding each phrase is |
 | ✅ A **reliability rating** for every song, and the ones worth checking listed apart | 🔄 **Self-updating**, in English and Spanish |
 

@@ -7,7 +7,17 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.9.0** (unreleased; roadmap 0.9, A12, closed as an option):
+- **0.9.0** (unreleased; roadmap 0.9, A12, closed as an option, and A2+A3, in progress):
+  - A2+A3: **tab viewer** in the interface (key **v** or Enter in Songs). It shows the tab bar by bar with
+    the sections and the bars worth checking, and plays the song from any bar with the tab's bass on top
+    while the cursor follows the note that's playing (with the system's player, no new dependencies).
+    Corrections: a note an octave up or down, on another string or removed; a whole bar a sixteenth earlier
+    or later; a bar marked "this is wrong"; and the sections named by hand (the idea noted after closing A12:
+    the phrases and the preview use A12's code). They are saved in `analisis.json` without touching the
+    analysed tab (everything can be undone) and **g** rewrites the arrangement, the `.gp5` and the `.psarc` in
+    seconds. `--regenerate` and retouches apply any pending ones too. When applying, the corrections and the
+    marked bars can be sent anonymously with the original tab (never the audio), as data to improve the
+    detection.
   - A12: with `sections = named` (or `--sections named`, also in Settings) the sections in Riff Repeater and
     Learn a Song have names (intro, verse, prechorus, chorus, bridge, solo, riff, outro) instead of all being
     "riff", one every 8 bars. They come from the parts that repeat in the mix (harmony, timbre and loudness per

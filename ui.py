@@ -4,7 +4,8 @@ ui.py - Text interface for auto-cdlc (launched by auto-cdlc.bat).
 Three tabs:
   Songs     processed songs with their reliability, tempo, tuning, tone...; retouch them (tone, pick,
             scroll speed, simplified arrangement, starting difficulty) and rebuild the .psarc in seconds,
-            open their folder or listen to the click / A-B tracks.
+            open their folder or listen to the click / A-B tracks. v (or Enter) opens the tab viewer
+            (visor.py): play along, fix notes and bars, name the sections.
   Batch     pick songs from 'input', choose the settings and process them, watching the progress.
   Settings  edit config.txt with proper fields.
 
@@ -410,6 +411,7 @@ class AutoCdlc(App):
     """
     BINDINGS = [
         Binding("q", "quit", T("Salir", "Quit")),
+        Binding("v", "visor", T("Ver tablatura", "View tab")),
         Binding("e", "retocar", T("Retocar", "Retouch")),
         Binding("b", "reempaquetar", T("Crear .psarc", "Build .psarc")),
         Binding("o", "carpeta", T("Abrir carpeta", "Open folder")),
@@ -433,6 +435,16 @@ class AutoCdlc(App):
         self.solo_marcadas = False
         c.log = self._log_hilo           # messages from auto_cdlc go to the log panel, not to the terminal
         self.sub_title = f"{c.VERSION}"
+
+    def _q(self, *args):
+        """query_one on the main screen (songs, batch, settings), also while the tab viewer is on top."""
+        return self.screen_stack[0].query_one(*args)
+
+    def check_action(self, action, parameters):
+        # the song keys (retouch, build, open folder...) are the main screen's: not while the viewer is open
+        if len(self.screen_stack) > 1 and action not in ("quit",):
+            return False
+        return True
 
     # ----- layout
     def compose(self) -> ComposeResult:
@@ -520,15 +532,15 @@ class AutoCdlc(App):
 
     def on_mount(self):
         self.cargar_ajustes()
-        self.query_one("#t-dd", Input).value = f"{float(self.conf.get('start_difficulty', 0) or 0):.0f}"
+        self._q("#t-dd", Input).value = f"{float(self.conf.get('start_difficulty', 0) or 0):.0f}"
         s = c._traducir("simple_arrangement", self.conf.get("simple_arrangement", "beat"))[1].lower()
         if s in SIMPLE:
-            self.query_one("#t-simple", Select).value = s
+            self._q("#t-simple", Select).value = s
         envio = c._traducir("send_results", self.conf.get("send_results", "ask"))[1].lower()
-        self.query_one("#t-enviar", Switch).value = envio != "no"
+        self._q("#t-enviar", Switch).value = envio != "no"
         sep = self.conf.get("separation_model", "auto").strip().lower()
         if sep in ("auto", "mdx"):
-            self.query_one("#t-sep", Select).value = sep
+            self._q("#t-sep", Select).value = sep
         if not c.COMPILAR:
             self.escribir(T("[yellow]Aviso: no se pueden crear .psarc (falta cdlc-pack o está desactivado); "
                             "se reescribirán solo los proyectos.[/yellow]",
@@ -548,7 +560,7 @@ class AutoCdlc(App):
 
     def _girar_carga(self):
         self._giro = (self._giro + 1) % len(GIRO)
-        self.query_one("#carga", Static).update(f"{GIRO[self._giro]} {self._texto_carga}")
+        self._q("#carga", Static).update(f"{GIRO[self._giro]} {self._texto_carga}")
 
     def _aviso_carga(self, texto):
         self._texto_carga = texto
@@ -578,11 +590,12 @@ class AutoCdlc(App):
 
     def _fin_carga(self):
         self._reloj_carga.stop()
-        self.query_one("#carga", Static).display = False
+        self._q("#carga", Static).display = False
 
     # ----- log helpers
     def escribir(self, texto):
-        self.query_one("#registro", RichLog).write(texto)
+        # the songs screen's log, also while the tab viewer (another screen) is on top
+        self.screen_stack[0].query_one("#registro", RichLog).write(texto)
 
     def _log_hilo(self, msg):
         if threading.current_thread() is threading.main_thread():
@@ -597,10 +610,10 @@ class AutoCdlc(App):
 
     def pintar_tabla(self):
         """Fills the table with the songs that pass the filter, in the chosen order, keeping the selection."""
-        t = self.query_one("#tabla", DataTable)
+        t = self._q("#tabla", DataTable)
         antes = self.fila_actual()
         antes = antes["carpeta"] if antes else None
-        palabras = normal(self.query_one("#filtro", Input).value).split()
+        palabras = normal(self._q("#filtro", Input).value).split()
         filas = [f for f in self.todas if coincide(f, palabras)]
         if self.filtro_tanda:                              # "Show in Songs" after a batch
             filas = [f for f in filas if normal(f["titulo"]) in self.filtro_tanda]
@@ -628,10 +641,10 @@ class AutoCdlc(App):
             t.move_cursor(row=pos)
             self.mostrar(self.filas[pos])
         elif self.todas:
-            self.query_one("#informe", Static).update(T("Ninguna canción coincide con el filtro.",
+            self._q("#informe", Static).update(T("Ninguna canción coincide con el filtro.",
                                                         "No song matches the filter."))
         else:
-            self.query_one("#informe", Static).update(T("Todavía no hay canciones procesadas en output.",
+            self._q("#informe", Static).update(T("Todavía no hay canciones procesadas en output.",
                                                         "No processed songs in output yet."))
         n = len(self.filas)
         self.sub_title = f"{c.VERSION} · " + (T(f"{n} canciones", f"{n} songs") if n == len(self.todas)
@@ -646,23 +659,23 @@ class AutoCdlc(App):
 
     @on(Input.Submitted, "#filtro")
     def _filtro_hecho(self, ev):
-        self.query_one("#tabla", DataTable).focus()
+        self._q("#tabla", DataTable).focus()
 
     def action_quitar_filtro(self):
         if self.filtro_tanda:
             self.filtro_tanda = None
             self.pintar_tabla()
-        filtro = self.query_one("#filtro", Input)
+        filtro = self._q("#filtro", Input)
         if filtro.value:
             filtro.value = ""
-        self.query_one("#tabla", DataTable).focus()
+        self._q("#tabla", DataTable).focus()
 
     def action_filtrar(self):
-        if self.query_one("TabbedContent").active == "tab-tanda":
-            self.query_one("#tanda-filtro", Input).focus()
+        if self._q("TabbedContent").active == "tab-tanda":
+            self._q("#tanda-filtro", Input).focus()
             return
-        self.query_one("TabbedContent").active = "tab-canciones"
-        self.query_one("#filtro", Input).focus()
+        self._q("TabbedContent").active = "tab-canciones"
+        self._q("#filtro", Input).focus()
 
     @on(DataTable.HeaderSelected, "#tabla")
     def _ordenar(self, ev):
@@ -675,7 +688,7 @@ class AutoCdlc(App):
         self.pintar_tabla()
 
     def fila_actual(self):
-        t = self.query_one("#tabla", DataTable)
+        t = self._q("#tabla", DataTable)
         if not self.filas or t.cursor_row is None or t.cursor_row >= len(self.filas):
             return None
         return self.filas[t.cursor_row]
@@ -684,6 +697,13 @@ class AutoCdlc(App):
         texto = ""
         if f["motivos"]:
             texto += "[yellow]" + T("Revisar: ", "Check: ") + ", ".join(f["motivos"]) + "[/yellow]\n\n"
+        corr = (f["info"]["analisis"] or {}).get("correcciones") or {}
+        if any(c.resumen_correcciones(corr)):
+            texto += (T("[cyan]Correcciones del visor: [/cyan]", "[cyan]Viewer corrections: [/cyan]")
+                      + c.texto_correcciones(corr)
+                      + (T(" [yellow](sin aplicar: ábrela con v y pulsa g)[/yellow]",
+                           " [yellow](not applied: open it with v and press g)[/yellow]")
+                         if corr.get("sin_aplicar") else "") + "\n\n")
         mapa = mapa_compases((f["info"]["diag"] or {}).get("compases_dudosos"))
         if mapa:
             texto += mapa + "\n\n"
@@ -691,7 +711,7 @@ class AutoCdlc(App):
         if inf.exists():
             from rich.markup import escape
             texto += escape(inf.read_text(encoding="utf-8", errors="replace"))
-        self.query_one("#informe", Static).update(texto)
+        self._q("#informe", Static).update(texto)
 
     @on(DataTable.RowHighlighted, "#tabla")
     def _resaltada(self, ev):
@@ -724,6 +744,28 @@ class AutoCdlc(App):
 
     def action_ab(self):
         self._abrir_mp3("_AB")
+
+    @on(DataTable.RowSelected, "#tabla")
+    def _elegida(self, ev):
+        self.action_visor()
+
+    def action_visor(self):
+        """Opens the tab viewer (A2+A3) on the selected song."""
+        f = self.fila_actual()
+        if f is None or self._q("TabbedContent").active != "tab-canciones":
+            return
+        if not f["completo"]:
+            self.notify(T("Esta canción se procesó con una versión anterior a la 0.5.1: vuelve a procesarla para verla",
+                          "This song was processed with a version older than 0.5.1: process it again to view it"),
+                        severity="warning")
+            return
+        from visor import Visor
+        try:
+            pantalla = Visor(f)
+        except Exception as ex:
+            self.notify(T(f"No se puede abrir: {ex}", f"Can't open it: {ex}"), severity="error")
+            return
+        self.push_screen(pantalla, lambda _: self.cargar_canciones())
 
     def action_retocar(self):
         f = self.fila_actual()
@@ -763,7 +805,7 @@ class AutoCdlc(App):
         self.pintar_arbol(reconstruir=True)
 
     def pintar_arbol(self, reconstruir=False):
-        arbol = self.query_one("#arbol", ArbolTanda)
+        arbol = self._q("#arbol", ArbolTanda)
         if reconstruir:
             antes = arbol.cursor_node.data if arbol.cursor_node is not None and arbol.cursor_node.data else {}
             antes = antes.get("item") or (antes.get("grupo") or [None])[0]
@@ -801,7 +843,7 @@ class AutoCdlc(App):
     def separacion_completa(self):
         """Whether the batch will use the full separation (MDX and Demucs): the batch option or config.txt."""
         try:
-            v = self.query_one("#t-sep", Select).value
+            v = self._q("#t-sep", Select).value
         except Exception:
             v = ""
         return (v or self.conf.get("separation_model", "auto").strip().lower() or "auto") == "auto"
@@ -813,7 +855,7 @@ class AutoCdlc(App):
     def actualizar_resumen(self):
         marcadas = [i for i in self.items if i["marcada"]]
         n = {k: sum(1 for i in self.items if i["estado"] == k) for k in ESTADOS}
-        self.query_one("#tanda-cabecera", Label).update(
+        self._q("#tanda-cabecera", Label).update(
             T("[b]CANCIONES EN INPUT[/b]\u00a0 ", "[b]SONGS IN INPUT[/b]\u00a0 ") + f"({len(self.items)} · " +
             ", ".join(f"{v} {T(*(ESTADOS if v == 1 else ESTADOS_PLURAL)[k])}" for k, v in n.items() if v) + ")" +
             (T(f"  · se ven {len(self.visibles())}", f"  · showing {len(self.visibles())}")
@@ -836,8 +878,8 @@ class AutoCdlc(App):
                 txt += T(f" ({nuevas} nuevas, {len(marcadas) - nuevas} se repiten)",
                          f" ({nuevas} new, {len(marcadas) - nuevas} redone)")
             txt += T(" · unos ", " · about ") + c.duracion_txt(seg)
-        self.query_one("#tanda-resumen", Label).update(txt)
-        self.query_one("#t-empezar", Button).disabled = not marcadas
+        self._q("#tanda-resumen", Label).update(txt)
+        self._q("#t-empezar", Button).disabled = not marcadas
 
     def marcar_nodo(self, nodo):
         d = nodo.data or {}
@@ -853,7 +895,7 @@ class AutoCdlc(App):
 
     def visibles(self):
         """Songs the tree shows: those matching the batch filter and, with "Only ticked" on, the ticked ones."""
-        palabras = normal(self.query_one("#tanda-filtro", Input).value).split()
+        palabras = normal(self._q("#tanda-filtro", Input).value).split()
         return [i for i in self.items
                 if (not self.solo_marcadas or i["marcada"])
                 and all(p in normal(f"{i['artista']} {i['album']} {i['titulo']}") for p in palabras)]
@@ -867,7 +909,7 @@ class AutoCdlc(App):
 
     def action_ver_marcadas(self):
         self.solo_marcadas = not self.solo_marcadas
-        self.query_one("#m-ver-marcadas", Button).set_class(self.solo_marcadas, "activo")
+        self._q("#m-ver-marcadas", Button).set_class(self.solo_marcadas, "activo")
         self.pintar_arbol(reconstruir=True)
 
     @on(Button.Pressed, "#m-ver-marcadas")
@@ -880,7 +922,7 @@ class AutoCdlc(App):
 
     @on(Input.Submitted, "#tanda-filtro")
     def _tanda_filtro_hecho(self, ev):
-        self.query_one("#arbol", ArbolTanda).focus()
+        self._q("#arbol", ArbolTanda).focus()
 
     def action_marcar_todas(self):
         self._marcar(lambda i: True)
@@ -926,37 +968,37 @@ class AutoCdlc(App):
             return
         orden = [sys.executable, str(c.AQUI / "auto_cdlc.py"), "--no-questions", "--no-update",
                  *[str(i["ruta"]) for i in marcadas]]
-        dd = self.query_one("#t-dd", Input).value.replace("%", "").strip()
+        dd = self._q("#t-dd", Input).value.replace("%", "").strip()
         if dd:
             orden += ["--start-difficulty", dd]
-        orden += ["--simple", self.query_one("#t-simple", Select).value]
-        if self.query_one("#t-tono", Select).value:
-            orden += ["--tone", self.query_one("#t-tono", Select).value]
-        if self.query_one("#t-pua", Select).value:
-            orden += ["--pick", self.query_one("#t-pua", Select).value]
-        orden += ["--send", "yes" if self.query_one("#t-enviar", Switch).value else "no"]
-        if self.query_one("#t-sep", Select).value:
-            orden += ["--separation", self.query_one("#t-sep", Select).value]
+        orden += ["--simple", self._q("#t-simple", Select).value]
+        if self._q("#t-tono", Select).value:
+            orden += ["--tone", self._q("#t-tono", Select).value]
+        if self._q("#t-pua", Select).value:
+            orden += ["--pick", self._q("#t-pua", Select).value]
+        orden += ["--send", "yes" if self._q("#t-enviar", Switch).value else "no"]
+        if self._q("#t-sep", Select).value:
+            orden += ["--separation", self._q("#t-sep", Select).value]
         if any(i["estado"] != "nueva" for i in marcadas):
             orden.append("--force")           # a ticked song that was already done (or failed) is redone
         for i in self.items:
             i["resultado"] = ("[dim]" + T("en cola", "queued") + "[/dim]") if i["marcada"] else None
         self.tanda = {i["ruta"].name: i for i in marcadas}
         self.hechas_tanda = []
-        barra = self.query_one("#p-total", ProgressBar)
+        barra = self._q("#p-total", ProgressBar)
         barra.update(total=len(marcadas), progress=0)
-        self.query_one("#p-actual", Label).update("")
-        self.query_one("#p-paso", Label).update("")
-        self.query_one("#tanda-derecha", ContentSwitcher).current = "tanda-progreso"
-        self.query_one("#t-empezar", Button).disabled = True
-        self.query_one("#t-parar", Button).disabled = False
-        self.query_one("#t-ver", Button).disabled = True
-        self.query_one("#tanda-log", RichLog).clear()
+        self._q("#p-actual", Label).update("")
+        self._q("#p-paso", Label).update("")
+        self._q("#tanda-derecha", ContentSwitcher).current = "tanda-progreso"
+        self._q("#t-empezar", Button).disabled = True
+        self._q("#t-parar", Button).disabled = False
+        self._q("#t-ver", Button).disabled = True
+        self._q("#tanda-log", RichLog).clear()
         self.proceso = True                 # set before the thread starts: the list is locked from now on
-        self.query_one("#tanda-filtro", Input).value = ""
+        self._q("#tanda-filtro", Input).value = ""
         self.solo_marcadas = True           # while it runs, the tree shows just this batch
-        self.query_one("#m-ver-marcadas", Button).set_class(True, "activo")
-        self.query_one("#tanda-resumen", Label).update(
+        self._q("#m-ver-marcadas", Button).set_class(True, "activo")
+        self._q("#tanda-resumen", Label).update(
             T(f"Procesando {len(marcadas)} " + ("canción…" if len(marcadas) == 1 else "canciones…"),
               f"Processing {len(marcadas)} " + ("song…" if len(marcadas) == 1 else "songs…")))
         self.pintar_arbol(reconstruir=True)
@@ -965,14 +1007,14 @@ class AutoCdlc(App):
     def _linea_tanda(self, linea):
         """Follows the batch's output: which song is running, how it ended, the current step."""
         import re
-        self.query_one("#tanda-log", RichLog).write(linea)
+        self._q("#tanda-log", RichLog).write(linea)
         m = re.match(r"\s*\[(\d+)/(\d+)\] (.+?)  \(", linea)
         if m:
             it = self.tanda.get(m.group(3))
             if it:
                 it["resultado"] = "[yellow]" + T("en marcha…", "running…") + "[/yellow]"
                 self.actual = it
-                self.query_one("#p-actual", Label).update(
+                self._q("#p-actual", Label).update(
                     T(f"Canción {m.group(1)} de {m.group(2)} · ", f"Song {m.group(1)} of {m.group(2)} · ") +
                     f"[b]{it['titulo']}[/b]")
                 self.pintar_arbol()
@@ -983,7 +1025,7 @@ class AutoCdlc(App):
         fin = None
         paso = re.match(r"\s*\[(\d)/(\d)\] ", linea)
         if paso:                                 # steps inside a song: move the bar a little
-            self.query_one("#p-total", ProgressBar).update(
+            self._q("#p-total", ProgressBar).update(
                 progress=len(self.hechas_tanda) + (int(paso.group(1)) - 1) / int(paso.group(2)))
         if linea.startswith("  OK:"):
             dudosa = re.search(r"fiabilidad|reliability|cuidado|careful", linea, re.I)
@@ -995,11 +1037,11 @@ class AutoCdlc(App):
             it["resultado"] = fin
             self.hechas_tanda.append(it)
             self.actual = None
-            self.query_one("#p-total", ProgressBar).update(progress=len(self.hechas_tanda))
-            self.query_one("#p-paso", Label).update("")
+            self._q("#p-total", ProgressBar).update(progress=len(self.hechas_tanda))
+            self._q("#p-paso", Label).update("")
             self.pintar_arbol()
         elif linea.strip():
-            self.query_one("#p-paso", Label).update("[dim]" + linea.strip()[:70] + "[/dim]")
+            self._q("#p-paso", Label).update("[dim]" + linea.strip()[:70] + "[/dim]")
 
     @work(thread=True, exclusive=True, group="tanda")
     def lanzar(self, orden):
@@ -1014,45 +1056,45 @@ class AutoCdlc(App):
             if linea and "it/s]" not in linea and "s/it]" not in linea and "Warning" not in linea:
                 self.call_from_thread(self._linea_tanda, linea)
         codigo = self.proceso.wait()
-        self.call_from_thread(self.query_one("#tanda-log", RichLog).write,
+        self.call_from_thread(self._q("#tanda-log", RichLog).write,
                               T(f"--- terminado (código {codigo}) ---", f"--- finished (code {codigo}) ---"))
         self.call_from_thread(self._tanda_terminada)
 
     def _tanda_terminada(self):
         self.proceso = None
-        self.query_one("#t-parar", Button).disabled = True
+        self._q("#t-parar", Button).disabled = True
         hechas = len(self.hechas_tanda)
         for i in self.items:                    # songs that never started (stopped batch)
             if i["marcada"] and i not in self.hechas_tanda:
                 i["resultado"] = "[dim]" + T("no procesada", "not processed") + "[/dim]"
-        self.query_one("#tanda-resumen", Label).update(
+        self._q("#tanda-resumen", Label).update(
             T(f"Tanda terminada: {hechas} de {len(self.tanda)} canciones. ", f"Batch finished: {hechas} of {len(self.tanda)} songs. ") +
             T("[b]Ver en Canciones[/b] para revisarlas, [b]Nueva tanda[/b] para otra.",
               "[b]Show in Songs[/b] to check them, [b]New batch[/b] for another one."))
-        self.query_one("#t-ver", Button).disabled = not hechas
+        self._q("#t-ver", Button).disabled = not hechas
         self.terminada = True
-        self.query_one("#t-empezar", Button).label = T("Nueva tanda", "New batch")
-        self.query_one("#t-empezar", Button).disabled = False
+        self._q("#t-empezar", Button).label = T("Nueva tanda", "New batch")
+        self._q("#t-empezar", Button).disabled = False
         self.pintar_arbol()
         self.cargar_canciones()
 
     @on(Button.Pressed, "#t-ver")
     def ver_en_canciones(self):
         """Songs tab filtered to this batch's songs (by title)."""
-        self.query_one("TabbedContent").active = "tab-canciones"
+        self._q("TabbedContent").active = "tab-canciones"
         titulos = [i["titulo"] for i in self.hechas_tanda]
         self.filtro_tanda = {normal(t) for t in titulos}
-        self.query_one("#filtro", Input).value = ""
+        self._q("#filtro", Input).value = ""
         self.pintar_tabla()
-        self.query_one("#tabla", DataTable).focus()
+        self._q("#tabla", DataTable).focus()
 
     def volver_a_opciones(self):
         self.terminada = False
         self.solo_marcadas = False
-        self.query_one("#m-ver-marcadas", Button).set_class(False, "activo")
-        self.query_one("#t-empezar", Button).label = T("▶ Empezar", "▶ Start")
-        self.query_one("#tanda-derecha", ContentSwitcher).current = "tanda-opciones"
-        self.query_one("#t-ver", Button).disabled = True
+        self._q("#m-ver-marcadas", Button).set_class(False, "activo")
+        self._q("#t-empezar", Button).label = T("▶ Empezar", "▶ Start")
+        self._q("#tanda-derecha", ContentSwitcher).current = "tanda-opciones"
+        self._q("#t-ver", Button).disabled = True
         self.cargar_archivos()
 
     @on(Button.Pressed, "#t-parar")
@@ -1066,7 +1108,7 @@ class AutoCdlc(App):
         conf = c.leer_configuracion()
         for clave, tipo, opciones, _ in CAMPOS:
             v = conf.get(clave, "")
-            w = self.query_one(f"#cfg-{clave}")
+            w = self._q(f"#cfg-{clave}")
             if tipo == "bool":
                 w.value = (v or ("no" if clave in NO_POR_DEFECTO else "yes")).lower() in SI
             elif tipo == "select":
@@ -1080,7 +1122,7 @@ class AutoCdlc(App):
 
     @on(Button.Pressed, "#cfg-buscar-dlc")
     def buscar_dlc(self):
-        self.query_one("#cfg-buscar-dlc", Button).disabled = True
+        self._q("#cfg-buscar-dlc", Button).disabled = True
         self.notify(T("Buscando instalaciones de Rocksmith (hasta medio minuto)…",
                       "Looking for Rocksmith installs (up to half a minute)…"))
         self._buscar_dlc()
@@ -1091,11 +1133,11 @@ class AutoCdlc(App):
         self.call_from_thread(self._dlc_encontradas, dlcs)
 
     def _dlc_encontradas(self, dlcs):
-        self.query_one("#cfg-buscar-dlc", Button).disabled = False
+        self._q("#cfg-buscar-dlc", Button).disabled = False
 
         def elegida(r):
             if r is not None:
-                self.query_one("#cfg-psarc_folder", Input).value = r
+                self._q("#cfg-psarc_folder", Input).value = r
                 self.notify(T("Pulsa Guardar para aplicarlo.", "Press Save to apply it."))
         self.push_screen(ElegirDlc(dlcs), elegida)
 
@@ -1104,7 +1146,7 @@ class AutoCdlc(App):
         conf = c.leer_configuracion()
         cambiadas = []
         for clave, tipo, opciones, _ in CAMPOS:
-            w = self.query_one(f"#cfg-{clave}")
+            w = self._q(f"#cfg-{clave}")
             if tipo == "bool":
                 v = "yes" if w.value else "no"
             elif tipo == "select":

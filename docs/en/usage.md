@@ -243,8 +243,9 @@ doing (checking for a new version, opening), and once open a line at the bottom 
 - **Songs**: every processed song by artist, album and title (click a column header to sort by it, press
   **/** to filter) with its reliability, BPM, tuning, tone, pick, scroll speed and
   arrangement. Select one to see its report, under a map of its bars (green fine, yellow or red worth
-  checking). Keys: **e** retouch (tone, pick, speed… see below), **b**
-  build the `.psarc` again, **o** open its folder, **c** play the clicks, **a** play the A/B, **r** refresh.
+  checking). Keys: **v** (or Enter) view the tab and correct it (see below), **e** retouch (tone, pick,
+  speed… see below), **b** build the `.psarc` again, **o** open its folder, **c** play the clicks, **a** play
+  the A/B, **r** refresh.
 - **Batch**: the songs in `input` and its subfolders, grouped by artist and album (from the tags), each
   marked new, processed, failed before or no bass. New ones come ticked. **Space** ticks the line under the
   cursor (a whole album or artist at once); **All**, **None**, **Only new** and **Invert** (keys t, n, v,
@@ -263,6 +264,38 @@ another drive), **Find Rocksmith…** next to `psarc_folder` in Settings lists t
 each dlc folder has; pick one, or the first option for auto-cdlc's own `psarc` folder, and press Save. The
 same from the command line: `process.bat --find-rocksmith`. The installer asks this too.
 
+## Viewing the tab and correcting it
+
+Since 0.9.0, **v** (or Enter) on a song in the Songs tab opens the **viewer**: the bass tab bar by bar, with
+each bar's number, its section and a yellow or red square on the bars worth checking (the ones on the colour
+map). The cursor moves from note to note.
+
+- **Listen**: **Space** plays the song from the cursor's bar with the tab's bass on top (a plain bass sound,
+  like the A/B's), and the cursor follows the note that's playing. **Space** again stops. **a** changes what
+  you hear: song and tab together, A/B (song on the left, tab on the right) or the song only. It uses the
+  system's player (on Linux it needs `paplay`, `pw-play`, `aplay` or `ffplay`).
+- **Move around**: **← →** note by note (a bar without notes is a stop too), **↑ ↓** one row up or down,
+  **n** and **p** the next or previous bar worth checking, **Home** and **End**. **w** makes the drawing
+  narrower or wider.
+- **Correct**: **+** and **-** move the note an octave up or down (on the string where the hand is);
+  **Shift + ↑ ↓** (or **k** and **j**) move it to the string above or below with the same pitch; **x** (or
+  Delete) removes it (it shows as a grey x; **x** again brings it back); **Shift + ← →** (or **<** and **>**)
+  move the whole bar a sixteenth earlier or later; **m** marks the bar as "this is wrong" even if you don't
+  know how to fix it; **s** names the section that starts at that bar (intro, verse, pre-chorus, chorus,
+  bridge, solo, riff, outro) or removes it. **r** undoes what was done to the cursor's note and bar and **z**
+  undoes the last change. Changed notes show in light blue and the notes of a moved bar in purple.
+- **Apply**: each correction is saved at once in `analisis.json` (the analysed tab isn't touched, so
+  everything can be undone). **g** rewrites the arrangement, the `.gp5` and the `.psarc` with them in a few
+  seconds, without analysing the audio again. If you named a chorus, the game's preview starts at the first
+  one. If you leave without applying, the Songs tab says so, and any retouch (**e**, **b** or `--regenerate`)
+  applies them too.
+- **Send them**: when applying you can send, anonymously, the marked bars and your corrections along with
+  the original tab (never the audio). They are examples of where the detection goes wrong, to improve it.
+  Only offered if `send_results` isn't `no`.
+
+With hand-named sections, the Riff Repeater and dynamic difficulty phrases start where each section starts
+and then every 4 bars inside it (whatever comes before the first section without a name goes as "riff").
+
 ## Retouching a song without analysing it again
 
 Tone, pick, scroll speed, simplified arrangement, starting difficulty and the no-bass version can be changed
@@ -276,7 +309,8 @@ process.bat --regenerate "output\Artist - Title" --tone fuzz --pick yes --scroll
 Options: `--tone` (`auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` or an official tone
 name), `--pick yes|no`, `--scroll` (0.5–5), `--simple no|bar|half|beat|eighth`, `--start-difficulty`
 (%) and `--no-bass-version yes|no`. Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
-`.psarc` again; the change is noted at the end of `informe.txt`.
+`.psarc` again; the change is noted at the end of `informe.txt`. If the song has viewer corrections not applied
+yet, `--regenerate` with no other options applies them.
 
 Songs processed before 0.5.1 don't have the saved analysis (`analisis.json`), so for those only tone, pick
 and speed can be changed.

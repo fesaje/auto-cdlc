@@ -248,9 +248,9 @@ está haciendo (buscar versión nueva, abrir), y ya abierta, una línea abajo en
 - **Canciones**: todas las procesadas por artista, álbum y título (pulsa una cabecera para ordenar por esa
   columna, **/** para filtrar), con fiabilidad, BPM, afinación, tono, púa, velocidad de scroll y
   arreglo. Al seleccionar una ves su informe, debajo de un mapa de sus compases (verde bien, amarillo o
-  rojo para revisar). Teclas: **e** retocar (tono, púa, velocidad… ver abajo),
-  **b** volver a compilar el `.psarc`, **o** abrir su carpeta, **c** oír los clics, **a** oír el A/B,
-  **r** recargar.
+  rojo para revisar). Teclas: **v** (o Intro) ver la tablatura y corregirla (ver abajo), **e** retocar
+  (tono, púa, velocidad… ver abajo), **b** volver a compilar el `.psarc`, **o** abrir su carpeta, **c** oír
+  los clics, **a** oír el A/B, **r** recargar.
 - **Tanda**: las canciones de `input` y sus subcarpetas, agrupadas por artista y álbum (de las etiquetas),
   cada una como nueva, procesada, falló antes o sin bajo. Las nuevas salen marcadas. **Espacio** marca la
   línea del cursor (un disco o un artista entero de una vez); **Todas**, **Ninguna**, **Solo nuevas** e
@@ -272,6 +272,41 @@ cuántos .psarc tiene cada carpeta dlc; elige una, o la primera opción para la 
 y pulsa Guardar. Lo mismo desde la línea de comandos: `process.bat --find-rocksmith`. El instalador también
 lo pregunta.
 
+## Ver la tablatura y corregirla
+
+Desde la 0.9.0, **v** (o Intro) sobre una canción de la pestaña Canciones abre el **visor**: la tablatura de
+bajo compás a compás, con el número de cada compás, su sección y un cuadro amarillo o rojo en los que conviene
+revisar (los del mapa de colores). El cursor va de nota en nota.
+
+- **Oír**: **Espacio** toca la canción desde el compás del cursor con el bajo de la tablatura encima (un
+  sonido de bajo sencillo, como el del A/B), y el cursor sigue la nota que suena. **Espacio** otra vez para.
+  **a** cambia lo que se oye: canción y tablatura juntas, A/B (canción a la izquierda, tablatura a la
+  derecha) o solo la canción. Usa el reproductor del sistema (en Linux hace falta `paplay`, `pw-play`,
+  `aplay` o `ffplay`).
+- **Moverse**: flechas **← →** nota a nota (un compás sin notas también es una parada), **↑ ↓** una fila
+  arriba o abajo, **n** y **p** el siguiente o anterior compás para revisar, **Inicio** y **Fin**. **w**
+  estrecha o ensancha el dibujo.
+- **Corregir**: **+** y **-** suben o bajan la nota una octava (en la cuerda donde está la mano);
+  **Mayús + ↑ ↓** (o **k** y **j**) la pasan a la cuerda de arriba o de abajo con el mismo sonido; **x** (o
+  Supr) la quita (sale como una x gris; **x** otra vez la recupera); **Mayús + ← →** (o **<** y **>**) mueven
+  todo el compás una semicorchea antes o después; **m** marca el compás como "esto está mal" aunque no sepas
+  arreglarlo; **s** pone nombre a la sección que empieza en ese compás (intro, estrofa, preestribillo,
+  estribillo, puente, solo, riff, final) o la quita. **r** deshace lo de la nota y el compás del cursor y
+  **z** deshace el último cambio. Las notas cambiadas salen en azul claro y las de un compás movido en
+  morado.
+- **Aplicar**: cada corrección se guarda al momento en `analisis.json` (la tablatura analizada no se toca,
+  así que todo se puede deshacer). **g** reescribe el arreglo, el `.gp5` y el `.psarc` con ellas en unos
+  segundos, sin volver a analizar el audio. Si pusiste nombre a un estribillo, la vista previa del juego
+  empieza en el primero. Si sales sin aplicar, la pestaña Canciones lo avisa, y cualquier retoque (**e**,
+  **b** o `--regenerate`) las aplica también.
+- **Enviarlas**: al aplicar puedes mandar, de forma anónima, los compases marcados y tus correcciones junto
+  con la tablatura original (nunca el audio). Son ejemplos de dónde se equivoca la detección, para
+  mejorarla. Sale solo si `send_results` no es `no`.
+
+Con las secciones a mano, las frases de Riff Repeater y de la dificultad dinámica empiezan donde empieza
+cada sección y luego cada 4 compases dentro de ella (lo que antes de la primera sección quede sin nombre va
+como "riff").
+
 ## Retocar una canción sin volver a analizarla
 
 Tono, púa, velocidad de scroll, arreglo simplificado, dificultad inicial y la versión sin bajo se pueden
@@ -285,7 +320,8 @@ process.bat --regenerate "output\Artista - Título" --tone fuzz --pick yes --scr
 Opciones: `--tone` (`auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` o el nombre de un tono
 oficial), `--pick yes|no`, `--scroll` (0,5–5), `--simple no|bar|half|beat|eighth`, `--start-difficulty`
 (%) y `--no-bass-version yes|no`. Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
-el `.psarc`; el cambio queda apuntado al final de `informe.txt`.
+el `.psarc`; el cambio queda apuntado al final de `informe.txt`. Si la canción tiene correcciones del visor
+sin aplicar, `--regenerate` sin más opciones las aplica.
 
 Las canciones procesadas antes de la 0.5.1 no tienen el análisis guardado (`analisis.json`), así que en
 ellas solo se pueden cambiar tono, púa y velocidad.

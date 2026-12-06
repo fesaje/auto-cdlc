@@ -7,7 +7,17 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.9.0** (sin publicar; roadmap 0.9, A12, cerrada como opción):
+- **0.9.0** (sin publicar; roadmap 0.9, A12, cerrada como opción, y A2+A3, en curso):
+  - A2+A3: **visor de la tablatura** en la interfaz (tecla **v** o Intro en Canciones). Enseña la tablatura
+    compás a compás con las secciones y los compases que conviene revisar, y toca la canción desde cualquier
+    compás con el bajo de la tablatura encima mientras el cursor sigue la nota que suena (con el reproductor
+    del sistema, sin dependencias nuevas). Correcciones: nota una octava arriba o abajo, a otra cuerda o
+    quitada; compás entero una semicorchea antes o después; compás marcado como "está mal"; y nombre de las
+    secciones a mano (la idea apuntada tras cerrar A12: las frases y la vista previa usan el código de A12).
+    Se guardan en `analisis.json` sin tocar la tablatura analizada (todo se puede deshacer) y **g** reescribe
+    el arreglo, el `.gp5` y el `.psarc` en segundos. `--regenerate` y los retoques aplican también las que
+    estén pendientes. Al aplicar se pueden enviar, anónimas, las correcciones y los compases marcados con la
+    tablatura original (nunca el audio), como datos para mejorar la detección.
   - A12: con `sections = named` (o `--sections named`, también en Ajustes) las secciones de Riff Repeater y
     Learn a Song tienen nombre (intro, estrofa, preestribillo, estribillo, puente, solo, riff, final) en vez de
     ser todas "riff", una cada 8 compases. Salen de las partes que se repiten en la mezcla (armonía, timbre y

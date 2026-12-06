@@ -30,7 +30,7 @@ por canción y sin subir tu música a ningún sitio.
 | 🎼 **Tablatura de bajo** con **dificultad dinámica**, hasta 10 niveles por frase, como las oficiales | 🐢 Un **arreglo simplificado** ("Alt. Bass") para calentar: una nota por compás, medio compás, pulso o corchea |
 | 🎛️ El **tono del ampli**: el oficial si el artista tiene DLC, o el que elijas para cada disco | 🎤 **Letra en pantalla**, **carátula**, álbum y año, cuando se encuentran |
 | 🎚️ La **afinación** (E, Eb, Drop D, D… hasta BEAD, también para bajos de 5 cuerdas) y una **digitación** que mueve la mano lo mínimo | 📦 El **`.psarc`** listo, sin abrir DLC Builder, directo a la carpeta `dlc` de Rocksmith |
-| 🖥️ Una **interfaz de texto** para ver tus canciones, lanzar tandas y cambiar ajustes | ✏️ **Retoques en segundos** (tono, púa, velocidad, dificultad) sin volver a analizar |
+| 🖥️ Una **interfaz de texto** para ver tus canciones, lanzar tandas y cambiar ajustes | ✏️ Un **visor de la tablatura** que suena con la canción, para **corregir** notas y compases y nombrar las secciones; y **retoques en segundos** (tono, púa, velocidad, dificultad) sin volver a analizar |
 | 🔇 Una **versión sin bajo** opcional de cada canción, para tocar la línea de bajo con el grupo | 🗺️ Un **mapa compás a compás** de dónde puede fallar la tablatura, y lo exigente de cada frase |
 | ✅ Una **nota de fiabilidad** para cada canción, y las que conviene revisar aparte | 🔄 **Se actualiza solo**, en español e inglés |
 
