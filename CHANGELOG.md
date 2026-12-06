@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.9.0** (unreleased; roadmap 0.9, A12, closed as an option, and A2+A3, in progress):
+- **0.9.0** (roadmap 0.9, A2+A3, done, and A12, closed as an option; 06-12-2026):
   - A2+A3: **tab viewer** in the interface (key **v** or Enter in Songs). It shows the tab bar by bar with
     the sections and the bars worth checking, and plays the song from any bar with the tab's bass on top
     while the cursor follows the note that's playing (with the system's player, no new dependencies).

@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.9.0** (sin publicar; roadmap 0.9, A12, cerrada como opción, y A2+A3, en curso):
+- **0.9.0** (roadmap 0.9, A2+A3, hecha, y A12, cerrada como opción; 06-12-2026):
   - A2+A3: **visor de la tablatura** en la interfaz (tecla **v** o Intro en Canciones). Enseña la tablatura
     compás a compás con las secciones y los compases que conviene revisar, y toca la canción desde cualquier
     compás con el bajo de la tablatura encima mientras el cursor sigue la nota que suena (con el reproductor
