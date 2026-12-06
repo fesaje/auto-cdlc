@@ -7,6 +7,11 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.9.1** (unreleased; maintenance):
+  - README reorganised around the viewer: a 4-step walkthrough from mp3 to playing (batch, bars worth
+    checking, listen and fix in the viewer, **g**), with new viewer screenshots; editing in Guitar Pro or Editor
+    on Fire moves to "Going further by hand".
+  - The corrections summary says "1 note changed" instead of "1 notes changed".
 - **0.9.0** (roadmap 0.9, A2+A3, done, and A12, closed as an option; 06-12-2026):
   - A2+A3: **tab viewer** in the interface (key **v** or Enter in Songs). It shows the tab bar by bar with
     the sections and the bars worth checking, and plays the song from any bar with the tab's bass on top

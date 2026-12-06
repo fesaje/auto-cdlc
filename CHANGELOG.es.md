@@ -7,6 +7,11 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.9.1** (sin publicar; mantenimiento):
+  - README reorganizado alrededor del visor: un recorrido en 4 pasos del mp3 a tocar (tanda, compases que
+    revisar, escuchar y corregir en el visor, **g**), con capturas nuevas del visor; la edición con Guitar Pro o
+    Editor on Fire pasa a "Ir más allá a mano".
+  - El resumen de correcciones dice "1 nota cambiada" en vez de "1 notas cambiadas".
 - **0.9.0** (roadmap 0.9, A2+A3, hecha, y A12, cerrada como opción; 06-12-2026):
   - A2+A3: **visor de la tablatura** en la interfaz (tecla **v** o Intro en Canciones). Enseña la tablatura
     compás a compás con las secciones y los compases que conviene revisar, y toca la canción desde cualquier

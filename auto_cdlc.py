@@ -6407,17 +6407,20 @@ def guardar_correcciones(carpeta, corr):
 
 def texto_correcciones(corr):
     cambiadas, borradas, movidos, mal, secs = resumen_correcciones(corr)
+    def n(k, es1, esn, en1, enn):
+        return T(f"{k} {es1 if k == 1 else esn}", f"{k} {en1 if k == 1 else enn}")
     partes = []
     if cambiadas:
-        partes.append(T(f"{cambiadas} notas cambiadas", f"{cambiadas} notes changed"))
+        partes.append(n(cambiadas, "nota cambiada", "notas cambiadas", "note changed", "notes changed"))
     if borradas:
-        partes.append(T(f"{borradas} notas quitadas", f"{borradas} notes removed"))
+        partes.append(n(borradas, "nota quitada", "notas quitadas", "note removed", "notes removed"))
     if movidos:
-        partes.append(T(f"{movidos} compases movidos", f"{movidos} bars moved"))
+        partes.append(n(movidos, "compás movido", "compases movidos", "bar moved", "bars moved"))
     if mal:
-        partes.append(T(f"{mal} compases marcados como mal", f"{mal} bars marked wrong"))
+        partes.append(n(mal, "compás marcado como mal", "compases marcados como mal", "bar marked wrong",
+                        "bars marked wrong"))
     if secs:
-        partes.append(T(f"{secs} secciones con nombre", f"{secs} named sections"))
+        partes.append(n(secs, "sección con nombre", "secciones con nombre", "named section", "named sections"))
     return ", ".join(partes) or T("ninguna", "none")
 
 

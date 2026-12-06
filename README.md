@@ -31,8 +31,8 @@ uploaded anywhere.
 | 🎼 **Bass tab** with **dynamic difficulty**, up to 10 levels per phrase, like official songs | 🐢 A **simplified arrangement** ("Alt. Bass") to warm up: one note per bar, half bar, beat or eighth |
 | 🎛️ The **amp tone**: the official one when the artist has DLC, or the one you choose per album | 🎤 **On-screen lyrics**, **album art**, album and year, when they can be found |
 | 🎚️ The **tuning** (E, Eb, Drop D, D… down to BEAD, also for 5-string basses) and a **fingering** that keeps your hand still | 📦 A ready **`.psarc`**, built without opening DLC Builder, straight into Rocksmith's `dlc` folder |
-| 🖥️ A **text interface** to browse your songs, launch batches and change settings | ✏️ A **tab viewer** that plays along with the song, to **correct** notes and bars and name the sections; and **retouch in seconds** (tone, pick, scroll speed, difficulty) without analysing again |
-| 🔇 An optional **no-bass version** of each song, to play the bass line with the band | 🗺️ A **bar-by-bar map** of where the tab may be wrong, and how demanding each phrase is |
+| ✏️ A **tab viewer** that plays along with the song: **fix** wrong notes and bars and **name the sections** in seconds | 🗺️ A **bar-by-bar map** of where the tab may be wrong, and how demanding each phrase is |
+| 🖥️ A **text interface** to browse your songs, launch batches, change settings and **retouch** tone, pick, scroll speed or difficulty without analysing again | 🔇 An optional **no-bass version** of each song, to play the bass line with the band |
 | ✅ A **reliability rating** for every song, and the ones worth checking listed apart | 🔄 **Self-updating**, in English and Spanish |
 
 ## 🚀 Quick start
@@ -45,12 +45,29 @@ uploaded anywhere.
 3. **Put your mp3s** in `input` and run **`auto-cdlc.bat`** (the interface) or **`process.bat`** (straight
    away, asking a few questions).
 
-It works in **batches**: it groups the songs by artist and album, asks only what it needs and then runs
-unattended, overnight if you like. About **3–4 minutes per song** on a regular PC, no graphics card needed.
+## 🔁 From mp3 to playing
 
-<div align="center">
-<img src="docs/img/batch-en.png" alt="The Batch screen: songs grouped by artist and album with tick boxes, batch options and a summary" width="900">
-</div>
+1. **Process a batch.** Tick your songs in the **Batch** tab and press Start. It groups them by artist and
+   album, asks only what it needs and then runs unattended, overnight if you like: about **3–4 minutes per
+   song** on a regular PC, no graphics card needed.
+
+   <div align="center">
+   <img src="docs/img/batch-en.png" alt="The Batch screen: songs grouped by artist and album with tick boxes, batch options and a summary" width="900">
+   </div>
+
+2. **See what's worth checking.** In the **Songs** tab each song has a reliability rating and a map of its
+   bars: green is fine, yellow or red deserves a look (the screenshot at the top).
+3. **Listen and fix it in the viewer.** Press **v** on a song to see its tab bar by bar. **Space** plays the
+   song from any bar with the tab's bass on top while the cursor follows along. A note an octave off, on the
+   wrong string or that shouldn't be there, a bar a sixteenth early or late: one key each. Name the sections
+   (verse, chorus…) so Riff Repeater makes sense, and press **m** on the bars you can't fix.
+
+   <div align="center">
+   <img src="docs/img/viewer-en.png" alt="The tab viewer: the bass tab bar by bar with named sections, a corrected note, a bar marked wrong and the bar that's playing" width="900">
+   </div>
+
+4. **Press g and play.** The `.psarc` is rebuilt in seconds with your corrections, without analysing the
+   audio again, and it goes straight to Rocksmith's `dlc` folder.
 
 ## ⚙️ How it works
 
@@ -65,21 +82,20 @@ flowchart LR
     F --> G[.psarc<br/>cdlc-pack]
     A -.-> H[Lyrics, album art,<br/>official tone]
     H -.-> G
+    G --> V[Tab viewer<br/>listen and fix]
+    V -- corrections --> F
 ```
 
 The details, for the curious and for contributors, are in [How it works](docs/en/how-it-works.md).
 
-## 🔍 Checking and polishing a song
+## 🛠️ Going further by hand
 
-Each song gets its own folder in `output` with everything used to build it:
-
-- **`_AB.mp3`**: with headphones, the real bass on the left and the tab on the right. Wrong notes stand out.
-- **`_clics.mp3`**: a click on every beat, higher on beat 1, to check the bars.
-- **`.gp5`**, **`.svl`**, the arrangement **XMLs** and a **DLC Builder project**: open them in Guitar Pro,
-  TuxGuitar, Editor on Fire or DLC Builder and fix what you need. Then rebuild the `.psarc` without
-  analysing again: `process.bat --rebuild "output\Artist - Title"`.
-
-It's a good **starting point for charting a song by hand**: the beat map and the notes are already there.
+For what the viewer doesn't do, each song's folder in `output` has everything used to build it: `_AB.mp3`
+(with headphones, the real bass on the left and the tab on the right), `_clics.mp3` (a click on every beat,
+higher on beat 1), a `.gp5`, a `.svl`, the arrangement XMLs and a DLC Builder project. Open them in Guitar
+Pro, TuxGuitar, Editor on Fire or DLC Builder, then rebuild the `.psarc` without analysing again:
+`process.bat --rebuild "output\Artist - Title"`. It's a good **starting point for charting a song by hand**:
+the beat map and the notes are already there.
 
 ## 📚 Documentation
 
@@ -96,8 +112,8 @@ It's a good **starting point for charting a song by hand**: the beat map and the
 - **Windows** 10/11, **Linux** (x86_64, Rocksmith through Proton) and **macOS** in beta (Apple Silicon).
   **4-string bass** only.
 - It's an **automatic transcription**: clear basslines come out very playable; busy, syncopated or muddy
-  ones will have extra, missing or misplaced notes. Swing and compound meters (6/8, 12/8) aren't handled
-  well yet.
+  ones will have extra, missing or misplaced notes, most of them quick to fix in the viewer. Swing and
+  compound meters (6/8, 12/8) aren't handled well yet.
 - Techniques aren't detected: slides, hammer-ons, slap and harmonics come out as plain notes.
 
 ## 💡 Why
@@ -109,7 +125,8 @@ a tool to chart the songs nobody else has charted. It's meant for **personal pra
 
 When you process a batch, you can send an **anonymous report** for each song: the diagnostics and the
 generated tab, never the audio, the lyrics or your folders. It's optional (`send_results = no` turns it
-off) and it's how the transcription gets better.
+off) and it's how the transcription gets better. The most useful thing you can send: the bars you **mark
+as wrong** in the viewer, along with your corrections (also anonymous, sent when you apply them).
 
 Found a bug or a song that comes out badly? Open an [issue](https://github.com/fesaje/auto-cdlc/issues) and
 attach the **batch log** (`output\log_….txt`). English or Spanish, both welcome.

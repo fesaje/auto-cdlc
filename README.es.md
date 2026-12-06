@@ -30,8 +30,8 @@ por canción y sin subir tu música a ningún sitio.
 | 🎼 **Tablatura de bajo** con **dificultad dinámica**, hasta 10 niveles por frase, como las oficiales | 🐢 Un **arreglo simplificado** ("Alt. Bass") para calentar: una nota por compás, medio compás, pulso o corchea |
 | 🎛️ El **tono del ampli**: el oficial si el artista tiene DLC, o el que elijas para cada disco | 🎤 **Letra en pantalla**, **carátula**, álbum y año, cuando se encuentran |
 | 🎚️ La **afinación** (E, Eb, Drop D, D… hasta BEAD, también para bajos de 5 cuerdas) y una **digitación** que mueve la mano lo mínimo | 📦 El **`.psarc`** listo, sin abrir DLC Builder, directo a la carpeta `dlc` de Rocksmith |
-| 🖥️ Una **interfaz de texto** para ver tus canciones, lanzar tandas y cambiar ajustes | ✏️ Un **visor de la tablatura** que suena con la canción, para **corregir** notas y compases y nombrar las secciones; y **retoques en segundos** (tono, púa, velocidad, dificultad) sin volver a analizar |
-| 🔇 Una **versión sin bajo** opcional de cada canción, para tocar la línea de bajo con el grupo | 🗺️ Un **mapa compás a compás** de dónde puede fallar la tablatura, y lo exigente de cada frase |
+| ✏️ Un **visor de la tablatura** que suena con la canción: **corrige** notas y compases y **pon nombre a las secciones** en segundos | 🗺️ Un **mapa compás a compás** de dónde puede fallar la tablatura, y lo exigente de cada frase |
+| 🖥️ Una **interfaz de texto** para ver tus canciones, lanzar tandas, cambiar ajustes y **retocar** tono, púa, velocidad o dificultad sin volver a analizar | 🔇 Una **versión sin bajo** opcional de cada canción, para tocar la línea de bajo con el grupo |
 | ✅ Una **nota de fiabilidad** para cada canción, y las que conviene revisar aparte | 🔄 **Se actualiza solo**, en español e inglés |
 
 ## 🚀 Para empezar
@@ -45,12 +45,30 @@ por canción y sin subir tu música a ningún sitio.
 3. **Mete tus mp3** en `input` y ejecuta **`auto-cdlc.bat`** (la interfaz) o **`process.bat`** (directo,
    con unas pocas preguntas).
 
-Trabaja por **tandas**: agrupa las canciones por artista y disco, pregunta solo lo necesario y después va
-solo, de noche si quieres. Unos **3–4 minutos por canción** en un PC normal, sin tarjeta gráfica.
+## 🔁 Del mp3 a tocar
 
-<div align="center">
-<img src="docs/img/batch-es.png" alt="La pantalla de Tanda: canciones agrupadas por artista y disco con casillas, opciones de la tanda y resumen" width="900">
-</div>
+1. **Procesa una tanda.** Marca tus canciones en la pestaña **Tanda** y pulsa Empezar. Las agrupa por
+   artista y disco, pregunta solo lo necesario y después va sola, de noche si quieres: unos **3–4 minutos
+   por canción** en un PC normal, sin tarjeta gráfica.
+
+   <div align="center">
+   <img src="docs/img/batch-es.png" alt="La pantalla de Tanda: canciones agrupadas por artista y disco con casillas, opciones de la tanda y resumen" width="900">
+   </div>
+
+2. **Mira qué conviene revisar.** En la pestaña **Canciones** cada canción tiene su nota de fiabilidad y un
+   mapa de sus compases: verde bien, amarillo o rojo para echar un vistazo (la captura de arriba).
+3. **Escucha y corrige en el visor.** Pulsa **v** sobre una canción para ver su tablatura compás a compás.
+   **Espacio** toca la canción desde cualquier compás con el bajo de la tablatura encima, y el cursor va
+   siguiendo la nota que suena. Una nota en otra octava, en la cuerda equivocada o que sobra, un compás una
+   semicorchea adelantado o atrasado: una tecla cada cosa. Pon nombre a las secciones (estrofa,
+   estribillo…) para que Riff Repeater tenga sentido, y marca con **m** los compases que no sepas arreglar.
+
+   <div align="center">
+   <img src="docs/img/viewer-es.png" alt="El visor de la tablatura: la tablatura de bajo compás a compás con secciones con nombre, una nota corregida, un compás marcado como mal y el compás que suena" width="900">
+   </div>
+
+4. **Pulsa g y a tocar.** El `.psarc` se rehace en segundos con tus correcciones, sin volver a analizar el
+   audio, y va directo a la carpeta `dlc` de Rocksmith.
 
 ## ⚙️ Cómo funciona
 
@@ -65,22 +83,20 @@ flowchart LR
     F --> G[.psarc<br/>cdlc-pack]
     A -.-> H[Letra, carátula,<br/>tono oficial]
     H -.-> G
+    G --> V[Visor de la tablatura<br/>escuchar y corregir]
+    V -- correcciones --> F
 ```
 
 El detalle, para curiosos y para quien quiera colaborar, en [Cómo funciona](docs/es/funcionamiento.md).
 
-## 🔍 Revisar y pulir una canción
+## 🛠️ Ir más allá a mano
 
-Cada canción tiene su carpeta en `output` con todo lo que se usó para crearla:
-
-- **`_AB.mp3`**: con cascos, el bajo real por la izquierda y la tablatura por la derecha. Las notas que
-  fallan se notan enseguida.
-- **`_clics.mp3`**: un clic en cada pulso, más agudo en el 1, para comprobar los compases.
-- **`.gp5`**, **`.svl`**, los **XML** de los arreglos y un **proyecto de DLC Builder**: ábrelos en Guitar
-  Pro, TuxGuitar, Editor on Fire o DLC Builder y corrige lo que haga falta. Después vuelve a crear el
-  `.psarc` sin reanalizar: `process.bat --rebuild "output\Artista - Título"`.
-
-Es un buen **punto de partida para chartear una canción a mano**: el mapa de pulsos y las notas ya están.
+Para lo que el visor no hace, cada canción tiene su carpeta en `output` con todo lo que se usó para crearla:
+`_AB.mp3` (con cascos, el bajo real por la izquierda y la tablatura por la derecha), `_clics.mp3` (un clic en
+cada pulso, más agudo en el 1), un `.gp5`, un `.svl`, los XML de los arreglos y un proyecto de DLC Builder.
+Ábrelos en Guitar Pro, TuxGuitar, Editor on Fire o DLC Builder y después vuelve a crear el `.psarc` sin
+reanalizar: `process.bat --rebuild "output\Artista - Título"`. Es un buen **punto de partida para chartear
+una canción a mano**: el mapa de pulsos y las notas ya están.
 
 ## 📚 Documentación
 
@@ -97,8 +113,8 @@ Es un buen **punto de partida para chartear una canción a mano**: el mapa de pu
 - **Windows** 10/11, **Linux** (x86_64, Rocksmith con Proton) y **macOS** en beta (Apple Silicon). Solo
   **bajo de 4 cuerdas**.
 - Es una **transcripción automática**: las líneas de bajo claras salen muy tocables; las muy cargadas,
-  sincopadas o con mezcla turbia tendrán notas de más, de menos o fuera de sitio. El swing y los compases
-  compuestos (6/8, 12/8) todavía no se llevan bien.
+  sincopadas o con mezcla turbia tendrán notas de más, de menos o fuera de sitio, casi todas rápidas de
+  arreglar en el visor. El swing y los compases compuestos (6/8, 12/8) todavía no se llevan bien.
 - No detecta técnicas: slides, hammer-ons, slap o armónicos salen como notas normales.
 
 ## 💡 Por qué
@@ -111,7 +127,8 @@ personal**.
 
 Al procesar una tanda puedes enviar un **informe anónimo** de cada canción: el diagnóstico y la tablatura
 generada, nunca el audio, la letra ni tus carpetas. Es opcional (`send_results = no` lo desactiva) y es
-como mejora la transcripción.
+como mejora la transcripción. Lo más útil que puedes mandar: los compases que **marcas como mal** en el
+visor, junto con tus correcciones (también anónimo, se envía al aplicarlas).
 
 ¿Un fallo o una canción que sale mal? Abre una [incidencia](https://github.com/fesaje/auto-cdlc/issues) y
 adjunta el **registro de la tanda** (`output\log_….txt`). En español o en inglés, como prefieras.
