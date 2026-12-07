@@ -67,7 +67,8 @@ its own title and DLC key.
   goes below E. As pYIN hardly hears the lowest notes (low C# is 35 Hz), if the final notes have plenty (at least 3 %)
   below the repeated low note, the tunings that reach them compete too.
 - **Fingering**: dynamic programming over string and fret that minimises hand jumps. Hand positions
-  (anchors) are computed afterwards.
+  (anchors) are computed afterwards. Since 0.9.1, with `fingering = hand`, an anchor whose notes need the
+  pinky one fret beyond the hand is 5 frets wide instead of 4, so the game shows a stretch and not a jump.
 
 ## 6. Dynamic difficulty
 
@@ -80,6 +81,20 @@ more repetitions. With `sections = named` (see below) phrases start where each s
 
 For each phrase, versions from easiest to complete are generated. Each rhythmic step is added first in the
 odd bars and then in all of them, like the community's DDC, up to 10 levels.
+
+### Levels by the hand (`dd = hand`, being tested)
+
+With `dd = notes` (the default) the levels only follow the beat. With `hand` (since 0.9.1, roadmap B11b) the
+note on the first beat of each bar stays as it is, but from the half-bar step up each step's new notes join
+bar by bar only while the bar stays easy for the hand: few enough notes per second, few enough hand moves
+per second (both a share of the thresholds of the playability index, which grows with each step) and no two
+notes too close together. Otherwise the note that costs most waits for the next step: first one that comes
+too fast, then the one whose removal saves most hand work (a move of the hand, more frets, crossing
+strings, worked out with the fingering's hand model on the level's own notes), with being off the strong beat
+as a tie-break. So the easy levels keep the strong beats with the hand still and the jumps and fast notes
+come later. It is built on events with their hand position and strings so that chords can use it (one strum
+per bar in the easiest levels of a guitar arrangement). Until the bench says it is closer to the official
+arrangements (`banco.py dd`), it stays off.
 
 Repeated phrases are recognised with a one-sixteenth margin and share a name, so Rocksmith adds up their
 progress. Each repetition gets its *heroLevels* (easy, medium and hard); without them the game would show

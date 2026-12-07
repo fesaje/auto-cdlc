@@ -90,6 +90,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `cents_threshold` | número (30) | Desvío mínimo de la grabación respecto a La = 440 para cambiar el *Tuning Pitch*. |
 | `difficulty` | `own` (propia) / `dlcbuilder` / `none` (ninguna) | Tipo de dificultad dinámica (ver abajo). |
 | `start_difficulty` | 0–95 | % de notas con que empieza cada frase. Se pregunta en cada tanda. |
+| `dd` | `auto` / `notes` / `hand` | Cómo se gradúan los niveles de `difficulty = own`. `auto` (por defecto): `notes`, solo por el pulso, como hasta la 0.9.0. `hand` (en pruebas, desde la 0.9.1): los mismos pasos, pero las notas que hacen saltar la mano, cambiar de cuerda o van rápidas esperan a los niveles difíciles; los fáciles se quedan con los tiempos fuertes y la mano quieta. Para probarlo en una canción ya procesada, sin volver a analizarla: `process.bat --regenerate "output\Artista - Título" --dd hand` (y `--dd notes` para volver). La tecla **l** del visor enseña cada nivel. También `--dd`. |
 | `split_repeated`, `reattack_threshold_db` | `yes` / `no`, dB (3) | Cortar las notas repetidas que salen como una larga. |
 | `fingering` | `auto` / `classic` / `hand` | Cómo se elige la cuerda y el traste de cada nota. `auto` (por defecto): la recomendada, `hand` desde la 0.8.6 (`classic` es la de hasta la 0.8.5). `hand`: sigue la posición de la mano (un dedo por traste), evita cuerdas al aire y saltos, y las anclas cuadran con la digitación. También `--fingering`. |
 | `onset_detector` | `auto` / `mixed` / `neural` / `librosa` | Cómo se encuentran los ataques. `auto` (por defecto): el recomendado, de momento `librosa` como antes de la 0.8. `mixed`: librosa más la red de ataques de madmom para partir las notas que se vuelven a pulsar (en medida en el banco). `neural`: solo la red. También `--onset-detector`. |
@@ -299,6 +300,10 @@ revisar (los del mapa de colores). El cursor va de nota en nota.
   segundos, sin volver a analizar el audio. Si pusiste nombre a un estribillo, la vista previa del juego
   empieza en el primero. Si sales sin aplicar, la pestaña Canciones lo avisa, y cualquier retoque (**e**,
   **b** o `--regenerate`) las aplica también.
+- **Ver un nivel de dificultad**: **l** enseña la tablatura del nivel más fácil como la tendrá el juego (con
+  las correcciones, aplicadas o no) y **+** y **-** suben y bajan de nivel; **Espacio** toca ese nivel. En esa
+  vista no se puede corregir nada: **l** o **Esc** vuelven a la tablatura completa. Sirve para comparar
+  `dd = notes` y `dd = hand` antes de tocarlos.
 - **Enviarlas**: al aplicar puedes mandar, de forma anónima, los compases marcados y tus correcciones junto
   con la tablatura original (nunca el audio). Son ejemplos de dónde se equivoca la detección, para
   mejorarla. Sale solo si `send_results` no es `no`.
@@ -319,7 +324,7 @@ process.bat --regenerate "output\Artista - Título" --tone fuzz --pick yes --scr
 
 Opciones: `--tone` (`auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` o el nombre de un tono
 oficial), `--pick yes|no`, `--scroll` (0,5–5), `--simple no|bar|half|beat|eighth`, `--start-difficulty`
-(%) y `--no-bass-version yes|no`. Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
+(%), `--dd notes|hand` (cómo se gradúan los niveles de dificultad, desde la 0.9.1) y `--no-bass-version yes|no`. Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
 el `.psarc`; el cambio queda apuntado al final de `informe.txt`. Si la canción tiene correcciones del visor
 sin aplicar, `--regenerate` sin más opciones las aplica.
 

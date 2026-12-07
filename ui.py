@@ -279,6 +279,12 @@ class Retocar(ModalScreen):
             dd = (f["info"]["dd_inicial"] if completo else None)
             yield Label(T("Dificultad inicial (%)", "Starting difficulty (%)") + aviso)
             yield Input("" if dd is None else f"{dd:.0f}", id="dd", disabled=not completo)
+            yield Label(T("Niveles de dificultad (B11b, de prueba: hand)", "Difficulty levels (B11b, for testing: hand)") + aviso)
+            yield Select([(T("por el pulso (notes)", "by the beat (notes)"), "notes"),
+                          (T("por el pulso y la mano (hand)", "by the beat and the hand (hand)"), "hand")]
+                         + ([] if completo else [(mantener, "")]),
+                         value=(f["info"].get("dd_grado") or "notes") if completo else "", id="dd_grado",
+                         allow_blank=False, disabled=not completo)
             yield Label(T("Versión sin bajo (otro .psarc; crearla vuelve a separar el bajo, tarda)",
                           "No-bass version (another .psarc; adding it separates the bass again, it takes a while)"))
             yield Select([(T("sí", "yes"), "yes"), ("no", "no")], value="yes" if f["info"].get("sin_bajo") else "no",
@@ -328,6 +334,9 @@ class Retocar(ModalScreen):
                     return
                 if f["info"]["dd_inicial"] is None or abs(dd - float(f["info"]["dd_inicial"])) > 1e-6:
                     cambios["dd_inicial"] = dd
+            grado = self.query_one("#dd_grado", Select).value
+            if grado and grado != (f["info"].get("dd_grado") or "notes"):
+                cambios["dd"] = grado
         self.dismiss(cambios)
 
 
@@ -340,6 +349,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("wwise", "text", None, ("Wwise (carpeta o WwiseConsole.exe; vacío = buscarlo solo)", "Wwise (folder or WwiseConsole.exe; empty = find it)")),
     ("difficulty", "select", ["own", "dlcbuilder", "none"], ("Dificultad dinámica", "Dynamic difficulty")),
     ("start_difficulty", "text", None, ("Dificultad inicial (%)", "Starting difficulty (%)")),
+    ("dd", "select", ["auto", "notes", "hand"], ("Niveles de dificultad: por el pulso o también por la mano (auto = el recomendado)", "Difficulty levels: by the beat or also by the hand (auto = the recommended one)")),
     ("bass_tone", "select", TONOS, ("Tono del bajo por defecto", "Default bass tone")),
     ("scroll_speed", "text", None, ("Velocidad de scroll (número o 'auto 1.3')", "Scroll speed (number or 'auto 1.3')")),
     ("simple_arrangement", "select", list(SIMPLE), ("Arreglo simplificado", "Simplified arrangement")),
@@ -402,6 +412,7 @@ class AutoCdlc(App):
     Retocar, ElegirDlc { align: center middle; }
     #dlcs { height: auto; max-height: 12; margin-top: 1; }
     ElegirDlc #dialogo { width: 90%; max-width: 120; }
+    Retocar #dialogo { max-height: 100%; overflow-y: auto; }
     ElegirDlc Label { width: 100%; }
     #cfg-buscar-dlc { margin-left: 1; }
     #dialogo { width: 70; height: auto; border: thick $primary; background: $surface; padding: 1 2; }

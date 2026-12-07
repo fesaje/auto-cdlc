@@ -70,7 +70,9 @@ arreglos y su propio título y clave DLC.
   finales tienen muchas (al menos un 3 %) por debajo de la nota grave repetida, compiten también las
   afinaciones que llegan a ellas.
 - **Digitación**: programación dinámica sobre cuerda y traste que minimiza los saltos de mano.
-  Después se calculan las posiciones de mano (anclas).
+  Después se calculan las posiciones de mano (anclas). Desde la 0.9.1, con `fingering = hand`, un ancla cuyas
+  notas necesitan el meñique un traste más allá de la mano mide 5 trastes en vez de 4, así el juego enseña un
+  estiramiento y no un salto.
 
 ## 6. Dificultad dinámica
 
@@ -83,6 +85,21 @@ cada sección y luego cada 4 compases dentro de ella.
 
 Para cada frase se generan versiones de más fácil a completa. Cada paso rítmico entra primero en los
 compases impares y luego en todos, como en el DDC de la comunidad, hasta 10 niveles.
+
+### Niveles por la mano (`dd = hand`, en pruebas)
+
+Con `dd = notes` (por defecto) los niveles solo siguen el pulso. Con `hand` (desde la 0.9.1, roadmap B11b) la
+nota del primer tiempo de cada compás se queda igual, pero desde el paso de medio compás las notas nuevas de
+cada paso entran compás a compás solo mientras el compás siga siendo fácil para la mano: pocas notas por
+segundo, pocos cambios de posición por segundo (las dos cosas, una parte de los umbrales del índice de
+jugabilidad que crece en cada paso) y ninguna nota demasiado pegada a otra. Si no, la nota que más cuesta espera
+al paso siguiente: primero la que llega demasiado rápido y luego la que más trabajo de mano ahorra al quitarla
+(mover la mano, más trastes, cambiar de cuerda, con el modelo de mano de la digitación sobre las notas del
+propio nivel), y a igualdad, la que cae lejos del tiempo fuerte. Así los niveles fáciles se quedan con los
+tiempos fuertes y la mano quieta, y los saltos y las notas rápidas llegan después. Está hecho sobre eventos con
+su posición de mano y sus cuerdas para que valga para acordes (un rasgueo por compás en los niveles más
+fáciles de un arreglo de guitarra). Hasta que el banco diga que se parece más a los arreglos oficiales
+(`banco.py dd`), queda apagado.
 
 Las frases repetidas se reconocen con una semicorchea de margen y comparten nombre, así Rocksmith suma su
 progreso. Cada repetición lleva sus *heroLevels* (fácil, medio y difícil), sin los que el juego daría el

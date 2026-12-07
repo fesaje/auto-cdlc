@@ -87,6 +87,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `cents_threshold` | number (30) | Minimum deviation of the recording from A = 440 before the *Tuning Pitch* is changed. |
 | `difficulty` | `own` / `dlcbuilder` / `none` | Type of dynamic difficulty (see below). |
 | `start_difficulty` | 0–95 | % of notes each phrase starts with. Asked for each batch. |
+| `dd` | `auto` / `notes` / `hand` | How the levels of `difficulty = own` are graded. `auto` (default): `notes`, by the beat only, as up to 0.9.0. `hand` (being tested, since 0.9.1): the same steps, but the notes that make the hand jump, cross strings or come fast wait for the harder levels, so the easy ones keep the strong beats with the hand still. To try it on a song already processed, without analysing it again: `process.bat --regenerate "output\Artist - Title" --dd hand` (and `--dd notes` to go back). The viewer's **l** key shows each level. Also `--dd`. |
 | `split_repeated`, `reattack_threshold_db` | `yes` / `no`, dB (3) | Split repeated notes that come out as one long note. |
 | `fingering` | `auto` / `classic` / `hand` | How the string and fret of each note are chosen. `auto` (default): the recommended one, `hand` since 0.8.6 (`classic` is the one up to 0.8.5). `hand`: follows the hand position (one finger per fret), avoids open strings and jumps, and the anchors match the fingering. Also `--fingering`. |
 | `onset_detector` | `auto` / `mixed` / `neural` / `librosa` | How note attacks are found. `auto` (default): the recommended one, for now `librosa` as before 0.8. `mixed`: librosa plus madmom's onset network to split re-plucked notes (being measured on the bench). `neural`: only the network. Also `--onset-detector`. |
@@ -289,6 +290,10 @@ map). The cursor moves from note to note.
   seconds, without analysing the audio again. If you named a chorus, the game's preview starts at the first
   one. If you leave without applying, the Songs tab says so, and any retouch (**e**, **b** or `--regenerate`)
   applies them too.
+- **See a difficulty level**: **l** shows the tab of the easiest level as the game will have it (with the
+  corrections, applied or not) and **+** and **-** go up and down the levels; **Space** plays that level.
+  Nothing can be corrected in that view: **l** or **Esc** goes back to the complete tab. Handy to compare
+  `dd = notes` and `dd = hand` before playing them.
 - **Send them**: when applying you can send, anonymously, the marked bars and your corrections along with
   the original tab (never the audio). They are examples of where the detection goes wrong, to improve it.
   Only offered if `send_results` isn't `no`.
@@ -308,7 +313,7 @@ process.bat --regenerate "output\Artist - Title" --tone fuzz --pick yes --scroll
 
 Options: `--tone` (`auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` or an official tone
 name), `--pick yes|no`, `--scroll` (0.5–5), `--simple no|bar|half|beat|eighth`, `--start-difficulty`
-(%) and `--no-bass-version yes|no`. Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
+(%), `--dd notes|hand` (how the difficulty levels are graded, since 0.9.1) and `--no-bass-version yes|no`. Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
 `.psarc` again; the change is noted at the end of `informe.txt`. If the song has viewer corrections not applied
 yet, `--regenerate` with no other options applies them.
 

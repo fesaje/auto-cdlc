@@ -14,6 +14,7 @@ stay out of the public repository (desarrollo/banco/datos/ is in .gitignore); th
   uv run python desarrollo/banco/banco.py idmt IDMT_FOLDER [--notes]      # fingering (and notes) on IDMT-SMT-Bass-Single-Track
   uv run python desarrollo/banco/banco.py techniques [OUTPUT]             # B2 thresholds on a run made with techniques
   uv run python desarrollo/banco/banco.py sections [OUTPUT]               # A12 sections on any run (lyrics from LRCLIB)
+  uv run python desarrollo/banco/banco.py dd [OUTPUT]                     # B11b difficulty levels against the official ones
 
 Metrics per song (see README.md):
   notes_f     F-measure of notes: onset within 50 ms and the same pitch (MIDI)
@@ -31,6 +32,8 @@ Metrics per song (see README.md):
   sec_names   share of the official bars whose section has the same name as ours (verse = modverse...)
   chorus_p/_r bars we call chorus that are a chorus in the official chart, and official chorus bars we find
   preview_chorus  the preview (2.5 s in, after its fade-in) is inside an official chorus
+  dd          its own column (roadmap B11b, not in the score): the official chart's difficulty levels against ours
+              at 25, 50 and 75 % of each phrase's hardest level: notes kept, density and hand moves (see medir_dd)
   score       100 x weighted mean: notes 0.55, string/fret 0.2, bars 0.2, techniques 0.05 (weights of the
               missing parts are spread over the rest)
 """
@@ -459,6 +462,302 @@ def texto_secciones(t):
             f"  |  preview in a chorus {v(t.get('preview_chorus'), True)}")
 
 
+# ---------------------------------------------------------------- dynamic difficulty (roadmap B11b)
+DD_RELATIVOS = (0.25, 0.5, 0.75)      # levels compared: these shares of each phrase's hardest level
+
+
+def xml_oficial(ref):
+    """The official bass XML that 'prepare' took out for a reference (it has every difficulty level), or None."""
+    if not ref.get("dlc_key"):
+        return None
+    for nombre in (nombre_archivo(str(ref["dlc_key"])), str(ref["dlc_key"])):
+        x = DATOS / "extracted" / nombre / "bass_RS2.xml"
+        if x.exists():
+            return x
+    return None
+
+
+def leer_niveles(ruta, pad):
+    """Every difficulty level of a Rocksmith XML, in song time: phrase iterations [(start, end, hardest level)],
+    each level's notes [(t, string, fret)] (a chord counts once, as its lowest string) and anchors [(t, fret)]."""
+    raiz = ET.parse(ruta).getroot()
+    frases = [int(f.get("maxDifficulty", 0)) for f in _hijos(raiz, "phrases")]
+    its = [(float(i.get("time")) - pad, int(i.get("phraseId"))) for i in _hijos(raiz, "phraseIterations")]
+    try:
+        fin = float(raiz.findtext("songLength") or 0) - pad
+    except ValueError:
+        fin = 0.0
+    iters = [(t0, its[k + 1][0] if k + 1 < len(its) else max(fin, t0), frases[pid] if pid < len(frases) else 0)
+             for k, (t0, pid) in enumerate(its)]
+    plantillas = [[int(c.get(f"fret{i}", -1)) for i in range(4)] for c in _hijos(raiz, "chordTemplates")]
+    niveles, anclas = {}, {}
+    for k, lv in enumerate(_hijos(raiz, "levels")):
+        d = int(lv.get("difficulty", k))
+        ev = {}
+        for n in _hijos(lv, "notes"):
+            t = round(float(n.get("time")) - pad, 3)
+            ev[t] = min(ev.get(t, (99, 0)), (int(n.get("string")), int(n.get("fret"))))
+        for ch in _hijos(lv, "chords"):
+            t = round(float(ch.get("time")) - pad, 3)
+            hijas = [(int(x.get("string")), int(x.get("fret"))) for x in ch.findall("chordNote")]
+            if not hijas:
+                cid = int(ch.get("chordId", -1))
+                hijas = [(s_, f_) for s_, f_ in enumerate(plantillas[cid] if 0 <= cid < len(plantillas) else []) if f_ >= 0]
+            if hijas:
+                ev[t] = min([ev.get(t, (99, 0))] + hijas)
+        niveles[d] = sorted((t, s_, f_) for t, (s_, f_) in ev.items())
+        anclas[d] = sorted((float(a.get("time")) - pad, int(a.get("fret"))) for a in _hijos(lv, "anchors"))
+    return {"iters": iters, "levels": niveles, "anchors": anclas}
+
+
+def _nivel(nv, d):
+    """The level the game plays at difficulty d: d itself, or the highest one below it that exists."""
+    ks = [k for k in nv["levels"] if k <= d]
+    return max(ks) if ks else min(nv["levels"])
+
+
+def _en(lista, t0, t1):
+    return [x for x in lista if t0 - 1e-4 <= x[0] < t1 - 1e-4]
+
+
+def _movimientos(anclas, t0, t1):
+    """Hand moves (anchor fret changes) between t0 and t1."""
+    previo, n = None, 0
+    for t, f in anclas:
+        if t >= t1 - 1e-4:
+            break
+        if previo is not None and f != previo and t >= t0 - 1e-4:
+            n += 1
+        previo = f
+    return n
+
+
+def _casados(a, b, tol=TOL_NOTA):
+    """Indices of a with a note of b at the same time (one to one)."""
+    return {i for i, _ in emparejar([{"t": x[0]} for x in a], [{"t": x[0]} for x in b], tol)}
+
+
+def _parecido(a, b):
+    """1 when two rates are equal, towards 0 as they part (symmetric)."""
+    return 1.0 if a + b <= 1e-9 else 1.0 - abs(a - b) / (a + b)
+
+
+def medir_dd(oficial, nuestro):
+    """DD columns (B11b) of one song: the official chart's levels against ours, at 25, 50 and 75 % of each phrase's
+    hardest level (rounded; each side with its own phrases and number of levels), inside each official phrase that
+    has levels. Per relative level:
+      keep   of the official notes of that level that we play at all (in our hardest level), the share we keep in
+             ours (the transcription's misses don't count: this measures the choice of notes)
+      prec   of our notes of that level that the official chart has (at all), the share that are in its level
+      dens   how alike the share of each phrase's notes the level has is (1 - difference, weighted by notes)
+      share_ref / share_est  that share, over the whole song, on each side
+      moves_ref / moves_est  hand moves (anchor changes) per minute in that level; jumps = how alike they are
+      beat_ref / beat_est    share of the level's notes on a beat (within 50 ms)
+    dd = 100 x the mean, over the three levels, of the mean of keep F (keep and prec), dens and jumps."""
+    out, partes = {}, []
+    for r in DD_RELATIVOS:
+        k_ok = k_n = p_ok = p_n = 0
+        dens, pesos = [], []
+        n_r = nf_r = n_e = nf_e = 0
+        mov_r = mov_e = 0
+        dur = 0.0
+        b_r = b_e = 0
+        for t0, t1, maxd in oficial["iters"]:
+            if maxd < 1:
+                continue
+            Rf = _en(oficial["levels"][_nivel(oficial, maxd)], t0, t1)
+            if not Rf:
+                continue
+            d_r = _nivel(oficial, int(r * maxd + 0.5))
+            R = _en(oficial["levels"][d_r], t0, t1)
+            mov_r += _movimientos(oficial["anchors"].get(d_r, []), t0, t1)
+            Ef, E = [], []
+            for e0, e1, emax in nuestro["iters"]:
+                a, b = max(t0, e0), min(t1, e1)
+                if b <= a:
+                    continue
+                Ef += _en(nuestro["levels"][_nivel(nuestro, emax)], a, b)
+                d_e = _nivel(nuestro, int(r * emax + 0.5))
+                E += _en(nuestro["levels"][d_e], a, b)
+                mov_e += _movimientos(nuestro["anchors"].get(d_e, []), a, b)
+            hallables = [R[i] for i in sorted(_casados(R, Ef))]
+            k_ok += len(_casados(hallables, E)); k_n += len(hallables)
+            suyas = [E[i] for i in sorted(_casados(E, Rf))]
+            p_ok += len(_casados(suyas, R)); p_n += len(suyas)
+            dens.append(1.0 - abs(len(R) / len(Rf) - (len(E) / len(Ef) if Ef else 0.0))); pesos.append(len(Rf))
+            n_r += len(R); nf_r += len(Rf); n_e += len(E); nf_e += len(Ef)
+            dur += t1 - t0
+            b_r += len(_casados(R, oficial.get("beats") or [], 0.05))
+            b_e += len(_casados(E, nuestro.get("beats") or [], 0.05))
+        if not k_n and not p_n:
+            continue
+        pc = f"{int(100 * r)}"
+        keep = k_ok / k_n if k_n else None
+        prec = p_ok / p_n if p_n else None
+        kf = 2 * keep * prec / (keep + prec) if keep and prec else 0.0
+        mr, me = 60 * mov_r / max(dur, 1e-3), 60 * mov_e / max(dur, 1e-3)
+        fila = {"keep": keep, "prec": prec, "dens": float(np.average(dens, weights=pesos)),
+                "share_ref": n_r / nf_r if nf_r else None, "share_est": n_e / nf_e if nf_e else None,
+                "moves_ref": mr, "moves_est": me, "jumps": _parecido(mr, me),
+                "beat_ref": b_r / n_r if n_r else None, "beat_est": b_e / n_e if n_e else None}
+        out.update({f"dd{pc}_{k}": round(v, 4) if v is not None else None for k, v in fila.items()})
+        partes.append((kf + fila["dens"] + fila["jumps"]) / 3)
+    if partes:
+        out["dd"] = round(100 * float(np.mean(partes)), 1)
+    return out
+
+
+def niveles_con_pulsos(ruta, pad):
+    nv = leer_niveles(ruta, pad)
+    nv["beats"] = [(t, 0, 0) for t in leer_xml(ruta, pad)[2]]
+    return nv
+
+
+def dd_de_salida(ref, xml, pad):
+    """DD columns (B11b) of one of our songs against the official chart's levels (from datos/extracted)."""
+    x = xml_oficial(ref)
+    if x is None:
+        return {}
+    try:
+        return medir_dd(niveles_con_pulsos(x, 0.0), niveles_con_pulsos(xml, pad))
+    except Exception as ex:          # a measure that can't be taken must not stop the scoring
+        return {"dd_error": str(ex)[:200]}
+
+
+DD_COLUMNAS = ("dd",) + tuple(f"dd{int(100 * r)}_{k}" for r in DD_RELATIVOS
+                              for k in ("keep", "prec", "dens", "share_ref", "share_est", "moves_ref", "moves_est",
+                                        "jumps", "beat_ref", "beat_est"))
+
+
+def totales_dd(filas):
+    t = {}
+    for k in DD_COLUMNAS:
+        v = [f[k] for f in filas if f.get(k) is not None]
+        if v:
+            t[k] = round(float(np.mean(v)), 4 if k != "dd" else 2)
+    return t
+
+
+def texto_dd(t):
+    if t.get("dd") is None:
+        return "-"
+    v = lambda k, fmt="{:.2f}": "-" if t.get(k) is None else fmt.format(t[k])
+    partes = [f"dd {t['dd']:.1f}"]
+    for r in DD_RELATIVOS:
+        pc = f"dd{int(100 * r)}_"
+        partes.append(f"{int(100 * r)} %: keep {v(pc + 'keep')} prec {v(pc + 'prec')} dens {v(pc + 'dens')} "
+                      f"(notes {v(pc + 'share_ref', '{:.0%}')} vs ours {v(pc + 'share_est', '{:.0%}')}) "
+                      f"moves/min {v(pc + 'moves_ref', '{:.1f}')} vs {v(pc + 'moves_est', '{:.1f}')} "
+                      f"on beat {v(pc + 'beat_ref', '{:.0%}')} vs {v(pc + 'beat_est', '{:.0%}')}")
+    return "\n    ".join(partes)
+
+
+# grading variants tried by 'dd' (B11b): (dd mode, changes). escala multiplies the notes/s and moves/s allowed at each
+# step of DD_MANO (and divides the shortest gap); solo keeps only one of the three limits; pulso is DD_MANO_PULSO
+VARIANTES_DD = [
+    ("notes", {}), ("hand", {}),
+    ("hand", {"escala": 0.6}), ("hand", {"escala": 1.5}), ("hand", {"escala": 2.5}),
+    ("hand", {"solo": "hueco_s"}), ("hand", {"solo": "densidad"}), ("hand", {"solo": "cambios"}),
+    ("hand", {"pulso": 0.0}), ("hand", {"pulso": 1.5}),
+]
+
+
+def parametros_dd(base, pulso, cambios):
+    """DD_MANO and DD_MANO_PULSO for a line of VARIANTES_DD, from auto-cdlc's own (base, pulso)."""
+    import copy
+    p = copy.deepcopy(base)
+    e = cambios.get("escala")
+    for v in p.values():
+        if e:
+            v["densidad"] *= e; v["cambios"] *= e; v["hueco_s"] /= e
+        if cambios.get("solo"):
+            for k in ("densidad", "cambios", "hueco_s"):
+                if k != cambios["solo"]:
+                    v[k] = 0.0 if k == "hueco_s" else 1e9
+    return p, cambios.get("pulso", pulso)
+
+
+def cmd_dd(a):
+    """B11b without processing audio again: for every song of a run (it needs analisis.json), the arrangement's XML
+    is written again with the levels graded by the beat (notes, as up to 0.9.0) and by the hand (hand) under each
+    line of VARIANTES_DD, and its levels are compared with the official chart's (medir_dd). Seconds per song."""
+    import tempfile
+    c = auto_cdlc()
+    refs = sorted((DATOS / "references").glob("*.json"))
+    if not a.output:
+        hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/analisis.json"))),
+                         key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
+        if not hechas_:
+            raise SystemExit("No bench run yet (run medir.bat first).")
+        a.output = str(hechas_[-1])
+    canciones = []
+    for r in refs:
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        carpeta = buscar_carpeta(ref, a.output)
+        oficial = xml_oficial(ref)
+        if carpeta is None or not (carpeta / "analisis.json").exists() or oficial is None:
+            continue
+        _, xml, diag = carpeta_cancion(carpeta)
+        an = json.loads((carpeta / "analisis.json").read_text(encoding="utf-8"))
+        pad = silencio_inicial(carpeta, diag)
+        canciones.append({"ref": ref, "an": an, "diag": diag, "pad": pad, "oficial": niveles_con_pulsos(oficial, 0.0),
+                          "como_salio": dd_de_salida(ref, xml, pad)})
+    if not canciones:
+        raise SystemExit(f"No song of {a.output} has analisis.json and its official chart in datos/extracted "
+                         "(run preparar.bat if datos/extracted is missing).")
+    print(f"{len(canciones)} songs from {a.output}\n", flush=True)
+    tmp = Path(tempfile.mkdtemp(prefix="banco-dd-"))
+    originales = (c.DD_MANO, c.DD_MANO_PULSO, c.DD_GRADO)
+    resultados = []
+    variantes = VARIANTES_DD if not a.only else [v for v in VARIANTES_DD if not v[1]]
+    try:
+        for modo, cambios in variantes:
+            c.DD_MANO, c.DD_MANO_PULSO = parametros_dd(originales[0], originales[1], cambios)
+            c.DD_GRADO = modo
+            filas = []
+            for cn in canciones:
+                an, diag = cn["an"], cn["diag"]
+                c.DIGITACION = (diag.get("afinacion") or {}).get("digitacion") or c.DIGITACION_POR_DEFECTO
+                c.CUANTIZACION = "soft" if (diag.get("cuantizacion") or {}).get("suave") else "hard"
+                c.DD_MODO, c.DD_INICIAL = an.get("dd_modo", c.DD_MODO), float(an.get("dd_inicial") or 0)
+                c.MICRO.clear(); c.MICRO.update({int(k): tuple(v) for k, v in (an.get("micro") or {}).items()})
+                c.TECNICAS.clear(); c.TECNICAS.update({int(k): v for k, v in (an.get("tecnicas") or {}).items()})
+                c.DIAG.clear()
+                x = tmp / "bass.xml"
+                c.escribir_xml_rs(x, np.array(an["completo"]), [tuple(v) for v in an["compases"]],
+                                  [tuple(n) for n in an["tab"]], an["cuerdas"], an["cents"], an["pua"], an["meta"],
+                                  an["duracion_ogg"], estructura=an.get("estructura"))
+                fila = {"song": cn["ref"]["song"], "levels": (c.DIAG.get("dificultad") or {}).get("niveles"),
+                        **medir_dd(cn["oficial"], niveles_con_pulsos(x, cn["pad"]))}
+                filas.append(fila)
+            t = totales_dd(filas)
+            nombre = modo + (" " + " ".join(f"{k}={v}" for k, v in cambios.items()) if cambios else "")
+            resultados.append({"variant": nombre, "total": t, "songs": filas})
+            v = lambda k: "   -" if t.get(k) is None else f"{t[k]:.2f}"
+            print(f"{nombre[:26]:<26} dd {t.get('dd', 0):5.1f}   " + "   ".join(
+                f"{int(100 * r)}%: keep {v(f'dd{int(100 * r)}_keep')} prec {v(f'dd{int(100 * r)}_prec')} "
+                f"dens {v(f'dd{int(100 * r)}_dens')} jumps {v(f'dd{int(100 * r)}_jumps')}" for r in DD_RELATIVOS),
+                flush=True)
+    finally:
+        c.DD_MANO, c.DD_MANO_PULSO, c.DD_GRADO = originales
+        shutil.rmtree(tmp, ignore_errors=True)
+    t_run = totales_dd([cn["como_salio"] for cn in canciones])
+    print(f"\nThe run's own XML (as it came out): dd {t_run.get('dd', 0):.1f}")
+    print("\nOfficial charts against notes (as up to 0.9.0) and hand (B11b):\n  notes: " + texto_dd(resultados[0]["total"])
+          + "\n  hand:  " + texto_dd(resultados[1]["total"]))
+    print("\nPer song: dd notes -> hand  (share of the notes at 25/50/75 %: official | notes | hand)")
+    for f, g, cn in zip(resultados[0]["songs"], resultados[1]["songs"], canciones):
+        of = "/".join("-" if f.get(f"dd{r}_share_ref") is None else f"{f[f'dd{r}_share_ref']:.0%}" for r in (25, 50, 75))
+        no = "/".join("-" if f.get(f"dd{r}_share_est") is None else f"{f[f'dd{r}_share_est']:.0%}" for r in (25, 50, 75))
+        ma = "/".join("-" if g.get(f"dd{r}_share_est") is None else f"{g[f'dd{r}_share_est']:.0%}" for r in (25, 50, 75))
+        print(f"  {f['song'][:40]:<40} {f.get('dd', 0):5.1f} -> {g.get('dd', 0):5.1f}   ({of} | {no} | {ma})")
+    destino = DATOS / "results" / f"dd-{Path(a.output).name}.json"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps({"output": a.output, "as_run": t_run, "variants": resultados}, ensure_ascii=False,
+                                  indent=1), encoding="utf-8")
+    print(f"\n-> {destino}")
+
+
 def cmd_prepare(a):
     c = auto_cdlc()
     T = c.T
@@ -549,7 +848,8 @@ def cmd_run(a):
                                    + (["pyin"] if a.crepe_octave == "pyin" else [])
                                    + (["soft"] if a.quantize == "soft" else [])
                                    + ([a.techniques] if a.techniques in ("safe", "all") else [])
-                                   + (["named"] if a.sections == "named" else []))
+                                   + (["named"] if a.sections == "named" else [])
+                                   + (["ddhand"] if a.dd == "hand" else []))
     salida = DATOS / "outputs" / etiqueta
     n = len(list(audio.glob("*.ogg")))
     print(T(f"Procesando {n} canciones con auto-cdlc {c.VERSION} en {salida}\n"
@@ -563,7 +863,8 @@ def cmd_run(a):
         + (["--crepe-octave", a.crepe_octave] if a.crepe_octave else []) \
         + (["--quantize", a.quantize] if a.quantize else []) \
         + (["--techniques", a.techniques] if a.techniques else []) \
-        + (["--sections", a.sections] if a.sections else [])
+        + (["--sections", a.sections] if a.sections else []) \
+        + (["--dd", a.dd] if a.dd else [])
     entorno = dict(os.environ, PYTHONUTF8="1")
     entorno.pop("AUTO_CDLC_BAT", None)
     r = subprocess.run(orden, cwd=str(RAIZ), env=entorno)
@@ -764,7 +1065,7 @@ def motivo_ausente(ref, salida):
 
 
 DIAG_CLAVES = ("afinacion", "transcripcion", "sonoridad", "fiabilidad", "cuantizacion", "beats", "compases_dudosos",
-               "jugabilidad", "pua", "tiempos_s", "modelo_separacion", "separacion_auto", "frases")
+               "jugabilidad", "pua", "tiempos_s", "modelo_separacion", "separacion_auto", "frases", "dificultad")
 
 
 def cmd_evaluate(a):
@@ -800,6 +1101,7 @@ def cmd_evaluate(a):
         filas.append({"song": ref["song"], "folder": carpeta.name, **afin,
                       **medir(ref, notas, compases[1:], diag, ref_cents, cents, offsets),
                       **secciones_de_salida(ref, proyecto, xml, pad, diag),
+                      **dd_de_salida(ref, xml, pad),
                       # what the program saw (tuning candidates, onsets, levels...): enough to study a bad song
                       # from the results file alone, without sending its output folder
                       "diag": {k: diag.get(k) for k in DIAG_CLAVES if diag.get(k) is not None}})
@@ -810,6 +1112,7 @@ def cmd_evaluate(a):
     total["songs"], total["missing"] = len(hechas), len(filas) - len(hechas)
     total.update(totales_tecnicas(hechas))
     total.update(totales_secciones(hechas))
+    total.update(totales_dd(hechas))
     etiqueta = a.label or version or "sin-version"
     res = {"label": etiqueta, "version": version, "output": str(Path(a.output).resolve()), "total": total,
            "songs": filas}
@@ -823,6 +1126,8 @@ def cmd_evaluate(a):
         print("Techniques (B2): " + texto_tecnicas(total))
     if total.get("sec_f2") is not None:
         print("Sections (A12): " + texto_secciones(total))
+    if total.get("dd") is not None:
+        print("Dynamic difficulty (B11b), official levels vs ours:\n    " + texto_dd(total))
 
 
 def secciones_de_salida(ref, proyecto, xml, pad, diag):
@@ -841,7 +1146,7 @@ def tabla(filas):
     cols = [("score", "score", "{:5.1f}"), ("notes_f", "notes", "{:5.3f}"), ("onsets_f", "onset", "{:5.3f}"),
             ("string_fret", "str/fr", "{:6.3f}"), ("bars_f", "bars", "{:5.3f}"), ("techniques", "tech", "{:5.3f}"),
             ("repeated_recall", "repeat", "{:6.3f}"), ("slide_p", "sl.P", "{:5.2f}"), ("slide_r", "sl.R", "{:5.2f}"),
-            ("sec_f2", "sec", "{:5.2f}"), ("chorus_r", "chor", "{:5.2f}")]
+            ("sec_f2", "sec", "{:5.2f}"), ("chorus_r", "chor", "{:5.2f}"), ("dd", "dd", "{:5.1f}")]
     afin = lambda f: ("" if f.get("tuning_ref") in (None, f.get("tuning_est"))
                       else f"  tuning {f.get('tuning_est')} (official {f.get('tuning_ref')})")
     ancho = max([len(f["song"]) for f in filas] + [4])
@@ -1315,6 +1620,10 @@ def main():
     s.add_argument("--no-lyrics", action="store_true", help="don't use lyrics at all")
     s.add_argument("--refresh-lyrics", action="store_true", help="ask LRCLIB again (default: datos/lyrics)")
     s.add_argument("--offline", action="store_true", help="only the lyrics already in datos/lyrics")
+    s = sub.add_parser("dd", help="B11b: difficulty levels graded by the beat and by the hand, against the official "
+                                  "levels, from any run (no audio)")
+    s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
+    s.add_argument("--only", action="store_true", help="only notes and hand as they are, no variants")
     s = sub.add_parser("idmt", help="fingering (and with --notes, transcription) on IDMT-SMT-Bass-Single-Track")
     s.add_argument("folder")
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")
@@ -1340,13 +1649,15 @@ def main():
     s.add_argument("--techniques", choices=["off", "safe", "all"],
                    help="techniques to measure (B2; default: config.txt); with safe or all the label gets it and each "
                         "song keeps contorno.npz for 'techniques'")
+    s.add_argument("--dd", choices=["notes", "hand"],
+                   help="how the difficulty levels are graded (B11b; default: config.txt); with hand the label gets -ddhand")
     s.add_argument("--sections", choices=["fixed", "named"],
                    help="sections to measure (A12; default: config.txt); with named the label gets -named. Offline, so "
                         "without lyrics: for the lyrics use 'sections' on the run")
     a = ap.parse_args()
     {"reference": cmd_reference, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
      "idmt": cmd_idmt, "fingering": cmd_fingering, "prepare": cmd_prepare, "run": cmd_run,
-     "techniques": cmd_techniques, "sections": cmd_sections}[a.cmd](a)
+     "techniques": cmd_techniques, "sections": cmd_sections, "dd": cmd_dd}[a.cmd](a)
 
 
 if __name__ == "__main__":

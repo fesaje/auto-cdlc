@@ -32,6 +32,15 @@ cents_threshold = 30
 #   none       = no DD: always the full song, but Rocksmith shows no percentage
 difficulty = own
 
+# How the levels of difficulty = own are graded (roadmap B11b):
+#   notes = by the beat only: bar, half bar, beat, eighth, complete (as up to 0.9.0)
+#   hand  = test: the same steps, but the notes that make the hand jump, cross strings or come fast
+#           wait for the harder levels, so the easy ones keep the strong beats with the hand still
+#   auto  = the recommended one (notes, until the bench shows hand is closer to the official songs)
+# To try it on a song already processed, without analysing it again:
+#   process.bat --regenerate "output\Artist - Title" --dd hand
+dd = auto
+
 # Starting difficulty (only with difficulty = own): % of notes each phrase starts with.
 #   0  = from the simplest, like official songs (recommended)
 #   50 = starts with at least 50 % of each phrase's notes (the easiest levels are removed)

@@ -7,7 +7,23 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.9.1** (sin publicar; mantenimiento):
+- **0.9.1** (sin publicar; roadmap 0.9, B11b como opción apagada, y mantenimiento):
+  - B11b: **niveles de dificultad graduados por la mano**, de prueba: con `dd = hand` (o `--dd hand`, también
+    en Ajustes) cada paso de la dificultad dinámica (medio compás, tiempo, corchea) solo añade las notas que no
+    hacen saltar la mano, cambiar de cuerda ni van demasiado rápidas para ese nivel; esas esperan a los niveles
+    difíciles, y los fáciles se quedan con los tiempos fuertes y la mano quieta. El límite de cada paso es una
+    parte de los umbrales del índice de jugabilidad (B11a) y el trabajo de la mano sale del modelo de la
+    digitación (B6). Está pensado para servir también para acordes (un rasgueo por compás en los niveles
+    fáciles de la guitarra). `auto` sigue siendo `notes` (como hasta ahora) hasta que el banco diga que `hand` se
+    parece más a los arreglos oficiales. Se puede probar en una canción ya hecha sin reanalizarla:
+    `--regenerate "output\…" --dd hand`. El informe tiene una línea NIVELES DE DIFICULTAD.
+  - Visor: la tecla **l** enseña la tablatura de un nivel de dificultad como la tendrá el juego (con las
+    correcciones); **+**/**-** cambian de nivel y **Espacio** lo toca. En esa vista no se corrige nada.
+  - Banco: columna `dd` (niveles oficiales frente a los nuestros al 25, 50 y 75 % del nivel más difícil de cada
+    frase: notas que conservamos, densidad y cambios de posición de la mano) en `evaluate`, y comando `dd`
+    (`dificultad.bat`) que la mide sobre una medida ya hecha con `notes`, `hand` y variantes, sin audio.
+  - Mantenimiento (D9): con la digitación por mano, la posición de mano en la que el meñique se estira un
+    traste más allá es de ancho 5, así el juego enseña el estiramiento en vez de un salto.
   - README reorganizado alrededor del visor: un recorrido en 4 pasos del mp3 a tocar (tanda, compases que
     revisar, escuchar y corregir en el visor, **g**), con capturas nuevas del visor; la edición con Guitar Pro o
     Editor on Fire pasa a "Ir más allá a mano".

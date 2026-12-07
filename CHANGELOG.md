@@ -7,7 +7,22 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.9.1** (unreleased; maintenance):
+- **0.9.1** (unreleased; roadmap 0.9, B11b as an option that is off, and maintenance):
+  - B11b: **difficulty levels graded by the hand**, for testing: with `dd = hand` (or `--dd hand`, also in
+    Settings) each step of the dynamic difficulty (half bar, beat, eighth) only adds the notes that don't make
+    the hand jump, cross strings or come too fast for that level; those wait for the harder levels, and the easy
+    ones keep the strong beats with the hand still. Each step's limit is a share of the playability index's
+    thresholds (B11a) and the hand's work comes from the fingering's hand model (B6). It is meant to work for
+    chords too (one strum per bar in the easy levels of a guitar arrangement). `auto` stays `notes` (as up to
+    now) until the bench shows `hand` is closer to the official arrangements. It can be tried on a song already
+    made without analysing it again: `--regenerate "output\…" --dd hand`. The report has a DIFFICULTY LEVELS line.
+  - Viewer: the **l** key shows the tab of one difficulty level as the game will have it (with the
+    corrections); **+**/**-** change the level and **Space** plays it. Nothing can be corrected in that view.
+  - Bench: `dd` column (official levels against ours at 25, 50 and 75 % of each phrase's hardest level: notes
+    kept, density and hand moves) in `evaluate`, and a `dd` command (`dificultad.bat`) that measures it on a run
+    already made with `notes`, `hand` and variants, without audio.
+  - Maintenance (D9): with the hand fingering, a hand position where the pinky stretches one fret further is
+    5 frets wide, so the game shows the stretch instead of a jump.
   - README reorganised around the viewer: a 4-step walkthrough from mp3 to playing (batch, bars worth
     checking, listen and fix in the viewer, **g**), with new viewer screenshots; editing in Guitar Pro or Editor
     on Fire moves to "Going further by hand".

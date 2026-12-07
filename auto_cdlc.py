@@ -176,6 +176,21 @@ TEC_PARAMS = {
 }
 DD_INICIAL = 0            # % of notes in the easiest level; config.txt: start_difficulty
 DD_MODO = "propia"        # propia (own) | dlcbuilder | ninguna (none); config.txt: difficulty
+# How the own levels are graded (roadmap B11b). notes: by the beat only (one note per bar, per half bar, per beat,
+# per eighth, then all; up to 0.9.0). hand: the same beat skeleton, but from the half-bar step up the new notes that
+# make the hand move, cross strings or come fast wait for a later level, so the easy levels keep the notes on the
+# strong beats with the hand still. auto = DD_GRADO_POR_DEFECTO = notes until the bench's DD column (banco.py dd)
+# shows hand is closer to the official charts (rule 2). Built on events (time, hand position, strings) so that a
+# guitar arrangement can use it with chords (idea C5: one strum per bar in the easiest levels). config.txt: dd
+DD_GRADO_POR_DEFECTO = "notes"
+DD_GRADO = DD_GRADO_POR_DEFECTO
+# hand grading, per beat step (1 half bar, 2 beat, 3 eighth; 0, one note per bar, is never touched): the share of
+# B11a's demanding thresholds (UMBRAL_NOTAS_S notes/s, UMBRAL_CAMBIOS_S hand moves/s) a bar may reach at that step,
+# and the shortest gap (s) between two of its notes. Starting values, not calibrated: banco.py dd tries others.
+DD_MANO = {1: {"densidad": 0.3, "cambios": 0.3, "hueco_s": 0.40},
+           2: {"densidad": 0.5, "cambios": 0.5, "hueco_s": 0.25},
+           3: {"densidad": 0.75, "cambios": 0.8, "hueco_s": 0.15}}
+DD_MANO_PULSO = 0.5       # hand grading: weight of each step off the strong beat when choosing which note waits
 UMBRAL_CENTS = 30.0       # minimum deviation (cents) to change the Tuning Pitch; config.txt: cents_threshold
 EXTENSIONES = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".opus", ".wma"}
 
@@ -3029,14 +3044,22 @@ def tiempo_de_slot(completo, s):
 
 
 def calcular_anclas(eventos):
-    """Posiciones de la mano (anchors): traste del dedo índice, ancho 4. eventos: [(tiempo, traste)].
-    With fingering = hand (B6) they come from posiciones_mano, the same hand model as the fingering."""
+    """Posiciones de la mano (anchors): [(time, index-finger fret, width)]. eventos: [(tiempo, traste)].
+    With fingering = hand (B6) they come from posiciones_mano, the same hand model as the fingering; an anchor
+    whose notes need the pinky one fret beyond the hand (h+4) is 5 frets wide, so the game shows the stretch instead
+    of a jump (D9). The classic anchors are always 4 wide."""
     if DIGITACION == "hand" and eventos:
         anclas = []
-        for (t, _), h in zip(eventos, posiciones_mano([f for _, f in eventos])):
+        for (t, f), h in zip(eventos, posiciones_mano([f for _, f in eventos])):
             if not anclas or anclas[-1][1] != h:
-                anclas.append((t, h))
-        return anclas
+                anclas.append([t, h, MANO_ANCHO])
+            if f - h == MANO_ANCHO:
+                anclas[-1][2] = MANO_ANCHO + 1
+        return [tuple(a) for a in anclas]
+    return [(t, h, MANO_ANCHO) for t, h in _anclas_clasicas(eventos)]
+
+
+def _anclas_clasicas(eventos):
     trastes = [f for _, f in eventos if f > 0]
     if not trastes:
         return [(eventos[0][0], 1)] if eventos else []
@@ -3058,14 +3081,17 @@ def calcular_anclas(eventos):
 NIVELES_DD = ["un golpe por compás", "uno por medio compás", "uno por tiempo", "corcheas", "completa"]
 
 
-def niveles_dd(tab, compases, completo):
+def niveles_dd(tab, compases, completo, grado=None):
     """Dificultad dinámica propia, igual en toda la canción y basada en el pulso:
     nivel 0 = una nota por compás (la del 1, o la primera si el 1 va vacío), 1 = una por medio compás,
     2 = una por tiempo, 3 = una por corchea, 4 = todas. Así lo sencillo sigue el ritmo de la canción.
-    Devuelve, para cada nota de tab, el nivel mínimo en el que aparece."""
+    grado (DD_GRADO by default): notes, only that; hand (B11b), then graduar_por_mano moves to a later level the new
+    notes of each step that make the hand move, cross strings or come too fast (see DD_MANO).
+    Devuelve, para cada nota de tab, el nivel mínimo en el que aparece, y su compás."""
     inicios = np.array([b for b, _ in compases])
     nivel = np.full(len(tab), 4)
     compas_de = np.zeros(len(tab), dtype=int)
+    metrica = np.zeros(len(tab), dtype=int)    # 0 downbeat, 1 half bar, 2 beat, 3 eighth, 4 sixteenth
     grupos = {}
     for k, n in enumerate(tab):
         bi = n[0] / 4 + 4                       # posición en beats del audio (con COUNT)
@@ -3074,6 +3100,7 @@ def niveles_dd(tab, compases, completo):
         compas_de[k] = c
         pos = int(round((bi - b) * 4))          # semicorchea dentro del compás
         unidades = {0: nb * 4, 1: (nb * 2 if nb % 2 == 0 else nb * 4), 2: 4, 3: 2}
+        metrica[k] = next((d for d, u in unidades.items() if pos % u == 0), 4)
         for d, u in unidades.items():
             clave = (d, c, pos // u)
             # importancia: estar al principio de la unidad; si no, la que caiga en el pulso más fuerte
@@ -3083,7 +3110,101 @@ def niveles_dd(tab, compases, completo):
                 grupos[clave] = ((fuerza, n[0]), k)
     for (d, _, _), (_, k) in grupos.items():
         nivel[k] = min(nivel[k], d)
+    if (grado or DD_GRADO) == "hand" and len(tab):
+        t = np.array([tiempo_de_slot(completo, n[0]) for n in tab])
+        limites = [float(completo[min(b, len(completo) - 1)]) for b, _ in compases] \
+            + [float(completo[min(compases[-1][0] + compases[-1][1], len(completo) - 1)])]
+        dur = np.diff(np.array(limites))
+        nivel = graduar_por_mano(t, [(int(n[4]),) for n in tab], [(int(n[3]),) for n in tab], metrica, compas_de,
+                                 nivel, dur)
     return nivel, compas_de
+
+
+def graduar_por_mano(t, trastes, cuerdas, metrica, compas_de, nivel_ritmo, dur_compas, params=None):
+    """B11b: levels by how hard the hand works. Events (notes now; chords later, idea C5) with their time t (s), the
+    frets and the strings they press (tuples: one of each for a bass note; a chord's frets and strummed strings),
+    metric strength (0 downbeat ... 4 sixteenth), bar and beat level (niveles_dd: 0 bar, 1 half bar, 2 beat,
+    3 eighth, 4 all).
+    Step 0 (one event per bar, on the strongest beat: one strum per bar with chords) is kept as it is. At each step d
+    = 1-3, the events new to that step join the ones already in, bar by bar, while the bar stays within DD_MANO[d]:
+    notes per second and hand moves per second under that share of B11a's demanding thresholds, and no two notes
+    closer than hueco_s. Otherwise the new event that costs most waits for the next step: first one too close to
+    another, then the one whose removal saves most hand work, with being off the strong beat as a tie-break
+    (DD_MANO_PULSO per step). The hand work of a stretch of events is that of B6's hand model on them alone
+    (posiciones_mano: moves and their frets) plus the strings crossed, so a note far up the neck costs a move in an
+    easy level even when the complete line is already up there. Levels stay nested (each one has every note of the
+    easier ones). Returns the level of each event."""
+    params = params or DD_MANO
+    n = len(t)
+    nivel = np.full(n, 4)
+    nivel[np.asarray(nivel_ritmo) == 0] = 0
+    orden = sorted(range(n), key=lambda k: t[k])
+    # the fret that places the hand: a chord's lowest pressed fret (open strings don't place it)
+    mano = [min([f for f in fs if f > 0] or [0]) for fs in trastes]
+
+    def trabajo(cadena):
+        """(hand work, hand moves) of playing these events in a row."""
+        if len(cadena) < 2:
+            return 0.0, 0
+        hs = posiciones_mano([mano[k] for k in cadena])
+        coste, mov = 0.0, 0
+        for (a, ha), (b, hb) in zip(zip(cadena, hs), zip(cadena[1:], hs[1:])):
+            if ha != hb:
+                coste += MANO_CAMBIO + MANO_CAMBIO_TRASTE * abs(ha - hb); mov += 1
+            coste += MANO_CUERDA * min(abs(x - y) for x in cuerdas[a] for y in cuerdas[b])
+        return coste, mov
+
+    for d in (1, 2, 3):
+        p = params.get(d) or {}
+        max_n_s = p.get("densidad", 1.0) * UMBRAL_NOTAS_S
+        max_c_s = p.get("cambios", 1.0) * UMBRAL_CAMBIOS_S
+        hueco = p.get("hueco_s", 0.0)
+        dentro = {}                                   # bar -> events already in, in time order
+        candidatas = {}
+        for k in orden:
+            if nivel[k] < d:
+                dentro.setdefault(int(compas_de[k]), []).append(k)
+            elif nivel[k] == 4 and nivel_ritmo[k] <= d:
+                candidatas.setdefault(int(compas_de[k]), []).append(k)
+        previos = sorted(dentro)
+        for c, nuevas in sorted(candidatas.items()):
+            nuevas = list(nuevas)
+            dc = max(float(dur_compas[c]) if c < len(dur_compas) else 0.0, 1e-3)
+            # the events just before and after the bar (already in) count for the moves and the gaps
+            j = int(np.searchsorted(previos, c))
+            antes = dentro[previos[j - 1]][-1] if j >= 1 else None
+            sig = next((previos[x] for x in range(j, len(previos)) if previos[x] > c), None)
+            despues = dentro[sig][0] if sig is not None else None
+            while nuevas:
+                sec = sorted(dentro.get(c, []) + nuevas, key=lambda k: t[k])
+                cadena = ([antes] if antes is not None else []) + sec + ([despues] if despues is not None else [])
+                total, cambios = trabajo(cadena)
+                # moves into the bar's notes (the one to the next bar belongs to that bar)
+                cambios_compas = trabajo(cadena[:-1] if despues is not None else cadena)[1]
+                rapidas = set()
+                for a, b in zip(cadena, cadena[1:]):
+                    if t[b] - t[a] < hueco:
+                        rapidas.update(x for x in (a, b) if x in nuevas)
+                sobra_n = len(sec) > max_n_s * dc + 1e-9
+                sobra_c = cambios_compas > max_c_s * dc + 1e-9
+                if not (rapidas or sobra_n or sobra_c):
+                    break
+                peso = {}
+                for k in nuevas:
+                    sin, sin_mov = trabajo([x for x in cadena if x != k])
+                    peso[k] = (3.0 * (k in rapidas) + (total - sin) + DD_MANO_PULSO * metrica[k], cambios - sin_mov)
+                validas = list(nuevas) if (rapidas or sobra_n) else [k for k in nuevas if peso[k][1] > 0]
+                if not validas:
+                    break
+                espera = max(validas, key=lambda k: (peso[k][0], t[k]))
+                nuevas.remove(espera)                 # it waits: candidate again at the next step
+            for k in nuevas:
+                nivel[k] = d
+            if nuevas:
+                dentro[c] = sorted(dentro.get(c, []) + nuevas, key=lambda k: t[k])
+                if c not in previos:
+                    previos = sorted(previos + [c])
+    return nivel
 
 
 def atributos_tecnica(tecs, notas, idx, j, sus):
@@ -3132,7 +3253,8 @@ def atributos_tecnica(tecs, notas, idx, j, sus):
 def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, duracion_audio, principal=True,
                     estructura=None):
     """estructura: the named sections of estructura_cancion (A12), or None for the fixed layout (a riff every
-    8 bars)."""
+    8 bars). ruta None: nothing is written; the returned dict still has the levels (niveles_idx: for each difficulty
+    level, the indices of its notes in the returned tab, sorted by time), for the viewer's level view."""
     from xml.sax.saxutils import escape
     E = lambda x: escape(str(x), {'"': "&quot;"})
     offsets = [c - base for c, base in zip(cuerdas, [28, 33, 38, 43])]
@@ -3390,7 +3512,7 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
     escritas = {"slideTo": 0, "hopo": 0, "bend": 0, "vibrato": 0, "slideUnpitchTo": 0}
     w(f'  <levels count="{len(niveles)}">')
     for d, nivel_notas in enumerate(niveles):
-        anclas_d = calcular_anclas([(t, f) for t, _, f, _ in nivel_notas]) or [(t_musica, 1)]
+        anclas_d = calcular_anclas([(t, f) for t, _, f, _ in nivel_notas]) or [(t_musica, 1, MANO_ANCHO)]
         idx = niveles_idx[d]
         w(f'    <level difficulty="{d}">')
         w(f'      <notes count="{len(nivel_notas)}">')
@@ -3414,24 +3536,28 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
         w('      <chords count="0"/>')
         w('      <fretHandMutes count="0"/>')
         w(f'      <anchors count="{len(anclas_d)}">')
-        for t, f in anclas_d:
-            w(f'        <anchor time="{t:.3f}" fret="{f}" width="4.000"/>')
+        for t, f, ancho in anclas_d:
+            w(f'        <anchor time="{t:.3f}" fret="{f}" width="{ancho:.3f}"/>')
         w("      </anchors>")
         w('      <handShapes count="0"/>')
         w("    </level>")
     w("  </levels>")
     w("</song>")
-    Path(ruta).write_text("\n".join(L) + "\n", encoding="utf-8")
+    if ruta is not None:                      # None: only the levels and phrases (the viewer's level view)
+        Path(ruta).write_text("\n".join(L) + "\n", encoding="utf-8")
     if principal and TECNICAS:
         DIAG.setdefault("tecnicas", {})["en_el_xml"] = escritas
-    DIAG["dificultad" if principal else "dificultad_arreglo_simple"] = {"modo": DD_MODO, "inicial_pct": DD_INICIAL, "niveles": len(niveles),
+    DIAG["dificultad" if principal else "dificultad_arreglo_simple"] = {"modo": DD_MODO, "inicial_pct": DD_INICIAL,
+                          "grado": DD_GRADO, "niveles": len(niveles),
+                          "anclas_estiradas": sum(1 for a in anclas if a[2] > MANO_ANCHO),
                           "notas_por_nivel": [len(n) for n in niveles],
                           "frases_distintas": len(frases) - 2, "repeticiones_de_frase": len(iteraciones) - 2,
                           "secciones": len(secciones),
                           "niveles_por_frase": " ".join(str(x) for x in nivel_frase) if nivel_frase else None}
     return {"notas": notas, "anclas": anclas, "t_count": t_count, "t_musica": t_musica, "t_end": t_end,
             "niveles": [len(n) for n in niveles], "frases": len(iteraciones) - 2,
-            "frases_lim": lim, "frases_compas": [medida[b] for b in bloques]}
+            "frases_lim": lim, "frases_compas": [medida[b] for b in bloques],
+            "tab": tab, "niveles_idx": niveles_idx}
 
 
 def tempo_medio_aprox(beats, t):
@@ -3532,7 +3658,7 @@ def tab_simplificada(tab, compases, completo, nivel_max):
     """Para el arreglo alternativo: solo las notas de los niveles rítmicos hasta nivel_max (0 = una por
     compás, 1 = medio compás, 2 = una por tiempo, 3 = corcheas). Cada nota se mantiene hasta la siguiente
     (como mucho medio compás) para que el bajo no quede a saltos."""
-    nivel, _ = niveles_dd(tab, compases, completo)
+    nivel, _ = niveles_dd(tab, compases, completo, grado="notes")      # by the beat: bar, half bar, beat, eighth
     sel = sorted((n for n, d in zip(tab, nivel) if d <= nivel_max), key=lambda n: n[0])
     out = []
     for k, (s0, s1, p, cu, tr) in enumerate(sel):
@@ -4428,7 +4554,7 @@ def procesar(ruta, salida, forzar):
             "duracion_ogg": duracion_ogg, "bpm": bpm, "inicio_preview": inicio_prev,
             "portada": Path(portada).name, "letra": xml_letra.name if xml_letra else None,
             "tono": tono, "origen_tono": origen_tono, "velocidad": velocidad,
-            "arreglo_simple": ARREGLO_SIMPLE, "dd_inicial": DD_INICIAL, "dd_modo": DD_MODO,
+            "arreglo_simple": ARREGLO_SIMPLE, "dd_inicial": DD_INICIAL, "dd_modo": DD_MODO, "dd_grado": DD_GRADO,
             "pad": pad, "sin_bajo": proyecto_sb is not None,
             "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None,
             "tecnicas_modo": TECNICAS_MODO, "tecnicas": {str(k): v for k, v in TECNICAS.items()},
@@ -4553,6 +4679,7 @@ def procesar(ruta, salida, forzar):
                + T("LETRA", "LYRICS") + f": {txt_letra}\n"
                + T("TÉCNICAS", "TECHNIQUES") + f": {texto_tecnicas(DIAG.get('tecnicas'))}\n"
                + T("SECCIONES", "SECTIONS") + f": {texto_secciones(DIAG.get('estructura'))}\n"
+               + T("NIVELES DE DIFICULTAD", "DIFFICULTY LEVELS") + f": {texto_dd(DIAG.get('dificultad'))}\n"
                + texto_jugabilidad(DIAG.get("jugabilidad"), xml_simple is not None)
                + texto_compases(DIAG.get("compases_dudosos")) + "\n"
                + T("Tempo mediano", "Median tempo") + f": {bpm:.1f} BPM | {T('compás', 'time signature')}: {metro}/4"
@@ -5254,7 +5381,7 @@ class Registro:
                               f"({UMBRAL_REATAQUE_DB} dB) | tono_crepe={'si' if TONO_CREPE else 'no'} | tono_bajo={TONO_MODO} | velocidad_scroll={('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)} | letra={'si' if LETRA else 'no'} | arreglo_simple={NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')}"
                               f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'} | version_sin_bajo={'si' if VERSION_SIN_BAJO else 'no'}"
                               f" | separacion={'auto' if SEPARACION_AUTO else Path(MODELO_BAJO).stem}"
-                              f" | cuantizacion={CUANTIZACION} | tecnicas={TECNICAS_MODO} | secciones={SECCIONES_MODO}\n")
+                              f" | cuantizacion={CUANTIZACION} | tecnicas={TECNICAS_MODO} | secciones={SECCIONES_MODO} | dd={DD_GRADO}\n")
         except Exception:
             pass
         self._guardar()
@@ -5686,7 +5813,7 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
              "sistema": platform.platform(), "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"),
              "configuracion": {"dificultad": DD_MODO, "dificultad_inicial": DD_INICIAL, "tono_bajo": TONO_MODO,
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
-                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION, "tecnicas": TECNICAS_MODO, "secciones": SECCIONES_MODO,
+                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION, "tecnicas": TECNICAS_MODO, "secciones": SECCIONES_MODO, "dd": DD_GRADO,
                                "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     try:
@@ -5919,6 +6046,9 @@ def main():
                    help="slides, hammer-ons, pull-offs and bends in the tab (see techniques in config.txt)")
     g.add_argument("--sections", choices=["auto", "fixed", "named"],
                    help="named sections (intro, verse, chorus...) and the preview at the chorus (see sections in config.txt)")
+    g.add_argument("--dd", choices=["auto", "notes", "hand"],
+                   help="how the difficulty levels are graded: by the beat (notes) or also by the hand's work (hand; "
+                        "see dd in config.txt). With --regenerate it changes the song's levels without analysing again")
     g.add_argument("--crepe-octave", choices=["auto", "crepe", "pyin"],
                    help="who decides the octave when CREPE and pYIN differ by one (see crepe_octave in config.txt)")
     g.add_argument("--separation", choices=["mdx", "demucs", "auto"],
@@ -5975,6 +6105,10 @@ def main():
     SECCIONES_MODO = conf.get("sections", "auto").strip().lower()
     if SECCIONES_MODO not in ("fixed", "named"):
         SECCIONES_MODO = SECCIONES_POR_DEFECTO
+    global DD_GRADO
+    DD_GRADO = conf.get("dd", "auto").strip().lower()
+    if DD_GRADO not in ("notes", "hand"):
+        DD_GRADO = DD_GRADO_POR_DEFECTO
     global OCTAVA_CREPE
     OCTAVA_CREPE = conf.get("crepe_octave", "auto").strip().lower()
     if OCTAVA_CREPE not in ("crepe", "pyin"):
@@ -6041,6 +6175,8 @@ def main():
             TECNICAS_MODO = TECNICAS_POR_DEFECTO if a.techniques == "auto" else a.techniques
         if a.sections:
             SECCIONES_MODO = SECCIONES_POR_DEFECTO if a.sections == "auto" else a.sections
+        if a.dd:
+            DD_GRADO = DD_GRADO_POR_DEFECTO if a.dd == "auto" else a.dd
     CARPETA_PSARC = Path(a.psarc or conf.get("psarc_folder") or (AQUI / "psarc"))
     configurado = a.wwise or conf.get("wwise") or None
     WWISE = buscar_wwise(configurado)
@@ -6075,7 +6211,8 @@ def main():
             rutas, error, cambios = regenerar(e, tono=a.tone, pua=None if a.pick is None else a.pick == "yes",
                                               velocidad=a.scroll, simple=simple, dd_inicial=a.start_difficulty,
                                               compilar=COMPILAR, sin_bajo=None if a.no_bass_version is None
-                                              else a.no_bass_version == "yes")
+                                              else a.no_bass_version == "yes",
+                                              dd=None if a.dd is None else (DD_GRADO_POR_DEFECTO if a.dd == "auto" else a.dd))
             if cambios:
                 log("  " + "; ".join(cambios))
             for r in rutas:
@@ -6278,6 +6415,7 @@ def leer_cancion(carpeta):
             "velocidad": bajos[0].get("ScrollSpeed") if bajos else None,
             "simple": analisis.get("arreglo_simple") if analisis else (len(bajos) > 1 or None),
             "dd_inicial": analisis.get("dd_inicial") if analisis else None,
+            "dd_grado": (analisis.get("dd_grado") or "notes") if analisis else None,
             "tono": (analisis or {}).get("origen_tono") or (diag.get("tono") or {}).get("elegido"),
             "completo": analisis is not None,
             "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists()}
@@ -6461,7 +6599,7 @@ def enviar_correcciones(carpeta):
 
 
 def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True,
-              sin_bajo=None, correcciones=None):
+              sin_bajo=None, correcciones=None, dd=None):
     """Rewrites a processed song's arrangement and project with other settings and rebuilds its .psarc,
     without analysing the audio again (seconds instead of minutes).
       tono:       bass_tone value (auto, clean, overdrive... or an official tone name)
@@ -6469,18 +6607,19 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
       velocidad:  scroll speed (0.5-5)
       simple:     simplified arrangement: None (none), 0 bar, 1 half, 2 beat, 3 eighth  [needs analisis.json]
       dd_inicial: starting difficulty in %                                           [needs analisis.json]
+      dd:         how the levels are graded, notes or hand (B11b); None keeps the song's  [needs analisis.json]
       sin_bajo:   True / False: add or remove the no-bass version (adding it separates the song again
                   when it has no _nobass.ogg). None: keep it as it is (and rebuild it along with the song)
       correcciones: the tab viewer's corrections (see aplicar_correcciones), saved in analisis.json; {} removes
                   them. Saved corrections not applied yet are applied by any regeneration  [needs analisis.json]
     Returns (psarc_paths, error, changes)."""
     import json, re as _re
-    global PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE
+    global PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO
     info = leer_cancion(carpeta)
     if info is None:
         return [], T("no hay proyecto .rs2dlc en esa carpeta", "no .rs2dlc project in that folder"), []
     carpeta, proyecto, an = info["carpeta"], info["datos"], info["analisis"]
-    if (simple != "igual" or dd_inicial is not None or correcciones is not None) and an is None:
+    if (simple != "igual" or dd_inicial is not None or correcciones is not None or dd is not None) and an is None:
         return [], T("esta canción se procesó con una versión anterior a la 0.5.1: para cambiar el arreglo "
                      "simplificado o la dificultad hay que volver a procesarla (--force)",
                      "this song was processed with a version older than 0.5.1: to change the simplified "
@@ -6507,11 +6646,16 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         velocidad = round(min(5.0, max(0.5, float(velocidad))), 2)
         cambios.append(T(f"velocidad: {velocidad}", f"scroll speed: {velocidad}"))
     nombre = info["proyecto"].stem
-    if an is not None and (simple != "igual" or dd_inicial is not None or pua != info["pua"] or corregir):
+    if an is not None and dd is not None and dd == (an.get("dd_grado") or "notes"):
+        dd = None                                   # already graded that way
+    if an is not None and (simple != "igual" or dd_inicial is not None or pua != info["pua"] or corregir
+                           or dd is not None):
         # rewrite the XMLs from the saved analysis with the new settings
-        guardados = PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE
+        guardados = PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO
         try:
             PUA_FORZADA = pua
+            # the levels are graded as when the song was processed (songs from before 0.9.1: by the beat)
+            DD_GRADO = dd or an.get("dd_grado") or "notes"
             DD_INICIAL = float(dd_inicial) if dd_inicial is not None else float(an.get("dd_inicial") or 0)
             ARREGLO_SIMPLE = an.get("arreglo_simple") if simple == "igual" else simple
             completo = np.array(an["completo"]); compases = [tuple(c) for c in an["compases"]]
@@ -6564,6 +6708,9 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             if dd_inicial is not None:
                 cambios.append(T(f"dificultad inicial: {DD_INICIAL:.0f} %", f"starting difficulty: {DD_INICIAL:.0f} %"))
                 an["dd_inicial"] = DD_INICIAL
+            if dd is not None:
+                cambios.append(T("niveles de dificultad: ", "difficulty levels: ") + texto_dd_grado(dd))
+            an["dd_grado"] = DD_GRADO
             if simple != "igual":
                 cambios.append(T("arreglo simplificado: ", "simplified arrangement: ")
                                + ((NOMBRES_SIMPLE if IDIOMA == "es" else NOMBRES_SIMPLE_EN)[ARREGLO_SIMPLE]
@@ -6579,7 +6726,7 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                 an["velocidad"] = velocidad
             guardar_analisis(carpeta, an)
         finally:
-            PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE = guardados
+            PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO = guardados
     else:
         # older songs (or only tone / speed): edit the project and the XMLs in place
         for a in proyecto["Arrangements"]:
@@ -6635,6 +6782,24 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         if error_sb and not error:
             error = T("versión sin bajo: ", "no-bass version: ") + error_sb
     return rutas, error, cambios
+
+
+def texto_dd_grado(grado):
+    return T("por el pulso y la mano (dd = hand)", "by the beat and the hand (dd = hand)") if grado == "hand" else \
+        T("por el pulso (dd = notes)", "by the beat (dd = notes)")
+
+
+def texto_dd(info):
+    """The report's line on the difficulty levels: how many, how they are graded, stretched hand positions (D9)."""
+    if not info or DD_MODO != "propia":
+        return {"dlcbuilder": T("las crea DLC Builder", "made by DLC Builder"),
+                "ninguna": T("ninguna", "none")}.get(DD_MODO, "-")
+    out = T(f"{info.get('niveles')} niveles, ", f"{info.get('niveles')} levels, ") + texto_dd_grado(info.get("grado"))
+    if info.get("anclas_estiradas"):
+        n = info["anclas_estiradas"]
+        out += T(f"; {n} posiciones de mano con el meñique estirado (ancho 5)",
+                 f"; {n} hand positions with the pinky stretched (width 5)")
+    return out
 
 
 def si_no_txt(v):

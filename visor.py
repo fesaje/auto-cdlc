@@ -8,6 +8,8 @@ sixteenth earlier or later, a bar marked "this is wrong", and the sections named
 saved in the song's analisis.json as they are made (the analysed tab is kept as it was) and the g key writes the
 XML, the .gp5 and the .psarc with them, without analysing the audio again (auto_cdlc.regenerar). The bars marked
 wrong and the corrections can be sent with the anonymous results: labelled data to improve the detection.
+The l key shows one difficulty level as the game will have it (B11b), to check the levels while playing along;
+in that view nothing can be corrected.
 """
 import copy
 import json
@@ -75,6 +77,7 @@ class Cancion:
         self.motivos = {int(x["compas"]) - 1: list(x.get("motivos") or []) for x in cc.get("por_compas") or []
                         if isinstance(x, dict) and "compas" in x}
         self.historial = []
+        self.filtro = None                # level view (B11b): the (slot, string, fret) of the level's notes
         self.recalcular()
 
     # ----- derived
@@ -94,6 +97,8 @@ class Cancion:
         self.notas.sort(key=lambda n: (n["s0"], n["i"]))
         self.por_compas = {}
         for n in self.notas:
+            if self.filtro is not None and (n["borrada"] or (n["s0"], n["c"], n["f"]) not in self.filtro):
+                continue
             self.por_compas.setdefault(c.compas_de_slot(self.compases, n["s0"]), []).append(n)
         # cursor stops: each note, or the bar itself when it has none (to mark it or name a section there)
         self.paradas = []
@@ -222,7 +227,37 @@ class Cancion:
         self.pendiente = True
 
     def tab_corregida(self):
-        return c.aplicar_correcciones(self.tab, self.compases, self.para_guardar())[0]
+        tab = c.aplicar_correcciones(self.tab, self.compases, self.para_guardar())[0]
+        if self.filtro is not None:
+            tab = [n for n in tab if (int(n[0]), int(n[3]), int(n[4])) in self.filtro]
+        return tab
+
+    def niveles(self):
+        """The difficulty levels as the game will have them with the corrections (B11b): the arrangement is worked
+        out as auto_cdlc writes it (nothing is written) and, for each level, the (slot, string, fret) of its notes."""
+        corr = self.para_guardar()
+        tab, tec, mic = c.aplicar_correcciones(self.tab, self.compases, corr,
+                                               {int(k): v for k, v in (self.an.get("tecnicas") or {}).items()},
+                                               {int(k): tuple(v) for k, v in (self.an.get("micro") or {}).items()})
+        secs = c.secciones_de_correcciones(corr, self.compases)
+        estructura = {"secciones": secs} if secs else self.an.get("estructura")
+        guardado = (c.DD_MODO, c.DD_INICIAL, c.DD_GRADO, dict(c.TECNICAS), dict(c.MICRO), copy.deepcopy(c.DIAG))
+        try:
+            c.DD_MODO = self.an.get("dd_modo") or c.DD_MODO
+            c.DD_INICIAL = float(self.an.get("dd_inicial") or 0)
+            c.DD_GRADO = self.an.get("dd_grado") or "notes"
+            c.TECNICAS.clear(); c.TECNICAS.update(tec)
+            c.MICRO.clear(); c.MICRO.update(mic)
+            info = c.escribir_xml_rs(None, self.completo, self.compases, [tuple(n) for n in tab], self.cuerdas,
+                                     self.an["cents"], bool(self.an.get("pua")), self.an["meta"],
+                                     self.an["duracion_ogg"], estructura=estructura)
+        finally:
+            c.DD_MODO, c.DD_INICIAL, c.DD_GRADO = guardado[:3]
+            c.TECNICAS.clear(); c.TECNICAS.update(guardado[3])
+            c.MICRO.clear(); c.MICRO.update(guardado[4])
+            c.DIAG.clear(); c.DIAG.update(guardado[5])
+        t = info["tab"]
+        return [{(int(t[i][0]), int(t[i][3]), int(t[i][4])) for i in idx} for idx in info["niveles_idx"]]
 
 
 # ---------------------------------------------------------------- drawing
@@ -512,7 +547,10 @@ class Visor(Screen):
         Binding("a", "modo_audio", T("Audio", "Audio"), show=False),
         Binding("w", "ancho", T("Ancho", "Width"), show=False),
         Binding("g", "aplicar", T("Aplicar", "Apply")),
+        Binding("l", "nivel", T("Nivel", "Level")),
     ]
+    # corrections are off while one difficulty level is shown (B11b): that view is only for looking and listening
+    CORRECCIONES = {"cuerda", "borrar", "mover", "marcar", "seccion", "restaurar", "deshacer", "aplicar"}
 
     def __init__(self, fila):
         super().__init__()
@@ -532,6 +570,13 @@ class Visor(Screen):
         self.reloj = None
         self.wav = Path(tempfile.gettempdir()) / f"auto-cdlc-visor-{os.getpid()}.wav"
         self.trabajando = False
+        self.nivel = None                 # level view (B11b): the level shown, or None for the whole tab
+        self.niveles = None
+
+    def check_action(self, action, parameters):
+        if self.nivel is not None and action in self.CORRECCIONES:
+            return None                   # shown greyed out in the footer
+        return True
 
     def compose(self) -> ComposeResult:
         yield Static(id="v-cabecera")
@@ -589,6 +634,10 @@ class Visor(Screen):
         afin = c.afin_txt((self.fila.get("afinacion") or "")) if self.fila.get("afinacion") else ""
         cab = f"[b]{self.fila['nombre']}[/b] · {afin} · " + T(f"compás {b + 1} de {len(can.compases)}",
                                                                 f"bar {b + 1} of {len(can.compases)}")
+        if self.nivel is not None:
+            n = len(self.niveles)
+            cab += "   [b reverse] " + T(f"NIVEL {self.nivel + 1} DE {n}", f"LEVEL {self.nivel + 1} OF {n}") + " [/]" \
+                + T(f" {len(self.niveles[self.nivel])} notas · solo ver", f" {len(self.niveles[self.nivel])} notes · view only")
         corr = can.para_guardar()
         cab += "   " + T("Correcciones: ", "Corrections: ") + c.texto_correcciones(corr)
         if can.pendiente:
@@ -610,11 +659,20 @@ class Visor(Screen):
         motivos = self._motivos(b)
         if motivos:
             linea += "   [yellow]" + T("Revisar: ", "Check: ") + ", ".join(motivos) + "[/]"
+        if self.nivel is not None:
+            linea += "\n[dim]" + T(
+                "Nivel de dificultad como en el juego (con las correcciones): +/- otro nivel · Espacio oír ese nivel · "
+                "←→ notas · ↑↓ filas · l volver a la tablatura completa para corregir · a audio: ",
+                "Difficulty level as in the game (with the corrections): +/- another level · Space play that level · "
+                "←→ notes · ↑↓ rows · l back to the complete tab to correct it · a audio: ") + T(
+                *NOMBRE_AUDIO[self.modo_audio]) + "[/]"
+            self.query_one("#v-estado", Static).update(linea)
+            return
         linea += "\n[dim]" + T(
             "←→ notas · ↑↓ filas · n/p compás dudoso · +/- octava · ⇧↑↓ (o k/j) cuerda · ⇧←→ (o </>) mover el "
-            "compás 1/16 · x quitar · m marcar mal · s sección · r restaurar · z deshacer · w ancho · a audio: ",
+            "compás 1/16 · x quitar · m marcar mal · s sección · r restaurar · z deshacer · w ancho · l nivel · a audio: ",
             "←→ notes · ↑↓ rows · n/p doubtful bar · +/- octave · ⇧↑↓ (or k/j) string · ⇧←→ (or </>) move the "
-            "bar 1/16 · x remove · m mark wrong · s section · r restore · z undo · w width · a audio: ") + T(
+            "bar 1/16 · x remove · m mark wrong · s section · r restore · z undo · w width · l level · a audio: ") + T(
             *NOMBRE_AUDIO[self.modo_audio]) + "[/]"
         self.query_one("#v-estado", Static).update(linea)
 
@@ -700,6 +758,9 @@ class Visor(Screen):
         return b, i
 
     def action_octava(self, d):
+        if self.nivel is not None:                    # in the level view +/- change the level
+            self.ver_nivel(max(0, min(len(self.niveles) - 1, self.nivel + d)))
+            return
         b, i = self._nota_actual()
         if i is not None:
             self._hecho(self.cancion.octava(i, d), self._filas_alrededor(b))
@@ -753,6 +814,41 @@ class Visor(Screen):
         self.ancho_slot = 2 if self.ancho_slot == 3 else 3
         self.filas = []
         self.construir()
+
+    # ----- difficulty levels (B11b)
+    def action_nivel(self):
+        if self.nivel is not None:
+            self.ver_nivel(None)
+            return
+        try:
+            self.niveles = self.cancion.niveles()
+        except Exception as ex:
+            self.notify(T(f"No se pudieron calcular los niveles: {ex}", f"Couldn't work out the levels: {ex}"),
+                        severity="error")
+            return
+        if len(self.niveles) < 2:
+            self.notify(T("Esta canción no tiene niveles de dificultad propios (difficulty = own en Ajustes)",
+                          "This song has no own difficulty levels (difficulty = own in Settings)"), severity="warning")
+            return
+        self.ver_nivel(0)
+
+    def ver_nivel(self, nivel):
+        """Shows difficulty level nivel (None: the complete tab, with corrections again)."""
+        sonaba = bool(self.sonando)
+        if sonaba:
+            self.parar()
+        b, i = self.cancion.paradas[self.pos]
+        self.nivel = nivel
+        self.cancion.filtro = None if nivel is None else self.niveles[nivel]
+        self.cancion.recalcular()
+        self._recolocar(b, i)
+        if self.cancion.paradas[self.pos][0] != b:
+            self.pos = next((k for k, (bb, _) in enumerate(self.cancion.paradas) if bb == b), self.pos)
+        self.pintar_todo()
+        self.actualizar_textos()
+        self.refresh_bindings()
+        if sonaba:
+            self.action_tocar()
 
     # ----- audio
     def action_modo_audio(self):
@@ -892,6 +988,9 @@ class Visor(Screen):
             self.app.call_from_thread(self.actualizar_textos)
 
     def action_salir(self):
+        if self.nivel is not None:                    # Esc first leaves the level view
+            self.ver_nivel(None)
+            return
         self.parar()
         try:
             self.wav.unlink(missing_ok=True)
