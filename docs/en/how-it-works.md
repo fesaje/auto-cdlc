@@ -94,7 +94,16 @@ strings, worked out with the fingering's hand model on the level's own notes), w
 as a tie-break. So the easy levels keep the strong beats with the hand still and the jumps and fast notes
 come later. It is built on events with their hand position and strings so that chords can use it (one strum
 per bar in the easiest levels of a guitar arrangement). Until the bench says it is closer to the official
-arrangements (`banco.py dd`), it stays off.
+arrangements (`banco.py dd`), it stays off. The first measure (07-12-2026) said no: the official easy levels move
+the hand more than ours, not less; what sets them apart is fewer notes and the riff's rhythm.
+
+### Levels by the riff (`dd = riff`, being tested)
+
+Each note gets a score: mostly how many of the neighbouring bars have a note at the same place in the bar (the
+rhythm the riff repeats, also off the beat), and also the beat, how long the note lasts, whether it changes pitch
+and whether it comes after a rest. Each level of a phrase takes its best-scored notes along a density curve
+(about 20, 40 and 70 % of the notes at a quarter, half and three quarters of the levels, as in the official
+arrangements), and the first level keeps the best note of every bar. It stays off until the bench says so.
 
 Repeated phrases are recognised with a one-sixteenth margin and share a name, so Rocksmith adds up their
 progress. Each repetition gets its *heroLevels* (easy, medium and hard); without them the game would show

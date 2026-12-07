@@ -16,10 +16,15 @@ files: code, configuration, README and installers.
     chords too (one strum per bar in the easy levels of a guitar arrangement). `auto` stays `notes` (as up to
     now) until the bench shows `hand` is closer to the official arrangements. It can be tried on a song already
     made without analysing it again: `--regenerate "output\…" --dd hand`. The report has a DIFFICULTY LEVELS line.
+  - B11b, second way, for testing: with `dd = riff`, the easy levels keep the rhythm that repeats in the riff
+    (also off the beat, not only on the strong beat) and each level takes its notes along a density curve like
+    the official arrangements' (20, 40 and 70 % of the notes at 25, 50 and 75 % of the levels). The bench's first
+    measure said `hand` is not closer to the official charts (67.0 against 67.6): their easy levels have fewer
+    notes and more of the riff's rhythm, and move the hand more, not less.
   - Viewer: the **l** key shows the tab of one difficulty level as the game will have it (with the
     corrections); **+**/**-** change the level and **Space** plays it. Nothing can be corrected in that view.
   - Bench: `dd` column (official levels against ours at 25, 50 and 75 % of each phrase's hardest level: notes
-    kept, density and hand moves) in `evaluate`, and a `dd` command (`dificultad.bat`) that measures it on a run
+    kept, density and how far the hand opens, measured from the notes, not the anchors) in `evaluate`, and a `dd` command (`dificultad.bat`) that measures it on a run
     already made with `notes`, `hand` and variants, without audio.
   - Maintenance (D9): with the hand fingering, a hand position where the pinky stretches one fret further is
     5 frets wide, so the game shows the stretch instead of a jump.

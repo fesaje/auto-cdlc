@@ -542,6 +542,23 @@ def _parecido(a, b):
     return 1.0 if a + b <= 1e-9 else 1.0 - abs(a - b) / (a + b)
 
 
+APERTURA_S = 0.5          # hand opening (dd): the frets pressed within this many seconds of each note
+
+
+def _apertura(notas):
+    """Hand opening of some notes [(t, string, fret)]: for each pressed note (fret > 0), the frets between the lowest
+    and the highest pressed within APERTURA_S of it. Returns (sum, notes). It comes from the notes themselves, the
+    same way on both sides, so the transcribers' way of placing anchors doesn't count."""
+    pisadas = sorted((t, f) for t, _, f in notas if f > 0)
+    ts = np.array([t for t, _ in pisadas])
+    fs = np.array([f for _, f in pisadas])
+    total = 0.0
+    for j, t in enumerate(ts):
+        a, b = np.searchsorted(ts, t - APERTURA_S), np.searchsorted(ts, t + APERTURA_S, side="right")
+        total += float(fs[a:b].max() - fs[a:b].min())
+    return total, len(ts)
+
+
 def medir_dd(oficial, nuestro):
     """DD columns (B11b) of one song: the official chart's levels against ours, at 25, 50 and 75 % of each phrase's
     hardest level (rounded; each side with its own phrases and number of levels), inside each official phrase that
@@ -551,15 +568,22 @@ def medir_dd(oficial, nuestro):
       prec   of our notes of that level that the official chart has (at all), the share that are in its level
       dens   how alike the share of each phrase's notes the level has is (1 - difference, weighted by notes)
       share_ref / share_est  that share, over the whole song, on each side
-      moves_ref / moves_est  hand moves (anchor changes) per minute in that level; jumps = how alike they are
+      span_ref / span_est    how far the hand opens in that level: mean frets between the lowest and the highest
+                             pressed within APERTURA_S of each note (_apertura); hand = how alike they are
+      moves_ref / moves_est  hand moves (anchor changes) per minute in that level; jumps = how alike they are (data
+                             only since 07-12-2026: the official transcribers place anchors far more often than our
+                             hand model, so it compared their habits more than the difficulty)
       beat_ref / beat_est    share of the level's notes on a beat (within 50 ms)
-    dd = 100 x the mean, over the three levels, of the mean of keep F (keep and prec), dens and jumps."""
+    dd = 100 x the mean, over the three levels, of the mean of keep F (keep and prec), dens and hand (up to the first
+    day's baseline, 67.6, it used jumps instead of hand)."""
     out, partes = {}, []
     for r in DD_RELATIVOS:
         k_ok = k_n = p_ok = p_n = 0
         dens, pesos = [], []
         n_r = nf_r = n_e = nf_e = 0
         mov_r = mov_e = 0
+        ap_r = [0.0, 0]
+        ap_e = [0.0, 0]
         dur = 0.0
         b_r = b_e = 0
         for t0, t1, maxd in oficial["iters"]:
@@ -584,6 +608,9 @@ def medir_dd(oficial, nuestro):
             k_ok += len(_casados(hallables, E)); k_n += len(hallables)
             suyas = [E[i] for i in sorted(_casados(E, Rf))]
             p_ok += len(_casados(suyas, R)); p_n += len(suyas)
+            for acum, notas in ((ap_r, R), (ap_e, E)):
+                suma, cuantas = _apertura(notas)
+                acum[0] += suma; acum[1] += cuantas
             dens.append(1.0 - abs(len(R) / len(Rf) - (len(E) / len(Ef) if Ef else 0.0))); pesos.append(len(Rf))
             n_r += len(R); nf_r += len(Rf); n_e += len(E); nf_e += len(Ef)
             dur += t1 - t0
@@ -596,12 +623,15 @@ def medir_dd(oficial, nuestro):
         prec = p_ok / p_n if p_n else None
         kf = 2 * keep * prec / (keep + prec) if keep and prec else 0.0
         mr, me = 60 * mov_r / max(dur, 1e-3), 60 * mov_e / max(dur, 1e-3)
+        sr = ap_r[0] / ap_r[1] if ap_r[1] else 0.0
+        se = ap_e[0] / ap_e[1] if ap_e[1] else 0.0
         fila = {"keep": keep, "prec": prec, "dens": float(np.average(dens, weights=pesos)),
                 "share_ref": n_r / nf_r if nf_r else None, "share_est": n_e / nf_e if nf_e else None,
+                "span_ref": sr, "span_est": se, "hand": _parecido(sr, se),
                 "moves_ref": mr, "moves_est": me, "jumps": _parecido(mr, me),
                 "beat_ref": b_r / n_r if n_r else None, "beat_est": b_e / n_e if n_e else None}
         out.update({f"dd{pc}_{k}": round(v, 4) if v is not None else None for k, v in fila.items()})
-        partes.append((kf + fila["dens"] + fila["jumps"]) / 3)
+        partes.append((kf + fila["dens"] + fila["hand"]) / 3)
     if partes:
         out["dd"] = round(100 * float(np.mean(partes)), 1)
     return out
@@ -625,8 +655,8 @@ def dd_de_salida(ref, xml, pad):
 
 
 DD_COLUMNAS = ("dd",) + tuple(f"dd{int(100 * r)}_{k}" for r in DD_RELATIVOS
-                              for k in ("keep", "prec", "dens", "share_ref", "share_est", "moves_ref", "moves_est",
-                                        "jumps", "beat_ref", "beat_est"))
+                              for k in ("keep", "prec", "dens", "share_ref", "share_est", "span_ref", "span_est",
+                                        "hand", "moves_ref", "moves_est", "jumps", "beat_ref", "beat_est"))
 
 
 def totales_dd(filas):
@@ -647,15 +677,21 @@ def texto_dd(t):
         pc = f"dd{int(100 * r)}_"
         partes.append(f"{int(100 * r)} %: keep {v(pc + 'keep')} prec {v(pc + 'prec')} dens {v(pc + 'dens')} "
                       f"(notes {v(pc + 'share_ref', '{:.0%}')} vs ours {v(pc + 'share_est', '{:.0%}')}) "
-                      f"moves/min {v(pc + 'moves_ref', '{:.1f}')} vs {v(pc + 'moves_est', '{:.1f}')} "
+                      f"hand opens {v(pc + 'span_ref', '{:.1f}')} vs {v(pc + 'span_est', '{:.1f}')} frets "
+                      f"(anchor moves/min {v(pc + 'moves_ref', '{:.1f}')} vs {v(pc + 'moves_est', '{:.1f}')}) "
                       f"on beat {v(pc + 'beat_ref', '{:.0%}')} vs {v(pc + 'beat_est', '{:.0%}')}")
     return "\n    ".join(partes)
 
 
 # grading variants tried by 'dd' (B11b): (dd mode, changes). escala multiplies the notes/s and moves/s allowed at each
 # step of DD_MANO (and divides the shortest gap); solo keeps only one of the three limits; pulso is DD_MANO_PULSO
+# riff: curva multiplies the DD_RIFF density curve (the last level stays all); the other keys replace DD_RIFF's
 VARIANTES_DD = [
-    ("notes", {}), ("hand", {}),
+    ("notes", {}), ("hand", {}), ("riff", {}),
+    ("riff", {"curva": 0.8}), ("riff", {"curva": 1.25}), ("riff", {"por_compas": False}),
+    ("riff", {"ritmo": 0.0}), ("riff", {"ritmo": 2.0}), ("riff", {"pulso": 0.0}), ("riff", {"pulso": 1.5}),
+    ("riff", {"duracion": 0.0}), ("riff", {"tono": 0.0, "silencio": 0.0}),
+    ("riff", {"ritmo": 0.0, "duracion": 0.0, "tono": 0.0, "silencio": 0.0}),
     ("hand", {"escala": 0.6}), ("hand", {"escala": 1.5}), ("hand", {"escala": 2.5}),
     ("hand", {"solo": "hueco_s"}), ("hand", {"solo": "densidad"}), ("hand", {"solo": "cambios"}),
     ("hand", {"pulso": 0.0}), ("hand", {"pulso": 1.5}),
@@ -675,6 +711,18 @@ def parametros_dd(base, pulso, cambios):
                 if k != cambios["solo"]:
                     v[k] = 0.0 if k == "hueco_s" else 1e9
     return p, cambios.get("pulso", pulso)
+
+
+def parametros_riff(base, cambios):
+    """DD_RIFF for a riff line of VARIANTES_DD: curva multiplies the density curve (capped at 1, the last level
+    stays all), the other keys replace DD_RIFF's."""
+    p = dict(base)
+    for k, v in cambios.items():
+        if k == "curva":
+            p["curva"] = [min(1.0, f * v) for f in base["curva"][:-1]] + [1.0]
+        else:
+            p[k] = v
+    return p
 
 
 def cmd_dd(a):
@@ -707,12 +755,17 @@ def cmd_dd(a):
                          "(run preparar.bat if datos/extracted is missing).")
     print(f"{len(canciones)} songs from {a.output}\n", flush=True)
     tmp = Path(tempfile.mkdtemp(prefix="banco-dd-"))
-    originales = (c.DD_MANO, c.DD_MANO_PULSO, c.DD_GRADO)
+    originales = (c.DD_MANO, c.DD_MANO_PULSO, c.DD_GRADO, c.DD_RIFF)
     resultados = []
     variantes = VARIANTES_DD if not a.only else [v for v in VARIANTES_DD if not v[1]]
     try:
         for modo, cambios in variantes:
-            c.DD_MANO, c.DD_MANO_PULSO = parametros_dd(originales[0], originales[1], cambios)
+            if modo == "riff":
+                c.DD_MANO, c.DD_MANO_PULSO = originales[0], originales[1]
+                c.DD_RIFF = parametros_riff(originales[3], cambios)
+            else:
+                c.DD_MANO, c.DD_MANO_PULSO = parametros_dd(originales[0], originales[1], cambios)
+                c.DD_RIFF = originales[3]
             c.DD_GRADO = modo
             filas = []
             for cn in canciones:
@@ -736,21 +789,34 @@ def cmd_dd(a):
             v = lambda k: "   -" if t.get(k) is None else f"{t[k]:.2f}"
             print(f"{nombre[:26]:<26} dd {t.get('dd', 0):5.1f}   " + "   ".join(
                 f"{int(100 * r)}%: keep {v(f'dd{int(100 * r)}_keep')} prec {v(f'dd{int(100 * r)}_prec')} "
-                f"dens {v(f'dd{int(100 * r)}_dens')} jumps {v(f'dd{int(100 * r)}_jumps')}" for r in DD_RELATIVOS),
+                f"dens {v(f'dd{int(100 * r)}_dens')} hand {v(f'dd{int(100 * r)}_hand')}" for r in DD_RELATIVOS)
+                + "   on beat at 25%: " + ("-" if t.get("dd25_beat_est") is None else f"{t['dd25_beat_est']:.0%}"),
                 flush=True)
     finally:
-        c.DD_MANO, c.DD_MANO_PULSO, c.DD_GRADO = originales
+        c.DD_MANO, c.DD_MANO_PULSO, c.DD_GRADO, c.DD_RIFF = originales
         shutil.rmtree(tmp, ignore_errors=True)
     t_run = totales_dd([cn["como_salio"] for cn in canciones])
     print(f"\nThe run's own XML (as it came out): dd {t_run.get('dd', 0):.1f}")
-    print("\nOfficial charts against notes (as up to 0.9.0) and hand (B11b):\n  notes: " + texto_dd(resultados[0]["total"])
-          + "\n  hand:  " + texto_dd(resultados[1]["total"]))
-    print("\nPer song: dd notes -> hand  (share of the notes at 25/50/75 %: official | notes | hand)")
-    for f, g, cn in zip(resultados[0]["songs"], resultados[1]["songs"], canciones):
-        of = "/".join("-" if f.get(f"dd{r}_share_ref") is None else f"{f[f'dd{r}_share_ref']:.0%}" for r in (25, 50, 75))
-        no = "/".join("-" if f.get(f"dd{r}_share_est") is None else f"{f[f'dd{r}_share_est']:.0%}" for r in (25, 50, 75))
-        ma = "/".join("-" if g.get(f"dd{r}_share_est") is None else f"{g[f'dd{r}_share_est']:.0%}" for r in (25, 50, 75))
-        print(f"  {f['song'][:40]:<40} {f.get('dd', 0):5.1f} -> {g.get('dd', 0):5.1f}   ({of} | {no} | {ma})")
+    por_nombre = {r["variant"]: r for r in resultados}
+    base = por_nombre.get("notes") or resultados[0]
+    print("\nOfficial charts against our levels:")
+    for k in ("notes", "hand", "riff"):
+        if k in por_nombre:
+            print(f"  {k + ':':<7}" + texto_dd(por_nombre[k]["total"]))
+    print("\nAgainst notes, songs that go up / down (by more than 0.5):")
+    for r in resultados[1:]:
+        dif = [g.get("dd", 0) - f.get("dd", 0) for f, g in zip(base["songs"], r["songs"])]
+        print(f"  {r['variant'][:40]:<40} dd {r['total'].get('dd', 0):5.1f}   up {sum(x > 0.5 for x in dif):2d}"
+              f"   down {sum(x < -0.5 for x in dif):2d}")
+    cols = [k for k in ("notes", "hand", "riff") if k in por_nombre]
+    print("\nPer song: dd " + " -> ".join(cols) + "  (share of the notes at 25/50/75 %: official | "
+          + " | ".join(cols) + ")")
+    reparto = lambda d, lado: "/".join("-" if d.get(f"dd{r}_share_{lado}") is None else f"{d[f'dd{r}_share_{lado}']:.0%}"
+                                       for r in (25, 50, 75))
+    for j, cn in enumerate(canciones):
+        filas_ = [por_nombre[k]["songs"][j] for k in cols]
+        print(f"  {filas_[0]['song'][:40]:<40} " + " -> ".join(f"{f.get('dd', 0):5.1f}" for f in filas_)
+              + f"   ({reparto(filas_[0], 'ref')} | " + " | ".join(reparto(f, "est") for f in filas_) + ")")
     destino = DATOS / "results" / f"dd-{Path(a.output).name}.json"
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps({"output": a.output, "as_run": t_run, "variants": resultados}, ensure_ascii=False,
@@ -1623,7 +1689,7 @@ def main():
     s = sub.add_parser("dd", help="B11b: difficulty levels graded by the beat and by the hand, against the official "
                                   "levels, from any run (no audio)")
     s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
-    s.add_argument("--only", action="store_true", help="only notes and hand as they are, no variants")
+    s.add_argument("--only", action="store_true", help="only notes, hand and riff as they are, no variants")
     s = sub.add_parser("idmt", help="fingering (and with --notes, transcription) on IDMT-SMT-Bass-Single-Track")
     s.add_argument("folder")
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")

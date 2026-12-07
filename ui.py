@@ -279,9 +279,10 @@ class Retocar(ModalScreen):
             dd = (f["info"]["dd_inicial"] if completo else None)
             yield Label(T("Dificultad inicial (%)", "Starting difficulty (%)") + aviso)
             yield Input("" if dd is None else f"{dd:.0f}", id="dd", disabled=not completo)
-            yield Label(T("Niveles de dificultad (B11b, de prueba: hand)", "Difficulty levels (B11b, for testing: hand)") + aviso)
+            yield Label(T("Niveles de dificultad (B11b, de prueba: hand y riff)", "Difficulty levels (B11b, for testing: hand and riff)") + aviso)
             yield Select([(T("por el pulso (notes)", "by the beat (notes)"), "notes"),
-                          (T("por el pulso y la mano (hand)", "by the beat and the hand (hand)"), "hand")]
+                          (T("por el pulso y la mano (hand)", "by the beat and the hand (hand)"), "hand"),
+                          (T("por el ritmo del riff (riff)", "by the riff's rhythm (riff)"), "riff")]
                          + ([] if completo else [(mantener, "")]),
                          value=(f["info"].get("dd_grado") or "notes") if completo else "", id="dd_grado",
                          allow_blank=False, disabled=not completo)
@@ -349,7 +350,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("wwise", "text", None, ("Wwise (carpeta o WwiseConsole.exe; vacío = buscarlo solo)", "Wwise (folder or WwiseConsole.exe; empty = find it)")),
     ("difficulty", "select", ["own", "dlcbuilder", "none"], ("Dificultad dinámica", "Dynamic difficulty")),
     ("start_difficulty", "text", None, ("Dificultad inicial (%)", "Starting difficulty (%)")),
-    ("dd", "select", ["auto", "notes", "hand"], ("Niveles de dificultad: por el pulso o también por la mano (auto = el recomendado)", "Difficulty levels: by the beat or also by the hand (auto = the recommended one)")),
+    ("dd", "select", ["auto", "notes", "hand", "riff"], ("Niveles de dificultad: por el pulso, también por la mano o por el ritmo del riff (auto = el recomendado)", "Difficulty levels: by the beat, also by the hand or by the riff's rhythm (auto = the recommended one)")),
     ("bass_tone", "select", TONOS, ("Tono del bajo por defecto", "Default bass tone")),
     ("scroll_speed", "text", None, ("Velocidad de scroll (número o 'auto 1.3')", "Scroll speed (number or 'auto 1.3')")),
     ("simple_arrangement", "select", list(SIMPLE), ("Arreglo simplificado", "Simplified arrangement")),

@@ -191,6 +191,13 @@ DD_MANO = {1: {"densidad": 0.3, "cambios": 0.3, "hueco_s": 0.40},
            2: {"densidad": 0.5, "cambios": 0.5, "hueco_s": 0.25},
            3: {"densidad": 0.75, "cambios": 0.8, "hueco_s": 0.15}}
 DD_MANO_PULSO = 0.5       # hand grading: weight of each step off the strong beat when choosing which note waits
+# dd = riff (B11b, second try after the bench of 07-12-2026): each phrase's levels take its best-scored notes
+# (puntuar_riff) along a density curve instead of the beat steps. curva: share of the phrase's notes in each level,
+# from the easiest; the last is always all. With 10 levels the bench's 25/50/75 % levels are levels 2, 5 and 7: the
+# official charts have 20, 40 and 70 % of the notes there (ours by the beat: 24, 49 and 79 %). por_compas: the
+# first level still has the best note of every bar with notes. Starting values, not calibrated: banco.py dd.
+DD_RIFF = {"ritmo": 1.0, "pulso": 0.5, "duracion": 0.5, "tono": 0.3, "silencio": 0.3, "vecinos": 2,
+           "curva": [0.06, 0.12, 0.20, 0.27, 0.34, 0.40, 0.55, 0.70, 0.85, 1.0], "por_compas": True}
 UMBRAL_CENTS = 30.0       # minimum deviation (cents) to change the Tuning Pitch; config.txt: cents_threshold
 EXTENSIONES = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".opus", ".wma"}
 
@@ -3086,12 +3093,15 @@ def niveles_dd(tab, compases, completo, grado=None):
     nivel 0 = una nota por compás (la del 1, o la primera si el 1 va vacío), 1 = una por medio compás,
     2 = una por tiempo, 3 = una por corchea, 4 = todas. Así lo sencillo sigue el ritmo de la canción.
     grado (DD_GRADO by default): notes, only that; hand (B11b), then graduar_por_mano moves to a later level the new
-    notes of each step that make the hand move, cross strings or come too fast (see DD_MANO).
-    Devuelve, para cada nota de tab, el nivel mínimo en el que aparece, y su compás."""
+    notes of each step that make the hand move, cross strings or come too fast (see DD_MANO); riff, then the first
+    value is not a level but each note's score (puntuar_riff: higher comes first) and escribir_xml_rs fills each
+    phrase's levels along the DD_RIFF density curve.
+    Devuelve, para cada nota de tab, el nivel mínimo en el que aparece (o su puntuación con riff), y su compás."""
     inicios = np.array([b for b, _ in compases])
     nivel = np.full(len(tab), 4)
     compas_de = np.zeros(len(tab), dtype=int)
     metrica = np.zeros(len(tab), dtype=int)    # 0 downbeat, 1 half bar, 2 beat, 3 eighth, 4 sixteenth
+    posicion = np.zeros(len(tab), dtype=int)   # sixteenth inside the bar
     grupos = {}
     for k, n in enumerate(tab):
         bi = n[0] / 4 + 4                       # posición en beats del audio (con COUNT)
@@ -3101,6 +3111,7 @@ def niveles_dd(tab, compases, completo, grado=None):
         pos = int(round((bi - b) * 4))          # semicorchea dentro del compás
         unidades = {0: nb * 4, 1: (nb * 2 if nb % 2 == 0 else nb * 4), 2: 4, 3: 2}
         metrica[k] = next((d for d, u in unidades.items() if pos % u == 0), 4)
+        posicion[k] = pos
         for d, u in unidades.items():
             clave = (d, c, pos // u)
             # importancia: estar al principio de la unidad; si no, la que caiga en el pulso más fuerte
@@ -3117,7 +3128,64 @@ def niveles_dd(tab, compases, completo, grado=None):
         dur = np.diff(np.array(limites))
         nivel = graduar_por_mano(t, [(int(n[4]),) for n in tab], [(int(n[3]),) for n in tab], metrica, compas_de,
                                  nivel, dur)
+    elif (grado or DD_GRADO) == "riff" and len(tab):
+        return puntuar_riff(tab, compases, metrica, posicion, compas_de), compas_de
     return nivel, compas_de
+
+
+def versiones_riff(idx, puntos, compas_de, params=None):
+    """dd = riff: the conditions (as escribir_xml_rs's steps) of one phrase's levels, from easiest to all of idx:
+    each one takes the share DD_RIFF curva of the phrase's notes with the highest score (puntuar_riff; ties, the
+    earlier one), so the levels are nested; with por_compas the first ones also have each bar's best note."""
+    p = dict(DD_RIFF, **(params or {}))
+    rango = sorted(idx, key=lambda i: (-puntos[i], i))
+    fijas = set()
+    if p.get("por_compas"):
+        mejor = {}
+        for i in rango:
+            mejor.setdefault(int(compas_de[i]), i)
+        fijas = set(mejor.values())
+    pasos = []
+    for f in p["curva"]:
+        dentro = set(rango[:int(np.ceil(f * len(rango) - 1e-9))]) | fijas
+        pasos.append(lambda i, dentro=dentro: i in dentro)
+    pasos.append(lambda i: True)
+    return pasos
+
+
+def puntuar_riff(tab, compases, metrica, posicion, compas_de, params=None):
+    """dd = riff: how early each note enters the easy levels (higher first). The official charts keep the riff's
+    rhythm in their easy levels, off the beat too (bench, 07-12-2026: 81 % of their easiest notes on a beat against
+    our 93 %), so the score adds up (weights in DD_RIFF):
+      ritmo     how many of the neighbouring bars (DD_RIFF vecinos each side) have a note at the same place in the
+                bar: the rhythm that repeats is the riff's
+      pulso     metric strength (1 downbeat ... 0 sixteenth)
+      duracion  time to the next note, in beats (up to 1): long notes are the riff's landmarks and easy to play
+      tono      a note whose pitch differs from the one before (a run of the same note keeps its first)
+      silencio  the first note after a rest of a beat or more
+    Ties: the earlier note. Returns the scores."""
+    p = dict(DD_RIFF, **(params or {}))
+    n = len(tab)
+    orden = sorted(range(n), key=lambda k: tab[k][0])
+    lugares = {}
+    for k in range(n):
+        lugares.setdefault(int(compas_de[k]), set()).add(int(posicion[k]))
+    con_notas = sorted(lugares)
+    puntos = np.zeros(n)
+    v = int(p.get("vecinos", 2))
+    for j, k in enumerate(orden):
+        c = int(compas_de[k])
+        i = con_notas.index(c)
+        cerca = [b for b in con_notas[max(0, i - v):i + v + 1] if b != c]
+        ritmo = sum(int(posicion[k]) in lugares[b] for b in cerca) / len(cerca) if cerca else 1.0
+        sig = tab[orden[j + 1]][0] if j + 1 < n else tab[k][1]
+        duracion = min(1.0, (sig - tab[k][0]) / 4)               # slots are sixteenths: 4 per beat
+        ant = orden[j - 1] if j else None
+        tono = 1.0 if ant is None or int(tab[ant][2]) != int(tab[k][2]) else 0.0
+        silencio = 1.0 if ant is None or tab[k][0] - tab[ant][1] >= 4 else 0.0
+        puntos[k] = (p["ritmo"] * ritmo + p["pulso"] * (1 - metrica[k] / 4) + p["duracion"] * duracion
+                     + p["tono"] * tono + p["silencio"] * silencio)
+    return puntos
 
 
 def graduar_por_mano(t, trastes, cuerdas, metrica, compas_de, nivel_ritmo, dur_compas, params=None):
@@ -3398,7 +3466,11 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
             versiones = []
             c0 = min((compas_nota[i] for i in idx), default=0)
             pasos = []
-            for d in range(len(NIVELES_DD)) if DD_MODO == "propia" else [0]:
+            if DD_MODO == "propia" and DD_GRADO == "riff":
+                # dd = riff: the phrase's best-scored notes (puntuar_riff) along the DD_RIFF density curve
+                pasos = versiones_riff(idx, nivel_nota, compas_nota)
+            for d in range(len(NIVELES_DD)) if DD_MODO == "propia" and DD_GRADO != "riff" else \
+                    ([] if pasos else [0]):
                 pasos.append(lambda i, d=d: nivel_nota[i] < d or (nivel_nota[i] == d and (compas_nota[i] - c0) % 2 == 0))
                 pasos.append(lambda i, d=d: nivel_nota[i] <= d)
             for cond in pasos:
@@ -6046,9 +6118,9 @@ def main():
                    help="slides, hammer-ons, pull-offs and bends in the tab (see techniques in config.txt)")
     g.add_argument("--sections", choices=["auto", "fixed", "named"],
                    help="named sections (intro, verse, chorus...) and the preview at the chorus (see sections in config.txt)")
-    g.add_argument("--dd", choices=["auto", "notes", "hand"],
-                   help="how the difficulty levels are graded: by the beat (notes) or also by the hand's work (hand; "
-                        "see dd in config.txt). With --regenerate it changes the song's levels without analysing again")
+    g.add_argument("--dd", choices=["auto", "notes", "hand", "riff"],
+                   help="how the difficulty levels are graded: by the beat (notes), also by the hand's work (hand) or "
+                        "by the riff's rhythm with a density curve (riff; see dd in config.txt). With --regenerate it changes the song's levels without analysing again")
     g.add_argument("--crepe-octave", choices=["auto", "crepe", "pyin"],
                    help="who decides the octave when CREPE and pYIN differ by one (see crepe_octave in config.txt)")
     g.add_argument("--separation", choices=["mdx", "demucs", "auto"],
@@ -6107,7 +6179,7 @@ def main():
         SECCIONES_MODO = SECCIONES_POR_DEFECTO
     global DD_GRADO
     DD_GRADO = conf.get("dd", "auto").strip().lower()
-    if DD_GRADO not in ("notes", "hand"):
+    if DD_GRADO not in ("notes", "hand", "riff"):
         DD_GRADO = DD_GRADO_POR_DEFECTO
     global OCTAVA_CREPE
     OCTAVA_CREPE = conf.get("crepe_octave", "auto").strip().lower()
@@ -6785,6 +6857,9 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
 
 
 def texto_dd_grado(grado):
+    if grado == "riff":
+        return T("por el ritmo del riff y una curva de densidad (dd = riff)",
+                 "by the riff's rhythm and a density curve (dd = riff)")
     return T("por el pulso y la mano (dd = hand)", "by the beat and the hand (dd = hand)") if grado == "hand" else \
         T("por el pulso (dd = notes)", "by the beat (dd = notes)")
 

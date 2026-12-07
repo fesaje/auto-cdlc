@@ -17,10 +17,15 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     fáciles de la guitarra). `auto` sigue siendo `notes` (como hasta ahora) hasta que el banco diga que `hand` se
     parece más a los arreglos oficiales. Se puede probar en una canción ya hecha sin reanalizarla:
     `--regenerate "output\…" --dd hand`. El informe tiene una línea NIVELES DE DIFICULTAD.
+  - B11b, segunda vía, de prueba: con `dd = riff`, los niveles fáciles se quedan con el ritmo que se repite en el
+    riff (también fuera de tiempo, no solo en el tiempo fuerte) y cada nivel coge las notas siguiendo una curva de
+    densidad parecida a la de los arreglos oficiales (20, 40 y 70 % de las notas al 25, 50 y 75 % de los niveles).
+    La primera medida del banco dijo que `hand` no se parece más a lo oficial (67,0 frente a 67,6): los niveles
+    fáciles oficiales tienen menos notas y más ritmo del riff, y mueven la mano más, no menos.
   - Visor: la tecla **l** enseña la tablatura de un nivel de dificultad como la tendrá el juego (con las
     correcciones); **+**/**-** cambian de nivel y **Espacio** lo toca. En esa vista no se corrige nada.
   - Banco: columna `dd` (niveles oficiales frente a los nuestros al 25, 50 y 75 % del nivel más difícil de cada
-    frase: notas que conservamos, densidad y cambios de posición de la mano) en `evaluate`, y comando `dd`
+    frase: notas que conservamos, densidad y cuánto se abre la mano, medido con las notas y no con las anclas) en `evaluate`, y comando `dd`
     (`dificultad.bat`) que la mide sobre una medida ya hecha con `notes`, `hand` y variantes, sin audio.
   - Mantenimiento (D9): con la digitación por mano, la posición de mano en la que el meñique se estira un
     traste más allá es de ancho 5, así el juego enseña el estiramiento en vez de un salto.

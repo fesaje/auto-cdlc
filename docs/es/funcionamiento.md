@@ -99,7 +99,17 @@ propio nivel), y a igualdad, la que cae lejos del tiempo fuerte. Así los nivele
 tiempos fuertes y la mano quieta, y los saltos y las notas rápidas llegan después. Está hecho sobre eventos con
 su posición de mano y sus cuerdas para que valga para acordes (un rasgueo por compás en los niveles más
 fáciles de un arreglo de guitarra). Hasta que el banco diga que se parece más a los arreglos oficiales
-(`banco.py dd`), queda apagado.
+(`banco.py dd`), queda apagado. La primera medida (07-12-2026) dijo que no: los niveles fáciles oficiales mueven la
+mano más que los nuestros, no menos; lo que los distingue es que tienen menos notas y el ritmo del riff.
+
+### Niveles por el riff (`dd = riff`, en pruebas)
+
+Cada nota recibe una puntuación: sobre todo, cuántos de los compases vecinos tienen una nota en el mismo sitio del
+compás (el ritmo que repite el riff, también fuera de tiempo), y además el pulso, lo que dura la nota, si cambia de
+tono y si llega tras un silencio. Cada nivel de una frase coge sus notas de más puntuación siguiendo una curva de
+densidad (más o menos el 20, el 40 y el 70 % de las notas a un cuarto, la mitad y tres cuartos de los niveles,
+como en los arreglos oficiales), y el primer nivel conserva la mejor nota de cada compás. Queda apagado hasta que
+lo diga el banco.
 
 Las frases repetidas se reconocen con una semicorchea de margen y comparten nombre, así Rocksmith suma su
 progreso. Cada repetición lleva sus *heroLevels* (fácil, medio y difícil), sin los que el juego daría el
