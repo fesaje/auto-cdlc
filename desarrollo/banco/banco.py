@@ -559,6 +559,12 @@ def _apertura(notas):
     return total, len(ts)
 
 
+def _parecido_trastes(a, b):
+    """How alike two hand openings (frets) are, with a tolerance of one fret: in the easy levels the opening is
+    nearly always 0-0.2 frets, and without it 0.05 against 0 counted as nothing alike (bench, 07-12-2026)."""
+    return 1.0 - abs(a - b) / (a + b + 1.0)
+
+
 def medir_dd(oficial, nuestro):
     """DD columns (B11b) of one song: the official chart's levels against ours, at 25, 50 and 75 % of each phrase's
     hardest level (rounded; each side with its own phrases and number of levels), inside each official phrase that
@@ -569,7 +575,8 @@ def medir_dd(oficial, nuestro):
       dens   how alike the share of each phrase's notes the level has is (1 - difference, weighted by notes)
       share_ref / share_est  that share, over the whole song, on each side
       span_ref / span_est    how far the hand opens in that level: mean frets between the lowest and the highest
-                             pressed within APERTURA_S of each note (_apertura); hand = how alike they are
+                             pressed within APERTURA_S of each note (_apertura); hand = how alike they are,
+                             with a tolerance of one fret (_parecido_trastes)
       moves_ref / moves_est  hand moves (anchor changes) per minute in that level; jumps = how alike they are (data
                              only since 07-12-2026: the official transcribers place anchors far more often than our
                              hand model, so it compared their habits more than the difficulty)
@@ -627,7 +634,7 @@ def medir_dd(oficial, nuestro):
         se = ap_e[0] / ap_e[1] if ap_e[1] else 0.0
         fila = {"keep": keep, "prec": prec, "dens": float(np.average(dens, weights=pesos)),
                 "share_ref": n_r / nf_r if nf_r else None, "share_est": n_e / nf_e if nf_e else None,
-                "span_ref": sr, "span_est": se, "hand": _parecido(sr, se),
+                "span_ref": sr, "span_est": se, "hand": _parecido_trastes(sr, se),
                 "moves_ref": mr, "moves_est": me, "jumps": _parecido(mr, me),
                 "beat_ref": b_r / n_r if n_r else None, "beat_est": b_e / n_e if n_e else None}
         out.update({f"dd{pc}_{k}": round(v, 4) if v is not None else None for k, v in fila.items()})
