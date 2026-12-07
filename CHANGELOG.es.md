@@ -7,21 +7,22 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.9.1** (sin publicar; roadmap 0.9, B11b como opción apagada, y mantenimiento):
-  - B11b: **niveles de dificultad graduados por la mano**, de prueba: con `dd = hand` (o `--dd hand`, también
+- **0.9.1** (sin publicar; roadmap 0.9, B11b activada por defecto, y mantenimiento):
+  - B11b: **niveles de dificultad graduados por la mano**, por defecto: con `dd = hand` (o `--dd hand`, también
     en Ajustes) cada paso de la dificultad dinámica (medio compás, tiempo, corchea) solo añade las notas que no
     hacen saltar la mano, cambiar de cuerda ni van demasiado rápidas para ese nivel; esas esperan a los niveles
     difíciles, y los fáciles se quedan con los tiempos fuertes y la mano quieta. El límite de cada paso es una
     parte de los umbrales del índice de jugabilidad (B11a) y el trabajo de la mano sale del modelo de la
     digitación (B6). Está pensado para servir también para acordes (un rasgueo por compás en los niveles
-    fáciles de la guitarra). `auto` sigue siendo `notes` (como hasta ahora) hasta que el banco diga que `hand` se
-    parece más a los arreglos oficiales. Se puede probar en una canción ya hecha sin reanalizarla:
-    `--regenerate "output\…" --dd hand`. El informe tiene una línea NIVELES DE DIFICULTAD.
+    fáciles de la guitarra). `auto` es ahora `hand`: en el banco, midiendo cuánto se abre la mano en cada
+    nivel, se parece algo más a los arreglos oficiales que `notes` (81,0 frente a 80,2; 11 canciones más cerca y
+    1 más lejos), y tocándola se acepta. Las canciones ya hechas siguen con `notes` al regenerarlas; para
+    cambiarlas sin reanalizar: `--regenerate "output\…" --dd hand` (y `--dd notes` para volver). El informe tiene una línea NIVELES DE DIFICULTAD.
   - B11b, segunda vía, de prueba: con `dd = riff`, los niveles fáciles se quedan con el ritmo que se repite en el
     riff (también fuera de tiempo, no solo en el tiempo fuerte) y cada nivel coge las notas siguiendo una curva de
     densidad parecida a la de los arreglos oficiales (20, 40 y 70 % de las notas al 25, 50 y 75 % de los niveles).
-    La primera medida del banco dijo que `hand` no se parece más a lo oficial (67,0 frente a 67,6): los niveles
-    fáciles oficiales tienen menos notas y más ritmo del riff, y mueven la mano más, no menos.
+    En el banco queda por debajo de `notes` (76,0 frente a 80,2): elige notas que los oficiales no tienen. Queda
+    como opción apagada.
   - Visor: la tecla **l** enseña la tablatura de un nivel de dificultad como la tendrá el juego (con las
     correcciones); **+**/**-** cambian de nivel y **Espacio** lo toca. En esa vista no se corrige nada.
   - Banco: columna `dd` (niveles oficiales frente a los nuestros al 25, 50 y 75 % del nivel más difícil de cada

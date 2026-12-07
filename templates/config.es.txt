@@ -35,13 +35,13 @@ difficulty = own
 
 # Cómo se gradúan los niveles de difficulty = own (roadmap B11b):
 #   notes = solo por el pulso: compás, medio compás, tiempo, corchea, completa (como hasta la 0.9.0)
-#   hand  = de prueba: los mismos pasos, pero las notas que hacen saltar la mano, cambiar de cuerda o
+#   hand  = los mismos pasos, pero las notas que hacen saltar la mano, cambiar de cuerda o
 #           van rápidas esperan a los niveles difíciles; los fáciles se quedan con los tiempos fuertes
 #           y la mano quieta
 #   riff  = de prueba: los niveles fáciles se quedan con el ritmo que se repite en el riff (también
 #           fuera de tiempo) y cada nivel tiene más o menos las notas de las canciones oficiales
 #           (20, 40, 70 % de cada frase)
-#   auto  = la recomendada (notes, hasta que el banco diga que hand se parece más a las oficiales)
+#   auto  = la recomendada (hand desde la 0.9.1; en el banco se parece más a las oficiales)
 # Para probarlo en una canción ya procesada, sin volver a analizarla:
 #   process.bat --regenerate "output\Artista - Título" --dd hand
 dd = auto

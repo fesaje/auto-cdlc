@@ -7,20 +7,21 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.9.1** (unreleased; roadmap 0.9, B11b as an option that is off, and maintenance):
-  - B11b: **difficulty levels graded by the hand**, for testing: with `dd = hand` (or `--dd hand`, also in
+- **0.9.1** (unreleased; roadmap 0.9, B11b on by default, and maintenance):
+  - B11b: **difficulty levels graded by the hand**, by default: with `dd = hand` (or `--dd hand`, also in
     Settings) each step of the dynamic difficulty (half bar, beat, eighth) only adds the notes that don't make
     the hand jump, cross strings or come too fast for that level; those wait for the harder levels, and the easy
     ones keep the strong beats with the hand still. Each step's limit is a share of the playability index's
     thresholds (B11a) and the hand's work comes from the fingering's hand model (B6). It is meant to work for
-    chords too (one strum per bar in the easy levels of a guitar arrangement). `auto` stays `notes` (as up to
-    now) until the bench shows `hand` is closer to the official arrangements. It can be tried on a song already
-    made without analysing it again: `--regenerate "output\…" --dd hand`. The report has a DIFFICULTY LEVELS line.
+    chords too (one strum per bar in the easy levels of a guitar arrangement). `auto` is now `hand`: in the bench,
+    measuring how far the hand opens in each level, it is a little closer to the official arrangements than
+    `notes` (81.0 against 80.2; 11 songs closer, 1 further), and it plays well. Songs already made keep `notes` when
+    regenerated; to change one without analysing it again: `--regenerate "output\…" --dd hand` (and `--dd notes`
+    to go back). The report has a DIFFICULTY LEVELS line.
   - B11b, second way, for testing: with `dd = riff`, the easy levels keep the rhythm that repeats in the riff
     (also off the beat, not only on the strong beat) and each level takes its notes along a density curve like
-    the official arrangements' (20, 40 and 70 % of the notes at 25, 50 and 75 % of the levels). The bench's first
-    measure said `hand` is not closer to the official charts (67.0 against 67.6): their easy levels have fewer
-    notes and more of the riff's rhythm, and move the hand more, not less.
+    the official arrangements' (20, 40 and 70 % of the notes at 25, 50 and 75 % of the levels). In the bench it stays below `notes` (76.0
+    against 80.2): it picks notes the official charts don't have. It stays as an option that is off.
   - Viewer: the **l** key shows the tab of one difficulty level as the game will have it (with the
     corrections); **+**/**-** change the level and **Space** plays it. Nothing can be corrected in that view.
   - Bench: `dd` column (official levels against ours at 25, 50 and 75 % of each phrase's hardest level: notes

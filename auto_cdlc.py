@@ -179,10 +179,11 @@ DD_MODO = "propia"        # propia (own) | dlcbuilder | ninguna (none); config.t
 # How the own levels are graded (roadmap B11b). notes: by the beat only (one note per bar, per half bar, per beat,
 # per eighth, then all; up to 0.9.0). hand: the same beat skeleton, but from the half-bar step up the new notes that
 # make the hand move, cross strings or come fast wait for a later level, so the easy levels keep the notes on the
-# strong beats with the hand still. auto = DD_GRADO_POR_DEFECTO = notes until the bench's DD column (banco.py dd)
-# shows hand is closer to the official charts (rule 2). Built on events (time, hand position, strings) so that a
+# strong beats with the hand still. auto = DD_GRADO_POR_DEFECTO = hand since 07-12-2026 (rule 2: bench's DD column,
+# banco.py dd, with the hand opening: notes 80.2, hand 81.0, 11 songs up and 1 down; the user played it and accepted
+# it). riff (a second try) stays as an option: 76.0. Built on events (time, hand position, strings) so that a
 # guitar arrangement can use it with chords (idea C5: one strum per bar in the easiest levels). config.txt: dd
-DD_GRADO_POR_DEFECTO = "notes"
+DD_GRADO_POR_DEFECTO = "hand"
 DD_GRADO = DD_GRADO_POR_DEFECTO
 # hand grading, per beat step (1 half bar, 2 beat, 3 eighth; 0, one note per bar, is never touched): the share of
 # B11a's demanding thresholds (UMBRAL_NOTAS_S notes/s, UMBRAL_CAMBIOS_S hand moves/s) a bar may reach at that step,

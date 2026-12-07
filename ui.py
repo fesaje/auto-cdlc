@@ -279,7 +279,7 @@ class Retocar(ModalScreen):
             dd = (f["info"]["dd_inicial"] if completo else None)
             yield Label(T("Dificultad inicial (%)", "Starting difficulty (%)") + aviso)
             yield Input("" if dd is None else f"{dd:.0f}", id="dd", disabled=not completo)
-            yield Label(T("Niveles de dificultad (B11b, de prueba: hand y riff)", "Difficulty levels (B11b, for testing: hand and riff)") + aviso)
+            yield Label(T("Niveles de dificultad (B11b; riff es de prueba)", "Difficulty levels (B11b; riff is for testing)") + aviso)
             yield Select([(T("por el pulso (notes)", "by the beat (notes)"), "notes"),
                           (T("por el pulso y la mano (hand)", "by the beat and the hand (hand)"), "hand"),
                           (T("por el ritmo del riff (riff)", "by the riff's rhythm (riff)"), "riff")]

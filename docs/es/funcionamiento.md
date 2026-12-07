@@ -86,9 +86,9 @@ cada sección y luego cada 4 compases dentro de ella.
 Para cada frase se generan versiones de más fácil a completa. Cada paso rítmico entra primero en los
 compases impares y luego en todos, como en el DDC de la comunidad, hasta 10 niveles.
 
-### Niveles por la mano (`dd = hand`, en pruebas)
+### Niveles por la mano (`dd = hand`, por defecto desde la 0.9.1)
 
-Con `dd = notes` (por defecto) los niveles solo siguen el pulso. Con `hand` (desde la 0.9.1, roadmap B11b) la
+Con `dd = notes` (por defecto hasta la 0.9.0) los niveles solo siguen el pulso. Con `hand` (desde la 0.9.1, roadmap B11b) la
 nota del primer tiempo de cada compás se queda igual, pero desde el paso de medio compás las notas nuevas de
 cada paso entran compás a compás solo mientras el compás siga siendo fácil para la mano: pocas notas por
 segundo, pocos cambios de posición por segundo (las dos cosas, una parte de los umbrales del índice de
@@ -98,9 +98,9 @@ al paso siguiente: primero la que llega demasiado rápido y luego la que más tr
 propio nivel), y a igualdad, la que cae lejos del tiempo fuerte. Así los niveles fáciles se quedan con los
 tiempos fuertes y la mano quieta, y los saltos y las notas rápidas llegan después. Está hecho sobre eventos con
 su posición de mano y sus cuerdas para que valga para acordes (un rasgueo por compás en los niveles más
-fáciles de un arreglo de guitarra). Hasta que el banco diga que se parece más a los arreglos oficiales
-(`banco.py dd`), queda apagado. La primera medida (07-12-2026) dijo que no: los niveles fáciles oficiales mueven la
-mano más que los nuestros, no menos; lo que los distingue es que tienen menos notas y el ritmo del riff.
+fáciles de un arreglo de guitarra). En el banco (`banco.py dd`) se parece algo más a los arreglos
+oficiales que `notes` (81,0 frente a 80,2; 11 canciones más cerca y 1 más lejos), midiendo cuánto se abre la mano en
+cada nivel; contando cambios de ancla perdía, porque los arreglos oficiales ponen anclas mucho más a menudo.
 
 ### Niveles por el riff (`dd = riff`, en pruebas)
 

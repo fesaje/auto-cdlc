@@ -82,9 +82,9 @@ more repetitions. With `sections = named` (see below) phrases start where each s
 For each phrase, versions from easiest to complete are generated. Each rhythmic step is added first in the
 odd bars and then in all of them, like the community's DDC, up to 10 levels.
 
-### Levels by the hand (`dd = hand`, being tested)
+### Levels by the hand (`dd = hand`, the default since 0.9.1)
 
-With `dd = notes` (the default) the levels only follow the beat. With `hand` (since 0.9.1, roadmap B11b) the
+With `dd = notes` (the default up to 0.9.0) the levels only follow the beat. With `hand` (since 0.9.1, roadmap B11b) the
 note on the first beat of each bar stays as it is, but from the half-bar step up each step's new notes join
 bar by bar only while the bar stays easy for the hand: few enough notes per second, few enough hand moves
 per second (both a share of the thresholds of the playability index, which grows with each step) and no two
@@ -93,9 +93,9 @@ too fast, then the one whose removal saves most hand work (a move of the hand, m
 strings, worked out with the fingering's hand model on the level's own notes), with being off the strong beat
 as a tie-break. So the easy levels keep the strong beats with the hand still and the jumps and fast notes
 come later. It is built on events with their hand position and strings so that chords can use it (one strum
-per bar in the easiest levels of a guitar arrangement). Until the bench says it is closer to the official
-arrangements (`banco.py dd`), it stays off. The first measure (07-12-2026) said no: the official easy levels move
-the hand more than ours, not less; what sets them apart is fewer notes and the riff's rhythm.
+per bar in the easiest levels of a guitar arrangement). In the bench (`banco.py dd`) it is a little closer to the
+official arrangements than `notes` (81.0 against 80.2; 11 songs closer, 1 further), measuring how far the hand opens
+in each level; counting anchor moves it lost, because the official charts place anchors far more often.
 
 ### Levels by the riff (`dd = riff`, being tested)
 
