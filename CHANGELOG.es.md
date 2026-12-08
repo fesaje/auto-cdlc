@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.9.1** (sin publicar; roadmap 0.9, B11b activada por defecto, y mantenimiento):
+- **0.9.1** (roadmap 0.9, B11b activada por defecto, y mantenimiento; 08-12-2026):
   - B11b: **niveles de dificultad graduados por la mano**, por defecto: con `dd = hand` (o `--dd hand`, también
     en Ajustes) cada paso de la dificultad dinámica (medio compás, tiempo, corchea) solo añade las notas que no
     hacen saltar la mano, cambiar de cuerda ni van demasiado rápidas para ese nivel; esas esperan a los niveles
@@ -28,6 +28,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - Banco: columna `dd` (niveles oficiales frente a los nuestros al 25, 50 y 75 % del nivel más difícil de cada
     frase: notas que conservamos, densidad y cuánto se abre la mano, medido con las notas y no con las anclas) en `evaluate`, y comando `dd`
     (`dificultad.bat`) que la mide sobre una medida ya hecha con `notes`, `hand` y variantes, sin audio.
+  - La ventana de Retocar puede cambiar los niveles de dificultad (notes / hand / riff) y se desplaza si no cabe.
   - Mantenimiento (D9): con la digitación por mano, la posición de mano en la que el meñique se estira un
     traste más allá es de ancho 5, así el juego enseña el estiramiento en vez de un salto.
   - README reorganizado alrededor del visor: un recorrido en 4 pasos del mp3 a tocar (tanda, compases que

@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.9.1** (unreleased; roadmap 0.9, B11b on by default, and maintenance):
+- **0.9.1** (roadmap 0.9, B11b on by default, and maintenance; 08-12-2026):
   - B11b: **difficulty levels graded by the hand**, by default: with `dd = hand` (or `--dd hand`, also in
     Settings) each step of the dynamic difficulty (half bar, beat, eighth) only adds the notes that don't make
     the hand jump, cross strings or come too fast for that level; those wait for the harder levels, and the easy
@@ -27,6 +27,7 @@ files: code, configuration, README and installers.
   - Bench: `dd` column (official levels against ours at 25, 50 and 75 % of each phrase's hardest level: notes
     kept, density and how far the hand opens, measured from the notes, not the anchors) in `evaluate`, and a `dd` command (`dificultad.bat`) that measures it on a run
     already made with `notes`, `hand` and variants, without audio.
+  - The Retouch window can switch the difficulty levels (notes / hand / riff) and scrolls when it doesn't fit.
   - Maintenance (D9): with the hand fingering, a hand position where the pinky stretches one fret further is
     5 frets wide, so the game shows the stretch instead of a jump.
   - README reorganised around the viewer: a 4-step walkthrough from mp3 to playing (batch, bars worth
