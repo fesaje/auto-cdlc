@@ -13,8 +13,8 @@ files: code, configuration, README and installers.
     is written as a dead note: an **x** in the game and in the `.gp5`. Hits that come with the kick or the snare
     of the rest of the mix (drums leaking into the bass) are left out, except off the beat with a soft drum hit
     (funk ghost notes). Dead notes are fingered where the hand already is, only come into the difficulty levels
-    from the eighth-note step and never into Alt. Bass. `auto` is `off` until the bench says how many it gets
-    right (a missing dead note is better than a wrong one). The report has a DEAD NOTES line; with `off` it says
+    from the eighth-note step and never into Alt. Bass. Measured on the bench it got 1 right out of 22 marked
+    (5 %), so `auto` stays `off` and the option is not recommended. The report has a DEAD NOTES line; with `off` it says
     how many `on` would mark.
   - Each song keeps its dead-note candidates in `muertas.json` (a few KB): `--regenerate "output\…" --mutes on`
     (also in the Retouch window) marks or unmarks them without analysing again, for songs processed with this

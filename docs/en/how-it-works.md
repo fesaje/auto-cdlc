@@ -80,7 +80,8 @@ its own title and DLC key.
   fret of the nearest plucked note). In the dynamic difficulty a dead note never stands for its bar, half bar or
   beat: it only comes in from the eighth-note step, and never in Alt. Bass. Every song keeps its candidates and
   their measures in `muertas.json` (a few KB), so the bench (`banco.py mutes`) can try other thresholds and
-  `--regenerate --mutes on|off` can switch them without the audio. The thresholds aren't tuned on any data yet.
+  `--regenerate --mutes on|off` can switch them without the audio. Measured on the bench (08-12-2026): 1 right out of 22 marked (5 %), and no other threshold
+  comes close, so it stays off: in real stems, short plain notes without a clear pitch look just like dead notes.
 
 ## 6. Dynamic difficulty
 

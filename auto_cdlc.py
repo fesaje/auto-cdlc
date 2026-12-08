@@ -179,8 +179,8 @@ TEC_PARAMS = {
 # Ruled out when a low attack of the rest of the mix (kick, snare body: what leaks into the stem) comes at the
 # same time, except off the beat with a weak one (funk ghost notes between the kicks). Precision before coverage
 # (rule 4): a missing dead note costs nothing, a wrong one does. off: none (up to 0.9.1). on: marked. auto =
-# MUERTAS_POR_DEFECTO = off until the bench column (banco.py mutes) says the precision is good (rule 2).
-# config.txt: mutes
+# MUERTAS_POR_DEFECTO = off: measured on the bench (08-12-2026) it got 1 right out of 22 marked (5 %), with no
+# threshold close to the 80 % gate, and was closed as an option that is off. config.txt: mutes
 MUERTAS_POR_DEFECTO = "off"
 MUERTAS_MODO = MUERTAS_POR_DEFECTO
 # Thresholds (starting values from how a dead note sounds, not tuned on any data: banco.py mutes tries others).

@@ -85,7 +85,8 @@ arreglos y su propio título y clave DLC.
   nota pulsada más cercana). En la dificultad dinámica una nota muerta nunca representa a su compás, medio compás
   o tiempo: solo entra desde el paso de corcheas, y nunca en Alt. Bass. Cada canción guarda sus candidatas y sus
   medidas en `muertas.json` (unos KB), para que el banco (`banco.py mutes`) pruebe otros umbrales y
-  `--regenerate --mutes on|off` las cambie sin el audio. Los umbrales aún no están ajustados con ningún dato.
+  `--regenerate --mutes on|off` las cambie sin el audio. Medido en el banco (08-12-2026): 1 bien de 22 marcadas (5 %), y ningún otro umbral
+  se acerca, así que se queda apagada: en stems reales, las notas cortas sin un tono claro se parecen demasiado a las muertas.
 
 ## 6. Dificultad dinámica
 

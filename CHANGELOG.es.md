@@ -13,8 +13,8 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     enseguida se escribe como nota muerta: una **x** en el juego y en el `.gp5`. Los golpes que coinciden con el
     bombo o la caja del resto de la mezcla (batería que se cuela en el bajo) se descartan, salvo a contratiempo
     con un golpe de batería flojo (notas fantasma del funk). Las notas muertas se digitan donde ya está la mano,
-    solo entran en los niveles de dificultad desde el paso de corcheas y nunca en Alt. Bass. `auto` es `off`
-    hasta que el banco diga cuántas acierta (mejor una nota muerta de menos que una mal puesta). El informe tiene
+    solo entran en los niveles de dificultad desde el paso de corcheas y nunca en Alt. Bass. Medida en el banco:
+    acertó 1 de 22 marcadas (5 %), así que `auto` sigue en `off` y la opción no se recomienda. El informe tiene
     una línea NOTAS MUERTAS; con `off` dice cuántas marcaría `on`.
   - Cada canción guarda sus candidatas a nota muerta en `muertas.json` (unos KB): `--regenerate "output\…"
     --mutes on` (también en la ventana de Retocar) las pone o las quita sin volver a analizar, en las canciones
