@@ -70,6 +70,18 @@ its own title and DLC key.
   (anchors) are computed afterwards. Since 0.9.1, with `fingering = hand`, an anchor whose notes need the
   pinky one fret beyond the hand is 5 frets wide instead of 4, so the game shows a stretch and not a jump.
 
+- **Dead notes** (`mutes = on`, since 0.9.2, off by default; roadmap B3): a note is written as a dead note (an
+  x, `mute` in the XML and a dead note in the `.gp5`) when, in the separated bass, it has a clear attack (the
+  loudness jumps at least 9 dB over the 50 ms before), neither pYIN nor CREPE trust a pitch in its first frames,
+  and its energy falls at once (15 dB within 80 ms of the peak, before the next note). Hits that come with a low
+  attack (under 300 Hz: kick, snare body) of the rest of the mix within 15 ms are drums that leaked into the
+  stem and are left out, unless they are off the beat and that drum hit is soft (ghost notes in funk), or the
+  bass is clearly louder than the rest there. A dead note is fingered where the hand already is (the string and
+  fret of the nearest plucked note). In the dynamic difficulty a dead note never stands for its bar, half bar or
+  beat: it only comes in from the eighth-note step, and never in Alt. Bass. Every song keeps its candidates and
+  their measures in `muertas.json` (a few KB), so the bench (`banco.py mutes`) can try other thresholds and
+  `--regenerate --mutes on|off` can switch them without the audio. The thresholds aren't tuned on any data yet.
+
 ## 6. Dynamic difficulty
 
 Each note gets a rhythmic level: 0 if it's the first of the bar, 1 the half-bar one, 2 the beat, 3 the
@@ -184,6 +196,7 @@ evaluator measures, against that answer:
 ```
 uv run python desarrollo/pruebas/sintetico.py FOLDER        # generates the cases
 uv run python desarrollo/pruebas/evaluar.py FOLDER todo      # evaluates them
+uv run python desarrollo/pruebas/muertas.py all FOLDER       # dead notes (B3): rock, funk and reggae cases
 ```
 
 Since 0.7 there is also the **evaluation bench** in `desarrollo/banco/` (roadmap B1, included in the

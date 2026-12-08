@@ -84,6 +84,13 @@ quantize = auto
 # vibrato and slides to nowhere at the end of a note.
 techniques = auto
 
+# Dead notes (fret-hand mutes): a hit with no pitch that stops at once, shown as an x in the game and in the
+# .gp5, only in the harder difficulty levels. auto: off for now (being measured on the bench). on: marked. off: none.
+# You can add or remove one in the tab viewer (key d). Songs processed with 0.9.2 or later can change it without
+# analysing again:
+#   process.bat --regenerate "output\Artist - Title" --mutes on
+mutes = auto
+
 # Named sections (intro, verse, chorus, solo...) in Riff Repeater and Learn a Song, found from the parts that
 # repeat in the song and from the synced lyrics (the lines that come back are the chorus). Phrases start where
 # each section starts and the preview at the first chorus. auto: fixed. Not

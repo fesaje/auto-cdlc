@@ -174,6 +174,33 @@ TEC_PARAMS = {
             "slide_final": True, "slide_final_min_st": 3.0,
             "usar": ("slide", "legato", "bend", "vibrato", "unpitched")},
 }
+# Dead notes / fret-hand mutes (roadmap B3): a pluck in the bass stem with a clear attack, no pitch that pYIN or
+# CREPE trust, and a loudness that falls at once, written as a note with mute (an x in the game and in the .gp5).
+# Ruled out when a low attack of the rest of the mix (kick, snare body: what leaks into the stem) comes at the
+# same time, except off the beat with a weak one (funk ghost notes between the kicks). Precision before coverage
+# (rule 4): a missing dead note costs nothing, a wrong one does. off: none (up to 0.9.1). on: marked. auto =
+# MUERTAS_POR_DEFECTO = off until the bench column (banco.py mutes) says the precision is good (rule 2).
+# config.txt: mutes
+MUERTAS_POR_DEFECTO = "off"
+MUERTAS_MODO = MUERTAS_POR_DEFECTO
+# Thresholds (starting values from how a dead note sounds, not tuned on any data: banco.py mutes tries others).
+# Loudness in dB over 20 ms windows of the bass stem (up to 1 kHz); attacks in the low end (under 300 Hz).
+MUERTAS_PARAMS = {
+    "tono_max": 0.1,          # at most this share of the note's first frames with a pitch pYIN or CREPE trusts
+    "ataque_min_db": 9.0,     # clear attack: the loudness jumps at least this much over the 50 ms before
+    "nivel_min_db": -30.0,    # and reaches at least this much below the song's loud bass (99th percentile)
+    "caida_min_db": 15.0,     # the energy falls at once: this much within caida_s of the peak...
+    "caida_s": 0.08,
+    "span_min_s": 0.03,       # ... measured before the next note; with less room than this it can't be told
+    "plano_min": 0.0,         # spectral flatness of its first 64 ms (0 tonal, 1 noise); 0 = not used
+    "resto_ms": 15,           # a low attack of the rest of the mix this close: kick or snare leaking...
+    "resto_min_db": 3.0,      # ... when it rises at least this much in 30 ms
+    "resto_rel_max_db": 6.0,  # ... and the bass stem's low end is at most this much louder than the rest's there (a
+                              # leak is quieter than the drum it comes from; a dead note over a soft drum is louder)
+    "contratiempo_db": 12.0,  # off the beat, only a rest attack rising at least this much (a kick) rules it out
+}
+MUERTAS_CANDIDATAS = []    # the last song's candidates with their measures (muertas.json; set by tab_desde_notas)
+DD_MUERTA_DESDE = 3        # dead notes join the difficulty levels from this beat step on (3 = eighths)
 DD_INICIAL = 0            # % of notes in the easiest level; config.txt: start_difficulty
 DD_MODO = "propia"        # propia (own) | dlcbuilder | ninguna (none); config.txt: difficulty
 # How the own levels are graded (roadmap B11b). notes: by the beat only (one note per bar, per half bar, per beat,
@@ -1949,6 +1976,225 @@ def slide_final(c, pa, par):
     return int(round(fin))
 
 
+# ---------------- dead notes (roadmap B3) ----------------
+ENV_SR_PASO = 0.005        # loudness envelopes of the dead-note measures: one value every 5 ms...
+ENV_VENTANA = 0.02         # ... over 20 ms
+
+
+def envolvente_db(x, sr, ventana_s=ENV_VENTANA, paso_s=ENV_SR_PASO):
+    """Loudness (dB) of a signal every paso_s over windows of ventana_s; frame k is centred at k * paso_s +
+    ventana_s / 2."""
+    w, h = max(1, int(round(ventana_s * sr))), max(1, int(round(paso_s * sr)))
+    x = np.asarray(x, dtype=np.float64)
+    if len(x) < w:
+        x = np.pad(x, (0, w - len(x)))
+    n = 1 + (len(x) - w) // h
+    c = np.concatenate([[0.0], np.cumsum(x * x)])
+    i = np.arange(n) * h
+    return 10 * np.log10((c[i + w] - c[i]) / w + 1e-12)
+
+
+def _frame_env(t):
+    return int(round((t - ENV_VENTANA / 2) / ENV_SR_PASO))
+
+
+def ataques_graves(y, sr):
+    """Attacks in the low end (under 300 Hz) of a signal: {"t": times, "subida": dB risen in 30 ms, "env": the
+    low-end loudness (dB, one value every ENV_SR_PASO)}. For the rest of the mix it finds the kick and the snare's
+    body, the drums that leak into the bass stem; the bass hits are found the same way, so both times compare."""
+    from scipy.signal import butter, sosfiltfilt, find_peaks
+    y = np.asarray(y, dtype=np.float64)
+    if len(y) < 64:
+        return {"t": np.zeros(0), "subida": np.zeros(0), "env": np.full(1, -120.0)}
+    g = sosfiltfilt(butter(4, 300, btype="low", fs=sr, output="sos"), y)
+    env = envolvente_db(g, sr)
+    atras = int(round(0.03 / ENV_SR_PASO))
+    previo = np.array([env[max(0, k - atras):k].min() if k else env[0] for k in range(len(env))])
+    sube = env - previo
+    suelo = np.percentile(env, 99) - 50
+    picos, _ = find_peaks(sube, height=3.0, distance=int(round(0.05 / ENV_SR_PASO)))
+    picos = picos[env[picos] > suelo]
+    return {"t": picos * ENV_SR_PASO + ENV_VENTANA / 2, "subida": sube[picos], "env": env}
+
+
+def graves_del_resto(rutas):
+    """ataques_graves of the rest of the mix (the other stems added up), at AUDIO_TEC_SR like the bass contour.
+    None if it can't be read."""
+    try:
+        import soundfile as sf, librosa
+        y, sr = None, 44100
+        for p in rutas or []:
+            d, sr = sf.read(str(p), always_2d=True)
+            m = d.mean(axis=1)
+            y = m if y is None else y[:len(m)] + m[:len(y)]
+        if y is None:
+            return None
+        return ataques_graves(librosa.resample(y.astype(np.float32), orig_sr=sr, target_sr=AUDIO_TEC_SR), AUDIO_TEC_SR)
+    except Exception as ex:
+        DIAG.setdefault("avisos", []).append(f"notas muertas (resto): {ex}"[:200])
+        return None
+
+
+def rasgos_muertas(notas, C, resto=None):
+    """B3: the measures that tell a dead note (a pluck without pitch, cut at once by the fretting hand) for each
+    transcribed note that might be one (few frames with a trusted pitch). C: the pitch contour (contorno_de_tono);
+    resto: ataques_graves of the rest of the mix, or None. Returns a list of dicts (see MUERTAS_PARAMS):
+      pyin_ok, crepe_ok  share of the note's first frames (up to 150 ms) with a pitch pYIN / CREPE trust
+      ataque_db          rise of the loudness at the attack over the 50 ms before
+      nivel_db           its peak against the song's loud bass (99th percentile)
+      caida_db, span_s   how much it falls after the peak, within caida_s or before the next note, and that time
+      plano              spectral flatness (30-400 Hz) of its first 64 ms: 0 a clear pitch, towards 1 a thud
+      resto_dt_ms, resto_subida_db  the nearest low attack of the rest of the mix to the bass hit and its rise
+      rel_resto_db       the bass stem's low end against the rest's at the hit (a leak is much quieter)"""
+    if not notas or C is None or not len(C.get("audio", [])):
+        return []
+    sr = AUDIO_TEC_SR
+    a = np.asarray(C["audio"], dtype=np.float64)
+    E = envolvente_db(a, sr)
+    p99 = float(np.percentile(E, 99))
+    graves = ataques_graves(a, sr)
+    py, vp, cp = C["pyin"], C["pyin_vp"], C["crepe_per"]
+    n100 = len(vp)
+    out = []
+    for i, (t0, t1, p) in enumerate(notas):
+        f0 = int(round(t0 * CONTORNO_FPS))
+        nf = int(np.clip(round(0.6 * (t1 - t0) * CONTORNO_FPS), 5, 15))
+        if f0 >= n100:
+            continue
+        sl = slice(f0, min(n100, f0 + nf))
+        pyin_ok = float(np.mean((~np.isnan(py[sl])) & (vp[sl] > PYIN_MIN_PROB)))
+        crepe_ok = float(np.mean(cp[sl] > 0.3)) if len(cp) > f0 else 0.0
+        if pyin_ok > 0.5 or crepe_ok > 0.5:
+            continue                               # a pitched note: never a candidate
+        k0 = _frame_env(t0)
+        if k0 >= len(E) - 2:
+            continue
+        a0, a1 = max(0, k0 - 2), min(len(E), k0 + 13)
+        kp = a0 + int(np.argmax(E[a0:a1]))
+        pico = float(E[kp])
+        antes = E[max(0, k0 - 10):max(1, k0 - 1)]
+        ataque = pico - float(antes.min()) if len(antes) else 0.0
+        sig = notas[i + 1][0] if i + 1 < len(notas) else t1 + 1.0
+        k_fin = min(kp + int(round(MUERTAS_PARAMS["caida_s"] / ENV_SR_PASO)), _frame_env(sig) - 2, len(E) - 1)
+        caida = pico - float(E[kp:k_fin + 1].min()) if k_fin > kp else 0.0
+        span = max(0, k_fin - kp) * ENV_SR_PASO
+        # the bass hit: the low-end attack nearest the note's start
+        tg = graves["t"]
+        cerca = np.flatnonzero(np.abs(tg - t0) <= 0.05) if len(tg) else np.zeros(0, dtype=int)
+        t_golpe = float(tg[cerca[np.argmin(np.abs(tg[cerca] - t0))]]) if len(cerca) else float(t0)
+        i0 = max(0, int(round((t_golpe - 0.005) * sr)))
+        seg = a[i0:i0 + int(0.064 * sr)]
+        plano = None
+        if len(seg) >= 32:
+            P = np.abs(np.fft.rfft(seg * np.hanning(len(seg)), n=512)) ** 2 + 1e-12
+            fr = np.fft.rfftfreq(512, 1 / sr)
+            banda = P[(fr >= 30) & (fr <= 400)]
+            plano = float(np.exp(np.mean(np.log(banda))) / np.mean(banda))
+        d = {"i": i, "t": round(float(t0), 4), "t1": round(float(t1), 4), "p": int(p),
+             "pyin_ok": round(pyin_ok, 2), "crepe_ok": round(crepe_ok, 2), "ataque_db": round(ataque, 1),
+             "nivel_db": round(pico - p99, 1), "caida_db": round(caida, 1), "span_s": round(span, 3),
+             "plano": round(plano, 3) if plano is not None else None, "golpe": round(t_golpe, 4)}
+        if resto is not None:
+            tr = resto["t"]
+            if len(tr):
+                j = int(np.argmin(np.abs(tr - t_golpe)))
+                d["resto_dt_ms"] = round(1000 * float(tr[j] - t_golpe), 1)
+                d["resto_subida_db"] = round(float(resto["subida"][j]), 1)
+            kg = _frame_env(t_golpe)
+            eb, er = graves["env"], resto["env"]
+            if 0 <= kg < min(len(eb), len(er)):
+                vb = float(eb[max(0, kg - 2):kg + 3].max()); vr = float(er[max(0, kg - 2):kg + 3].max())
+                d["rel_resto_db"] = round(vb - vr, 1)
+        out.append(d)
+    return out
+
+
+def es_muerta(c, params=None):
+    """Whether a candidate (rasgos_muertas, with its slot from tab_desde_notas) is written as a dead note.
+    Returns (bool, reason it isn't)."""
+    p = dict(MUERTAS_PARAMS, **(params or {}))
+    if not c.get("vivo", True):
+        return False, "cuantizar"
+    if c["pyin_ok"] > p["tono_max"] or c["crepe_ok"] > p["tono_max"]:
+        return False, "tono"
+    if c["ataque_db"] < p["ataque_min_db"]:
+        return False, "ataque"
+    if c["nivel_db"] < p["nivel_min_db"]:
+        return False, "nivel"
+    if c["span_s"] < p["span_min_s"]:
+        return False, "sin_sitio"
+    # a shorter room than caida_s asks for the same fall per second
+    if c["caida_db"] < p["caida_min_db"] * min(1.0, c["span_s"] / p["caida_s"]):
+        return False, "caida"
+    if p.get("plano_min") and (c.get("plano") is None or c["plano"] < p["plano_min"]):
+        return False, "plano"
+    dt = c.get("resto_dt_ms")
+    if dt is not None and abs(dt) <= p["resto_ms"] and c.get("resto_subida_db", 0) >= p["resto_min_db"] \
+            and c.get("rel_resto_db", -99.0) <= p["resto_rel_max_db"]:
+        contratiempo = c.get("slot") is not None and int(c["slot"]) % 4 != 0
+        if not contratiempo or c["resto_subida_db"] >= p["contratiempo_db"]:
+            return False, "resto"
+    return True, None
+
+
+def tono_de_muerta(q, muertas):
+    """The pitch a dead note is fingered with: that of the nearest note that isn't dead (the one before on a tie),
+    so it falls where the hand already is. q: the quantized line [[s0, s1, p], ...] (changed in place)."""
+    vivas = [k for k, n in enumerate(q) if n[0] not in muertas]
+    if not vivas:
+        return
+    for k, n in enumerate(q):
+        if n[0] not in muertas:
+            continue
+        j = min(vivas, key=lambda v: (abs(q[v][0] - n[0]), q[v][0] > n[0]))
+        n[2] = q[j][2]
+
+
+def muertas_en_slots(cands, notas, grid, desfase, q):
+    """Each candidate's slot in the quantized line and whether its note kept that slot (vivo)."""
+    en_q = {n[0]: n[2] for n in q}
+    t_notas = np.array([n[0] for n in notas]) if notas else np.zeros(0)
+    for c in cands:
+        s = int(round(posicion_en_grid(grid, c["t"] + desfase) * 4))
+        propia = len(t_notas) and np.min(np.abs(t_notas - c["t"])) < 1e-3
+        c["slot"] = s
+        c["vivo"] = bool(propia and s in en_q and en_q[s] == c["p"])
+    return cands
+
+
+def poner_muertas(tab, muertas):
+    """Marks the notes on the slots in muertas as dead (TECNICAS: {"mute": 1}); a hammer-on or pull-off from a dead
+    note is dropped. Returns how many were marked."""
+    orden = sorted(tab, key=lambda n: n[0])
+    n = 0
+    for k, nota in enumerate(orden):
+        if nota[0] not in muertas:
+            continue
+        TECNICAS[nota[0]] = {"mute": 1}
+        n += 1
+        if k + 1 < len(orden):
+            sig = TECNICAS.get(orden[k + 1][0])
+            if sig and sig.get("hopo"):
+                TECNICAS.pop(orden[k + 1][0])
+    return n
+
+
+def guardar_muertas(ruta):
+    """muertas.json: the song's dead-note candidates with their measures and slots (a few KB), so that banco.py mutes
+    can try other thresholds and --regenerate --mutes can mark or unmark them without the audio."""
+    import json
+    try:
+        Path(ruta).write_text(json.dumps({"version": VERSION, "modo": MUERTAS_MODO, "params": MUERTAS_PARAMS,
+                                          "candidatas": MUERTAS_CANDIDATAS}, default=_a_json, ensure_ascii=False),
+                              encoding="utf-8")
+    except Exception as ex:
+        DIAG.setdefault("avisos", []).append(f"muertas.json: {ex}"[:200])
+
+
+def es_nota_muerta(s0):
+    return bool((TECNICAS.get(s0) or {}).get("mute"))
+
+
 def enlaces_y_tecnicas(notas, tec, grid, desfase, q):
     """Carries the techniques of the transcribed notes to the slots of the quantized line q and fills ENLACES
     (the slots whose note has to be on the same string as the one before). A technique whose partner note was
@@ -2029,9 +2275,11 @@ def asignar_tecnicas(tab, propuestas):
     return cuenta
 
 
-def tab_desde_notas(notas, grid, pitches_pyin, contorno=None):
+def tab_desde_notas(notas, grid, pitches_pyin, contorno=None, resto=None):
     """From the transcribed notes to the fingered tab: techniques (when on), quantization, tuning, fingering and
-    the techniques checked against the fingering. Shared by procesar and the bench (banco.py techniques).
+    the techniques checked against the fingering; the dead notes (B3) are measured always (MUERTAS_CANDIDATAS) and
+    marked with mutes = on. resto: ataques_graves of the rest of the mix. Shared by procesar and the bench
+    (banco.py techniques and mutes).
     Returns (notes, q, offset, doubtful share, tuning name, strings, tab, octave-moved notes, lowest note)."""
     tec = None
     if TECNICAS_MODO != "off" and contorno is not None:
@@ -2039,12 +2287,33 @@ def tab_desde_notas(notas, grid, pitches_pyin, contorno=None):
     q, desfase, ambiguas = cuantizar(notas, grid)
     propuestas = enlaces_y_tecnicas(notas, tec, grid, desfase, q)
     n_enlaces = len(ENLACES)
+    MUERTAS_CANDIDATAS.clear()
+    try:
+        MUERTAS_CANDIDATAS.extend(muertas_en_slots(rasgos_muertas(notas, contorno, resto), notas, grid, desfase, q))
+    except Exception as ex:
+        DIAG.setdefault("avisos", []).append(f"notas muertas: {type(ex).__name__}: {ex}"[:200])
+    muertas = set()
+    for c in MUERTAS_CANDIDATAS:
+        ok, motivo = es_muerta(c)
+        c["elegida"], c["motivo"] = ok, motivo
+        if ok:
+            muertas.add(c["slot"])
+    if MUERTAS_MODO == "on" and muertas:
+        tono_de_muerta(q, muertas)               # fingered where the hand is
+        for s in muertas:
+            propuestas.pop(s, None)
     try:
         # the linked notes (ENLACES) stay on the string of the note before: the fingering pays for leaving it
         afin_nombre, cuerdas, tab, movidas, nota_grave = elegir_afinacion(q, pitches_pyin)
     finally:
         ENLACES.clear(); TRASTEADAS.clear()
     cuenta = asignar_tecnicas(tab, propuestas)
+    n_muertas = poner_muertas(tab, muertas) if MUERTAS_MODO == "on" else 0
+    motivos = {}
+    for c in MUERTAS_CANDIDATAS:
+        motivos[c["motivo"] or "elegida"] = motivos.get(c["motivo"] or "elegida", 0) + 1
+    DIAG["muertas"] = {"modo": MUERTAS_MODO, "candidatas": len(MUERTAS_CANDIDATAS), "por_motivo": motivos,
+                       "con_resto": resto is not None, "en_la_tablatura": n_muertas}
     if TECNICAS_MODO != "off":
         detectadas = {}
         for t in tec or []:
@@ -2387,7 +2656,8 @@ def escribir_gp5(ruta, tab, compases, tempos, artista, titulo, cuerdas):
             if sl in por_slot:
                 s0, s1, midi, cuerda, traste = por_slot[sl]
                 k, (v, pto) = mejor(min(s1 + SPM, fin) - sl)
-                n = gp.Note(beat); n.string = cuerda; n.value = traste; n.type = gp.NoteType.normal
+                n = gp.Note(beat); n.string = cuerda; n.value = traste
+                n.type = gp.NoteType.dead if es_nota_muerta(s0) else gp.NoteType.normal     # B3: an x
                 beat.notes.append(n); beat.status = gp.BeatStatus.normal
             else:
                 sig = next((s for s in inicios if s > sl), fin)
@@ -3114,6 +3384,8 @@ def niveles_dd(tab, compases, completo, grado=None):
         metrica[k] = next((d for d, u in unidades.items() if pos % u == 0), 4)
         posicion[k] = pos
         for d, u in unidades.items():
+            if d < DD_MUERTA_DESDE and es_nota_muerta(n[0]):
+                continue                        # B3: a dead note never stands for its bar, half bar or beat
             clave = (d, c, pos // u)
             # importancia: estar al principio de la unidad; si no, la que caiga en el pulso más fuerte
             fuerza = 0 if pos % u == 0 else (1 if pos % 4 == 0 else (2 if pos % 2 == 0 else 3))
@@ -3130,7 +3402,8 @@ def niveles_dd(tab, compases, completo, grado=None):
         nivel = graduar_por_mano(t, [(int(n[4]),) for n in tab], [(int(n[3]),) for n in tab], metrica, compas_de,
                                  nivel, dur)
     elif (grado or DD_GRADO) == "riff" and len(tab):
-        return puntuar_riff(tab, compases, metrica, posicion, compas_de), compas_de
+        puntos = puntuar_riff(tab, compases, metrica, posicion, compas_de)
+        return puntos - 100.0 * np.array([es_nota_muerta(n[0]) for n in tab]), compas_de   # dead notes last
     return nivel, compas_de
 
 
@@ -3290,6 +3563,8 @@ def atributos_tecnica(tecs, notas, idx, j, sus):
     antes = j > 0 and idx[j - 1] == i - 1
     despues = j + 1 < len(idx) and idx[j + 1] == i + 1
     out, curva = {}, []
+    if tec.get("mute"):
+        return {"mute": 1}, []           # dead note (B3): in every level it is in
     if tec.get("hopo") and antes:
         out.update({k: 1 for k in ("hammerOn", "pullOff", "hopo") if tec.get(k)})
     if igual and sus > 0.004:
@@ -3339,6 +3614,8 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
         tec = TECNICAS.get(s0) if principal else None
         con_sustain = bool(tec) and any(k in tec for k in ("slideTo", "bend", "vibrato", "slideUnpitchTo"))
         sustain = (t1 - t0) if (s1 - s0) >= 4 or con_sustain else 0.0
+        if tec and tec.get("mute"):
+            sustain = 0.0                 # a dead note (B3) is only the hit
         notas.append((t0, cuerda, traste, sustain)); tecs.append(tec)
     for k, tec in enumerate(tecs):
         # a linked note ends exactly where the next one starts (the game checks it to the millisecond)
@@ -3381,7 +3658,7 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
       'barreChords="0" powerChords="0" dropDPower="0" openChords="0" fingerPicking="0" pickDirection="0" '
       f'doubleStops="0" palmMutes="0" harmonics="0" pinchHarmonics="0" hopo="{hay("hopo")}" tremolo="0" '
       f'slides="{hay("slideTo")}" unpitchedSlides="{hay("slideUnpitchTo")}" bends="{hay("bend")}" tapping="0" '
-      f'vibrato="{hay("vibrato")}" fretHandMutes="0" slapPop="0" twoFingerPicking="0" '
+      f'vibrato="{hay("vibrato")}" fretHandMutes="{hay("mute")}" slapPop="0" twoFingerPicking="0" '
       f'fifthsAndOctaves="0" syncopation="0" bassPick="{int(pua)}" sustain="1" pathLead="0" pathRhythm="0" pathBass="1" />')
     # ---- frases y niveles de dificultad ----
     if DD_MODO == "dlcbuilder":
@@ -3517,7 +3794,8 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
             nivel_notas = []
             for j, i in enumerate(sel):
                 t, cu, f, sus = notas[i]
-                if d < n_niveles - 1 and len(sel) < 0.45 * len(notas) and j + 1 < len(sel):
+                if d < n_niveles - 1 and len(sel) < 0.45 * len(notas) and j + 1 < len(sel) \
+                        and not (tecs[i] or {}).get("mute"):
                     # en los niveles de pocas notas, la nota se mantiene hasta la siguiente (máx. medio compás)
                     hueco = notas[sel[j + 1]][0] - t
                     medio = 2 * 60.0 / max(tempo_medio_aprox(beats, t), 1)
@@ -3582,7 +3860,7 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
             t, _, _, sus = notas[k]
             if any(t + 1e-4 < x <= t + sus + 1e-4 for x in inicios_frase):
                 tecs[k] = {a: b for a, b in tec.items() if a != "linkNext"}
-    escritas = {"slideTo": 0, "hopo": 0, "bend": 0, "vibrato": 0, "slideUnpitchTo": 0}
+    escritas = {"slideTo": 0, "hopo": 0, "bend": 0, "vibrato": 0, "slideUnpitchTo": 0, "mute": 0}
     w(f'  <levels count="{len(niveles)}">')
     for d, nivel_notas in enumerate(niveles):
         anclas_d = calcular_anclas([(t, f) for t, _, f, _ in nivel_notas]) or [(t_musica, 1, MANO_ANCHO)]
@@ -3618,8 +3896,11 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
     w("</song>")
     if ruta is not None:                      # None: only the levels and phrases (the viewer's level view)
         Path(ruta).write_text("\n".join(L) + "\n", encoding="utf-8")
-    if principal and TECNICAS:
-        DIAG.setdefault("tecnicas", {})["en_el_xml"] = escritas
+    if principal and any(not t.get("mute") for t in TECNICAS.values()):
+        DIAG.setdefault("tecnicas", {})["en_el_xml"] = {k: v for k, v in escritas.items() if k != "mute"}
+    if principal and escritas["mute"]:
+        DIAG.setdefault("muertas", {})["en_el_xml"] = escritas["mute"]
+        DIAG["muertas"]["por_nivel"] = [sum(1 for i in idx if (tecs[i] or {}).get("mute")) for idx in niveles_idx]
     DIAG["dificultad" if principal else "dificultad_arreglo_simple"] = {"modo": DD_MODO, "inicial_pct": DD_INICIAL,
                           "grado": DD_GRADO, "niveles": len(niveles),
                           "anclas_estiradas": sum(1 for a in anclas if a[2] > MANO_ANCHO),
@@ -3731,6 +4012,7 @@ def tab_simplificada(tab, compases, completo, nivel_max):
     """Para el arreglo alternativo: solo las notas de los niveles rítmicos hasta nivel_max (0 = una por
     compás, 1 = medio compás, 2 = una por tiempo, 3 = corcheas). Cada nota se mantiene hasta la siguiente
     (como mucho medio compás) para que el bajo no quede a saltos."""
+    tab = [n for n in tab if not es_nota_muerta(n[0])]                  # no dead notes (B3) in the simple one
     nivel, _ = niveles_dd(tab, compases, completo, grado="notes")      # by the beat: bar, half bar, beat, eighth
     sel = sorted((n for n, d in zip(tab, nivel) if d <= nivel_max), key=lambda n: n[0])
     out = []
@@ -4195,6 +4477,23 @@ def jugabilidad(tab, compases, completo, info_xml, slots_reataque, pad):
     }
 
 
+def texto_muertas(info):
+    """The report's line on dead notes (B3)."""
+    info = info or {}
+    elegidas = (info.get("por_motivo") or {}).get("elegida", 0)
+    if MUERTAS_MODO != "on":
+        return (T("no (desactivadas: mutes = off)", "no (off: mutes = off)")
+                + (T(f"; con mutes = on se marcarían {elegidas}", f"; with mutes = on {elegidas} would be marked")
+                   if info.get("candidatas") else ""))
+    n = info.get("en_el_xml", info.get("en_la_tablatura", 0))
+    return (T(f"{n} en la tablatura (una x; solo en los niveles altos de dificultad)",
+              f"{n} in the tab (an x; only in the harder difficulty levels)")
+            + ("" if info.get("con_resto", True) else T(" [sin el resto de la mezcla para descartar la batería]",
+                                                         " [without the rest of the mix to rule out the drums]"))
+            + T(". Si alguna no te cuadra al tocar, quítala en el visor (tecla d)",
+                ". If one doesn't feel right when playing, remove it in the viewer (key d)"))
+
+
 def texto_tecnicas(info):
     """The report's line on techniques (B2): how many of each went into the tab, and with which setting."""
     if TECNICAS_MODO == "off" or not info:
@@ -4464,8 +4763,11 @@ def procesar(ruta, salida, forzar):
                   f"  Doubtful downbeat: bars shifted {corridos} beat(s) to start where the bass changes"))
         log(T("  [4/6] Cuantizando y digitando...", "  [4/6] Quantising and fingering..."))
         notas_transcritas, contorno = notas, extra_notas.get("contorno")
+        # B3: the low attacks of the rest of the mix (kick, snare) tell the dead notes from the drums leaking in
+        resto_graves = graves_del_resto(resto_mezcla)
         notas, q, desfase, ambiguas, afin_nombre, cuerdas, tab, movidas, nota_grave = tab_desde_notas(
-            notas, grid, pitches_pyin, contorno)
+            notas, grid, pitches_pyin, contorno, resto_graves)
+        guardar_muertas(dest / "muertas.json")
         if TECNICAS_MODO != "off" and contorno is not None:
             # for banco.py techniques: other thresholds can be tried on this song without the audio
             guardar_contorno(dest / "contorno.npz", contorno, notas_transcritas, grid, pitches_pyin)
@@ -4631,6 +4933,7 @@ def procesar(ruta, salida, forzar):
             "pad": pad, "sin_bajo": proyecto_sb is not None,
             "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None,
             "tecnicas_modo": TECNICAS_MODO, "tecnicas": {str(k): v for k, v in TECNICAS.items()},
+            "muertas_modo": MUERTAS_MODO,
             "estructura": {"secciones": estructura["secciones"]} if estructura else None})
         marca("escribir_archivos")
         psarcs, error_psarc = [], T("desactivada (--no-psarc)", "disabled (--no-psarc)")
@@ -4751,6 +5054,7 @@ def procesar(ruta, salida, forzar):
                + T("VERSIÓN SIN BAJO", "NO-BASS VERSION") + f": {texto_sin_bajo(proyecto_sb, psarcs_sb, error_sb)}\n"
                + T("LETRA", "LYRICS") + f": {txt_letra}\n"
                + T("TÉCNICAS", "TECHNIQUES") + f": {texto_tecnicas(DIAG.get('tecnicas'))}\n"
+               + T("NOTAS MUERTAS", "DEAD NOTES") + f": {texto_muertas(DIAG.get('muertas'))}\n"
                + T("SECCIONES", "SECTIONS") + f": {texto_secciones(DIAG.get('estructura'))}\n"
                + T("NIVELES DE DIFICULTAD", "DIFFICULTY LEVELS") + f": {texto_dd(DIAG.get('dificultad'))}\n"
                + texto_jugabilidad(DIAG.get("jugabilidad"), xml_simple is not None)
@@ -5454,7 +5758,7 @@ class Registro:
                               f"({UMBRAL_REATAQUE_DB} dB) | tono_crepe={'si' if TONO_CREPE else 'no'} | tono_bajo={TONO_MODO} | velocidad_scroll={('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)} | letra={'si' if LETRA else 'no'} | arreglo_simple={NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')}"
                               f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'} | version_sin_bajo={'si' if VERSION_SIN_BAJO else 'no'}"
                               f" | separacion={'auto' if SEPARACION_AUTO else Path(MODELO_BAJO).stem}"
-                              f" | cuantizacion={CUANTIZACION} | tecnicas={TECNICAS_MODO} | secciones={SECCIONES_MODO} | dd={DD_GRADO}\n")
+                              f" | cuantizacion={CUANTIZACION} | tecnicas={TECNICAS_MODO} | muertas={MUERTAS_MODO} | secciones={SECCIONES_MODO} | dd={DD_GRADO}\n")
         except Exception:
             pass
         self._guardar()
@@ -5886,7 +6190,7 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
              "sistema": platform.platform(), "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"),
              "configuracion": {"dificultad": DD_MODO, "dificultad_inicial": DD_INICIAL, "tono_bajo": TONO_MODO,
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
-                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION, "tecnicas": TECNICAS_MODO, "secciones": SECCIONES_MODO, "dd": DD_GRADO,
+                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION, "tecnicas": TECNICAS_MODO, "muertas": MUERTAS_MODO, "secciones": SECCIONES_MODO, "dd": DD_GRADO,
                                "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     try:
@@ -6117,6 +6421,9 @@ def main():
                    help="how notes are placed on the grid in Rocksmith (see quantize in config.txt)")
     g.add_argument("--techniques", choices=["auto", "off", "safe", "all"],
                    help="slides, hammer-ons, pull-offs and bends in the tab (see techniques in config.txt)")
+    g.add_argument("--mutes", choices=["auto", "off", "on"],
+                   help="dead notes (fret-hand mutes) in the tab (see mutes in config.txt). With --regenerate it marks or "
+                        "unmarks them without analysing again (songs processed with 0.9.2 or later)")
     g.add_argument("--sections", choices=["auto", "fixed", "named"],
                    help="named sections (intro, verse, chorus...) and the preview at the chorus (see sections in config.txt)")
     g.add_argument("--dd", choices=["auto", "notes", "hand", "riff"],
@@ -6174,6 +6481,10 @@ def main():
     TECNICAS_MODO = conf.get("techniques", "auto").strip().lower()
     if TECNICAS_MODO not in ("off", "safe", "all"):
         TECNICAS_MODO = TECNICAS_POR_DEFECTO
+    global MUERTAS_MODO
+    MUERTAS_MODO = conf.get("mutes", "auto").strip().lower()
+    if MUERTAS_MODO not in ("off", "on"):
+        MUERTAS_MODO = MUERTAS_POR_DEFECTO
     global SECCIONES_MODO
     SECCIONES_MODO = conf.get("sections", "auto").strip().lower()
     if SECCIONES_MODO not in ("fixed", "named"):
@@ -6248,6 +6559,8 @@ def main():
             TECNICAS_MODO = TECNICAS_POR_DEFECTO if a.techniques == "auto" else a.techniques
         if a.sections:
             SECCIONES_MODO = SECCIONES_POR_DEFECTO if a.sections == "auto" else a.sections
+        if a.mutes:
+            MUERTAS_MODO = MUERTAS_POR_DEFECTO if a.mutes == "auto" else a.mutes
         if a.dd:
             DD_GRADO = DD_GRADO_POR_DEFECTO if a.dd == "auto" else a.dd
     CARPETA_PSARC = Path(a.psarc or conf.get("psarc_folder") or (AQUI / "psarc"))
@@ -6285,7 +6598,9 @@ def main():
                                               velocidad=a.scroll, simple=simple, dd_inicial=a.start_difficulty,
                                               compilar=COMPILAR, sin_bajo=None if a.no_bass_version is None
                                               else a.no_bass_version == "yes",
-                                              dd=None if a.dd is None else (DD_GRADO_POR_DEFECTO if a.dd == "auto" else a.dd))
+                                              dd=None if a.dd is None else (DD_GRADO_POR_DEFECTO if a.dd == "auto" else a.dd),
+                                              muertas=None if a.mutes is None else
+                                              (MUERTAS_POR_DEFECTO if a.mutes == "auto" else a.mutes))
             if cambios:
                 log("  " + "; ".join(cambios))
             for r in rutas:
@@ -6489,6 +6804,8 @@ def leer_cancion(carpeta):
             "simple": analisis.get("arreglo_simple") if analisis else (len(bajos) > 1 or None),
             "dd_inicial": analisis.get("dd_inicial") if analisis else None,
             "dd_grado": (analisis.get("dd_grado") or "notes") if analisis else None,
+            "muertas": (analisis.get("muertas_modo") or "off") if analisis else None,
+            "muertas_medidas": (carpeta / "muertas.json").exists(),
             "tono": (analisis or {}).get("origen_tono") or (diag.get("tono") or {}).get("elegido"),
             "completo": analisis is not None,
             "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists()}
@@ -6497,7 +6814,8 @@ def leer_cancion(carpeta):
 # ---------------- corrections from the tab viewer (roadmap A2+A3) ----------------
 # Saved in analisis.json under "correcciones"; the original "tab" is never changed, so every correction can be
 # undone and the marked bars can be sent as labelled data. Indices are those of the original tab.
-#   notas:     {"<note index>": {"p": pitch, "c": GP string (1 = highest), "f": fret}} or {"borrar": true}
+#   notas:     {"<note index>": {"p": pitch, "c": GP string (1 = highest), "f": fret}} or {"borrar": true};
+#              either can carry "muerta": true / false (B3: the note made a dead note or a plucked one)
 #   mover:     {"<bar index>": sixteenths}  the bar's notes moved earlier (<0) or later (>0)
 #   mal:       [bar index, ...]             bars the player marked as wrong
 #   secciones: [{"compas": bar index, "nombre": name}, ...]  sections named by hand (None/absent: automatic)
@@ -6543,13 +6861,14 @@ def nota_otra_cuerda(p, cuerda, cuerdas, d):
 
 def aplicar_correcciones(tab, compases, corr, tecnicas=None, micro=None):
     """The tab with the viewer's corrections. Returns (tab, techniques, micro): the techniques (B2) and soft
-    positions (B7) follow moved notes and are dropped for changed or deleted notes and the note before them."""
+    positions (B7) follow moved notes and are dropped for changed or deleted notes and the note before them; a dead
+    note (B3, {"mute": 1}) follows its note and is set or taken away by "muerta"."""
     tecnicas, micro = tecnicas or {}, micro or {}
     if not corr:
         return [list(n) for n in tab], dict(tecnicas), dict(micro)
     notas = corr.get("notas") or {}
     mover = {int(k): int(v) for k, v in (corr.get("mover") or {}).items() if int(v)}
-    tocadas = {int(k) for k in notas}
+    tocadas = {int(k) for k, e in notas.items() if "p" in e or e.get("borrar")}
     out, tec, mic = [], {}, {}
     for i, (s0, s1, p, cu, f) in enumerate(tab):
         e = notas.get(str(i)) or {}
@@ -6561,8 +6880,13 @@ def aplicar_correcciones(tab, compases, corr, tecnicas=None, micro=None):
         if s0 + k < 0:
             k = -s0
         limpia = i not in tocadas and (i + 1) not in tocadas
-        if s0 in tecnicas and limpia:
+        if s0 in tecnicas and (limpia or tecnicas[s0].get("mute")):
             tec[s0 + k] = tecnicas[s0]
+        if "muerta" in e:
+            if e["muerta"]:
+                tec[s0 + k] = {"mute": 1}
+            elif (tec.get(s0 + k) or {}).get("mute"):
+                del tec[s0 + k]
         if s0 in micro and limpia and not k:
             mic[s0] = micro[s0]
         out.append([s0 + k, s1 + k, p, cu, f, bool(k)])
@@ -6597,12 +6921,13 @@ def secciones_de_correcciones(corr, compases):
 
 
 def resumen_correcciones(corr):
-    """Counts for messages: (changed notes, deleted notes, moved bars, bars marked wrong, named sections)."""
+    """Counts for messages: (changed notes, deleted notes, moved bars, bars marked wrong, named sections, notes made
+    dead or plucked)."""
     corr = corr or {}
-    notas = (corr.get("notas") or {}).values()
+    notas = list((corr.get("notas") or {}).values())
     return (sum(1 for e in notas if "p" in e), sum(1 for e in notas if e.get("borrar")),
             sum(1 for v in (corr.get("mover") or {}).values() if int(v)), len(corr.get("mal") or []),
-            len(corr.get("secciones") or []))
+            len(corr.get("secciones") or []), sum(1 for e in notas if "muerta" in e and not e.get("borrar")))
 
 
 def guardar_correcciones(carpeta, corr):
@@ -6617,7 +6942,7 @@ def guardar_correcciones(carpeta, corr):
 
 
 def texto_correcciones(corr):
-    cambiadas, borradas, movidos, mal, secs = resumen_correcciones(corr)
+    cambiadas, borradas, movidos, mal, secs, muertas = resumen_correcciones(corr)
     def n(k, es1, esn, en1, enn):
         return T(f"{k} {es1 if k == 1 else esn}", f"{k} {en1 if k == 1 else enn}")
     partes = []
@@ -6632,6 +6957,9 @@ def texto_correcciones(corr):
                         "bars marked wrong"))
     if secs:
         partes.append(n(secs, "sección con nombre", "secciones con nombre", "named section", "named sections"))
+    if muertas:
+        partes.append(n(muertas, "nota muerta puesta o quitada", "notas muertas puestas o quitadas",
+                        "dead note set or unset", "dead notes set or unset"))
     return ", ".join(partes) or T("ninguna", "none")
 
 
@@ -6672,7 +7000,7 @@ def enviar_correcciones(carpeta):
 
 
 def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True,
-              sin_bajo=None, correcciones=None, dd=None):
+              sin_bajo=None, correcciones=None, dd=None, muertas=None):
     """Rewrites a processed song's arrangement and project with other settings and rebuilds its .psarc,
     without analysing the audio again (seconds instead of minutes).
       tono:       bass_tone value (auto, clean, overdrive... or an official tone name)
@@ -6681,6 +7009,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
       simple:     simplified arrangement: None (none), 0 bar, 1 half, 2 beat, 3 eighth  [needs analisis.json]
       dd_inicial: starting difficulty in %                                           [needs analisis.json]
       dd:         how the levels are graded, notes or hand (B11b); None keeps the song's  [needs analisis.json]
+      muertas:    dead notes (B3) "on" / "off", from the candidates in muertas.json (the notes keep their fingering);
+                  None keeps the song's                              [needs analisis.json and muertas.json]
       sin_bajo:   True / False: add or remove the no-bass version (adding it separates the song again
                   when it has no _nobass.ogg). None: keep it as it is (and rebuild it along with the song)
       correcciones: the tab viewer's corrections (see aplicar_correcciones), saved in analisis.json; {} removes
@@ -6721,8 +7051,19 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
     nombre = info["proyecto"].stem
     if an is not None and dd is not None and dd == (an.get("dd_grado") or "notes"):
         dd = None                                   # already graded that way
+    if muertas is not None and an is not None and muertas == (an.get("muertas_modo") or "off"):
+        muertas = None                              # already like that
+    if muertas is not None:
+        if an is None or not (carpeta / "muertas.json").exists():
+            return [], T("esta canción se procesó antes de la 0.9.2 (no tiene muertas.json): para las notas muertas hay "
+                         "que volver a procesarla (--force)",
+                         "this song was processed before 0.9.2 (it has no muertas.json): for dead notes it has to be "
+                         "processed again (--force)"), []
+        n = marcar_muertas_guardadas(carpeta, an, muertas)
+        cambios.append(T(f"notas muertas: {n}", f"dead notes: {n}") if muertas == "on" else
+                       T("notas muertas: ninguna", "dead notes: none"))
     if an is not None and (simple != "igual" or dd_inicial is not None or pua != info["pua"] or corregir
-                           or dd is not None):
+                           or dd is not None or muertas is not None):
         # rewrite the XMLs from the saved analysis with the new settings
         guardados = PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO
         try:
@@ -6745,7 +7086,7 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             xml_path = carpeta / f"{nombre}_bass_RS2.xml"
             escribir_xml_rs(xml_path, completo, compases, tab, an["cuerdas"], an["cents"], pua, meta,
                             an["duracion_ogg"], estructura=estructura)
-            if corregir:
+            if corregir or muertas is not None:
                 tempos = [int(round(60 / np.mean(np.diff(completo[b:b + n + 1])))) for b, n in compases]
                 try:
                     escribir_gp5(carpeta / f"{nombre}.gp5", tab, compases, tempos, meta["artista"], meta["titulo"],
@@ -6855,6 +7196,25 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         if error_sb and not error:
             error = T("versión sin bajo: ", "no-bass version: ") + error_sb
     return rutas, error, cambios
+
+
+def marcar_muertas_guardadas(carpeta, an, modo):
+    """--regenerate --mutes: the dead notes (B3) of a processed song from its muertas.json, with today's thresholds,
+    put into (on) or taken out of (off) its analysed techniques. The notes keep the string and fret they had.
+    Returns how many are marked."""
+    import json
+    datos = json.loads((Path(carpeta) / "muertas.json").read_text(encoding="utf-8"))
+    tec = {int(k): v for k, v in (an.get("tecnicas") or {}).items() if not v.get("mute")}
+    n = 0
+    if modo == "on":
+        slots = {int(n_[0]) for n_ in an["tab"]}
+        for cand in datos.get("candidatas") or []:
+            if cand.get("slot") is not None and int(cand["slot"]) in slots and es_muerta(cand)[0]:
+                tec[int(cand["slot"])] = {"mute": 1}
+        n = sum(1 for v in tec.values() if v.get("mute"))
+    an["tecnicas"] = {str(k): v for k, v in tec.items()}
+    an["muertas_modo"] = modo
+    return n
 
 
 def texto_dd_grado(grado):

@@ -4,7 +4,8 @@ visor.py - Tab viewer and corrections for the text interface (roadmap A2+A3).
 Opened from the Songs tab (key v or Enter). Shows the song's bass tab bar by bar, with the per-bar confidence
 map (A4) and the sections, plays the song from any bar with the tab's bass on top while the cursor follows it,
 and lets the player fix what's wrong: a note an octave up or down, on another string, removed, a whole bar a
-sixteenth earlier or later, a bar marked "this is wrong", and the sections named by hand. The corrections are
+sixteenth earlier or later, a bar marked "this is wrong", the sections named by hand, and a note made a dead
+note (an x, roadmap B3) or a plucked one again. The corrections are
 saved in the song's analisis.json as they are made (the analysed tab is kept as it was) and the g key writes the
 XML, the .gp5 and the .psarc with them, without analysing the audio again (auto_cdlc.regenerar). The bars marked
 wrong and the corrections can be sent with the anonymous results: labelled data to improve the detection.
@@ -61,6 +62,8 @@ class Cancion:
         self.cuerdas = list(self.an["cuerdas"])
         self.abiertas = c.cuerdas_gp(self.cuerdas)
         self.tab = [tuple(n) for n in self.an["tab"]]
+        # the dead notes (B3) as analysed: slot of the analysed tab -> True
+        self.muertas_an = {int(k) for k, v in (self.an.get("tecnicas") or {}).items() if (v or {}).get("mute")}
         corr = copy.deepcopy(self.an.get("correcciones") or {})
         self.pendiente = bool(corr.pop("sin_aplicar", False))
         self.corr = {"notas": corr.get("notas") or {}, "mover": corr.get("mover") or {},
@@ -91,9 +94,11 @@ class Cancion:
             k = mover.get(c.compas_de_slot(self.compases, s0), 0)
             k = max(k, -s0)
             pp, cc, ff = (int(e["p"]), int(e["c"]), int(e["f"])) if "p" in e else (p, cu, f)
+            muerta_an = s0 in self.muertas_an
             self.notas.append({"i": i, "s0": s0 + k, "s1": s1 + k, "p": pp, "c": cc, "f": ff,
                                "cambiada": "p" in e, "borrada": bool(e.get("borrar")), "movida": bool(k),
-                               "original": (p, cu, f)})
+                               "original": (p, cu, f), "muerta": bool(e.get("muerta", muerta_an)),
+                               "muerta_cambiada": "muerta" in e, "muerta_an": muerta_an})
         self.notas.sort(key=lambda n: (n["s0"], n["i"]))
         self.por_compas = {}
         for n in self.notas:
@@ -141,10 +146,33 @@ class Cancion:
 
     def _poner_nota(self, i, p, cu, f):
         orig = self.tab[i]
-        if (p, cu, f) == (orig[2], orig[3], orig[4]):
-            self.corr["notas"].pop(str(i), None)
+        e = self.corr["notas"].get(str(i)) or {}
+        nuevo = {k: v for k, v in e.items() if k == "muerta"}
+        if (p, cu, f) != (orig[2], orig[3], orig[4]):
+            nuevo.update({"p": int(p), "c": int(cu), "f": int(f)})
+        if nuevo:
+            self.corr["notas"][str(i)] = nuevo
         else:
-            self.corr["notas"][str(i)] = {"p": int(p), "c": int(cu), "f": int(f)}
+            self.corr["notas"].pop(str(i), None)
+
+    def muerta(self, i):
+        """Makes note i a dead note (B3: an x, a hit with no pitch) or a plucked one again."""
+        n = self.nota_por_i[i]
+        if n["borrada"]:
+            return T("la nota está quitada (x para recuperarla)", "the note is removed (x to bring it back)")
+        self._guardar_estado()
+        e = dict(self.corr["notas"].get(str(i)) or {})
+        quiere = not n["muerta"]
+        if quiere == n["muerta_an"]:
+            e.pop("muerta", None)
+        else:
+            e["muerta"] = quiere
+        if e:
+            self.corr["notas"][str(i)] = e
+        else:
+            self.corr["notas"].pop(str(i), None)
+        self.recalcular()
+        return None
 
     def octava(self, i, d):
         n = self.nota_por_i[i]
@@ -227,10 +255,12 @@ class Cancion:
         self.pendiente = True
 
     def tab_corregida(self):
-        tab = c.aplicar_correcciones(self.tab, self.compases, self.para_guardar())[0]
+        """The tab with the corrections (only the level's notes in the level view), and the slots of its dead notes."""
+        tab, tec, _ = c.aplicar_correcciones(self.tab, self.compases, self.para_guardar(),
+                                             {s: {"mute": 1} for s in self.muertas_an})
         if self.filtro is not None:
             tab = [n for n in tab if (int(n[0]), int(n[3]), int(n[4])) in self.filtro]
-        return tab
+        return tab, {s for s, v in tec.items() if v.get("mute")}
 
     def niveles(self):
         """The difficulty levels as the game will have them with the corrections (B11b): the arrangement is worked
@@ -274,9 +304,10 @@ def dibujar_compas(cancion, b, ancho_slot, cursor=None, slot_sonando=None):
         k = int(n["s0"] - s_ini)
         if not 0 <= k < n_slots or n["c"] not in celdas:
             continue
-        texto = "x" if n["borrada"] else str(n["f"])
+        # a dead note (B3) is an x, as in Guitar Pro and in the game; a removed note a dim dot
+        texto = "·" if n["borrada"] else ("x" if n["muerta"] else str(n["f"]))
         texto = (texto + "─" * ancho_slot)[:max(ancho_slot, len(texto))]
-        estilo = "dim" if n["borrada"] else ("bold cyan" if n["cambiada"] else "bold")
+        estilo = "dim" if n["borrada"] else ("bold cyan" if n["cambiada"] or n["muerta_cambiada"] else "bold")
         if n["movida"] and not n["cambiada"] and not n["borrada"]:
             estilo = "bold magenta"
         if cursor == n["i"]:
@@ -360,11 +391,22 @@ def dibujar_fila(cancion, bares, ancho_slot, cursor_b=None, cursor_i=None, sonan
 def sintetizar(cancion, t0, t1, sr=SR):
     """The corrected tab as a plain synth bass (like the _AB.mp3) between t0 and t1 (times of the .ogg)."""
     y = np.zeros(max(1, int((t1 - t0) * sr)), dtype=np.float32)
-    for s0, s1, p, _, _ in cancion.tab_corregida():
+    tab, muertas = cancion.tab_corregida()
+    rng = np.random.default_rng(0)
+    for s0, s1, p, _, _ in tab:
         a, e = cancion.tiempo(s0), cancion.tiempo(s1)
         if e <= t0 or a >= t1:
             continue
         i0 = int((a - t0) * sr)
+        if s0 in muertas:                 # a dead note: a short low thud with no pitch
+            n = int(0.06 * sr)
+            t = np.arange(n) / sr
+            golpe = np.convolve(rng.normal(0, 1, n), np.ones(40) / 40, mode="same") * 6 * np.exp(-t * 60)
+            golpe += 0.5 * np.sin(2 * np.pi * 70 * t) * np.exp(-t * 50)
+            a0, a1 = max(0, i0), min(len(y), i0 + n)
+            if a1 > a0:
+                y[a0:a1] += golpe[a0 - i0:a1 - i0].astype(np.float32)
+            continue
         n = int(max(0.06, e - a) * sr)
         t = np.arange(n) / sr
         fr = 440.0 * 2 ** ((p - 69) / 12)
@@ -538,6 +580,7 @@ class Visor(Screen):
         Binding("less_than_sign", "mover(-1)", show=False),
         Binding("greater_than_sign", "mover(1)", show=False),
         Binding("x", "borrar", T("Quitar", "Remove")),
+        Binding("d", "muerta", T("Muerta", "Dead")),
         Binding("delete", "borrar", show=False),
         Binding("m", "marcar", T("Marcar mal", "Mark wrong")),
         Binding("s", "seccion", T("Sección", "Section")),
@@ -550,7 +593,7 @@ class Visor(Screen):
         Binding("l", "nivel", T("Nivel", "Level")),
     ]
     # corrections are off while one difficulty level is shown (B11b): that view is only for looking and listening
-    CORRECCIONES = {"cuerda", "borrar", "mover", "marcar", "seccion", "restaurar", "deshacer", "aplicar"}
+    CORRECCIONES = {"cuerda", "borrar", "muerta", "mover", "marcar", "seccion", "restaurar", "deshacer", "aplicar"}
 
     def __init__(self, fila):
         super().__init__()
@@ -648,6 +691,13 @@ class Visor(Screen):
             n = can.nota_por_i[i]
             nota = c._nombre_nota(n["p"])
             linea = T(f"Nota {nota}, cuerda {n['c']}, traste {n['f']}", f"Note {nota}, string {n['c']}, fret {n['f']}")
+            if n["muerta"]:
+                linea = T("Nota muerta (x)", "Dead note (x)") + T(f", cuerda {n['c']}, traste {n['f']}",
+                                                                 f", string {n['c']}, fret {n['f']}")
+                if n["muerta_cambiada"]:
+                    linea += T(" [cyan](puesta a mano)[/]", " [cyan](set by hand)[/]")
+            elif n["muerta_cambiada"]:
+                linea += T(" [cyan](era nota muerta)[/]", " [cyan](was a dead note)[/]")
             if n["borrada"]:
                 linea += T(" [red](quitada)[/]", " [red](removed)[/]")
             if n["cambiada"]:
@@ -670,9 +720,11 @@ class Visor(Screen):
             return
         linea += "\n[dim]" + T(
             "←→ notas · ↑↓ filas · n/p compás dudoso · +/- octava · ⇧↑↓ (o k/j) cuerda · ⇧←→ (o </>) mover el "
-            "compás 1/16 · x quitar · m marcar mal · s sección · r restaurar · z deshacer · w ancho · l nivel · a audio: ",
+            "compás 1/16 · x quitar · d nota muerta · m marcar mal · s sección · r restaurar · z deshacer · w ancho · "
+            "l nivel · a audio: ",
             "←→ notes · ↑↓ rows · n/p doubtful bar · +/- octave · ⇧↑↓ (or k/j) string · ⇧←→ (or </>) move the "
-            "bar 1/16 · x remove · m mark wrong · s section · r restore · z undo · w width · l level · a audio: ") + T(
+            "bar 1/16 · x remove · d dead note · m mark wrong · s section · r restore · z undo · w width · l level · "
+            "a audio: ") + T(
             *NOMBRE_AUDIO[self.modo_audio]) + "[/]"
         self.query_one("#v-estado", Static).update(linea)
 
@@ -775,6 +827,11 @@ class Visor(Screen):
         if i is not None:
             self.cancion.borrar(i)
             self._hecho(None, self._filas_alrededor(b))
+
+    def action_muerta(self):
+        b, i = self._nota_actual()
+        if i is not None:
+            self._hecho(self.cancion.muerta(i), self._filas_alrededor(b))
 
     def action_mover(self, d):
         b, i = self.cancion.paradas[self.pos]

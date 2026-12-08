@@ -7,6 +7,27 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.9.2** (sin publicar; roadmap 0.9, B3 como opción apagada):
+  - B3: **notas muertas** (fret-hand mutes), para pruebas: con `mutes = on` (o `--mutes on`, también en Ajustes)
+    un golpe del bajo separado con ataque claro, sin un tono del que se fíen pYIN o CREPE y cuya energía cae
+    enseguida se escribe como nota muerta: una **x** en el juego y en el `.gp5`. Los golpes que coinciden con el
+    bombo o la caja del resto de la mezcla (batería que se cuela en el bajo) se descartan, salvo a contratiempo
+    con un golpe de batería flojo (notas fantasma del funk). Las notas muertas se digitan donde ya está la mano,
+    solo entran en los niveles de dificultad desde el paso de corcheas y nunca en Alt. Bass. `auto` es `off`
+    hasta que el banco diga cuántas acierta (mejor una nota muerta de menos que una mal puesta). El informe tiene
+    una línea NOTAS MUERTAS; con `off` dice cuántas marcaría `on`.
+  - Cada canción guarda sus candidatas a nota muerta en `muertas.json` (unos KB): `--regenerate "output\…"
+    --mutes on` (también en la ventana de Retocar) las pone o las quita sin volver a analizar, en las canciones
+    procesadas con esta versión o posterior.
+  - Visor: las notas muertas salen con una **x**, y la tecla **d** convierte una nota en nota muerta o la
+    devuelve a pulsada (es una corrección más: **g** la aplica). Una nota quitada sale ahora como un punto
+    gris. En el audio del visor una nota muerta es un golpe corto.
+  - Banco: columnas de notas muertas (`mu.P`, `mu.R` y `mu.ref`: precisión y cobertura frente a las notas
+    muertas oficiales, ataque a 50 ms) en `evaluate`, y comando `mutes` (`muertas.bat`) que las mide sobre una
+    medida ya hecha con varios umbrales, sin audio; también vale con medidas anteriores hechas con técnicas (a
+    partir de su `contorno.npz`). Casos sintéticos con notas muertas de rock, funk y reggae
+    (`desarrollo/pruebas/muertas.py`).
+
 - **0.9.1** (roadmap 0.9, B11b activada por defecto, y mantenimiento; 08-12-2026):
   - B11b: **niveles de dificultad graduados por la mano**, por defecto: con `dd = hand` (o `--dd hand`, también
     en Ajustes) cada paso de la dificultad dinámica (medio compás, tiempo, corchea) solo añade las notas que no

@@ -87,6 +87,13 @@ quantize = auto
 # también las dudosas, el vibrato y los slides al aire al final de una nota.
 techniques = auto
 
+# Notas muertas (fret-hand mutes): un golpe sin tono que se corta enseguida, con una x en el juego y en el
+# .gp5, solo en los niveles altos de dificultad. auto: off de momento (en medida en el banco). on: se marcan.
+# off: ninguna. En el visor de tablatura puedes poner o quitar una (tecla d). Las canciones procesadas con la 0.9.2
+# o posterior lo cambian sin volver a analizar:
+#   process.bat --regenerate "output\Artista - Título" --mutes on
+mutes = auto
+
 # Secciones con nombre (intro, estrofa, estribillo, solo...) en Riff Repeater y Learn a Song, sacadas de las
 # partes que se repiten en la canción y de la letra sincronizada (las líneas que vuelven son el estribillo).
 # Las frases empiezan donde empieza cada sección y la vista previa en el primer estribillo. auto: fixed. No

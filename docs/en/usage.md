@@ -94,6 +94,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `crepe_pitch` | `yes` / `no` | Pitch of each note with the CREPE network. |
 | `quantize` | `auto` / `hard` / `soft` | How notes are placed on the beat in Rocksmith. `auto` (default): the recommended one, for now `hard` as up to 0.8.6. `hard`: every note exactly on the sixteenth grid. `soft`: each note moves 60 % of the way to the grid, keeping some of the feel, and sections where the bass plays a shuffle or triplets use the triplet grid (being measured on the bench). The `.gp5` keeps the sixteenth grid. Also `--quantize`. |
 | `techniques` | `auto` / `off` / `safe` / `all` | Techniques in the tab, read from how the pitch of each note moves: slides (with the note they arrive at, linked), hammer-ons and pull-offs, and bends with their curve. `auto` (default): `off`. **Not recommended**: on real songs only 6–7 % of the slides it marks are right (bench, 0.8.8), so it stays for testing. `safe`: only the ones both pitch trackers see clearly (a missing technique is better than a wrong one). `all`: also the doubtful ones, vibrato and slides to nowhere at the end of a note. The report says how many went in. Only in the main arrangement, not in Alt. Bass or the `.gp5`. Also `--techniques`. |
+| `mutes` | `auto` / `off` / `on` | Dead notes (fret-hand mutes, since 0.9.2): a hit with a clear attack but no pitch that stops at once, written as an **x** in the game and in the `.gp5`. Hits that come with the kick or the snare (drums that leak into the separated bass) are left out, except off the beat with a soft drum (ghost notes in funk). They only appear in the harder difficulty levels and never in Alt. Bass. `auto` (default): `off` for now, until the bench says how many it gets right (a missing dead note is better than a wrong one). `on`: marked. The report has a DEAD NOTES line (with `off` it says how many `on` would mark). Songs processed with 0.9.2 or later can switch it without analysing again: `--regenerate "output\Artist - Title" --mutes on` (also in the Retouch window); the viewer's **d** key sets or removes one by hand. Also `--mutes`. |
 | `sections` | `auto` / `fixed` / `named` | Named sections in Riff Repeater and Learn a Song (intro, verse, prechorus, chorus, bridge, solo, riff, outro) instead of a "riff" every 8 bars. They come from the parts that repeat in the song and from LRCLIB's synced lyrics: the lines that are sung again are the chorus. Phrases start where each section starts and the game's preview 2 s before the first chorus. Without lyrics on LRCLIB it only writes intro, riff and outro (better a plain name than a wrong one). `auto` (default): `fixed`, as up to 0.8.8. **Not recommended**: on the bench (20 official charts) only 37 % of what it calls chorus is one and the boundaries are no better than fixed ones, so it stays for testing. The report has a SECTIONS line. Songs already processed have to be processed again. Also `--sections`. |
 | `crepe_octave` | `auto` / `crepe` / `pyin` | Who decides the octave when CREPE and pYIN disagree by exactly one octave. `auto` (default): the recommended one, for now `crepe` as up to 0.8.5. `pyin`: pYIN's octave is kept, because CREPE sometimes raises the lowest notes an octave (being measured on the bench). Also `--crepe-octave`. |
 | `five_string` | `yes` / `no` (`no`) | 5-string bass: songs that go below E use BEAD, so you don't retune. |
@@ -280,7 +281,8 @@ map). The cursor moves from note to note.
   narrower or wider.
 - **Correct**: **+** and **-** move the note an octave up or down (on the string where the hand is);
   **Shift + ↑ ↓** (or **k** and **j**) move it to the string above or below with the same pitch; **x** (or
-  Delete) removes it (it shows as a grey x; **x** again brings it back); **Shift + ← →** (or **<** and **>**)
+  Delete) removes it (it shows as a grey dot; **x** again brings it back); **d** makes it a dead note (an **x**,
+  a hit with no pitch; since 0.9.2) or a plucked one again; **Shift + ← →** (or **<** and **>**)
   move the whole bar a sixteenth earlier or later; **m** marks the bar as "this is wrong" even if you don't
   know how to fix it; **s** names the section that starts at that bar (intro, verse, pre-chorus, chorus,
   bridge, solo, riff, outro) or removes it. **r** undoes what was done to the cursor's note and bar and **z**
@@ -293,7 +295,8 @@ map). The cursor moves from note to note.
 - **See a difficulty level**: **l** shows the tab of the easiest level as the game will have it (with the
   corrections, applied or not) and **+** and **-** go up and down the levels; **Space** plays that level.
   Nothing can be corrected in that view: **l** or **Esc** goes back to the complete tab. Handy to compare
-  `dd = notes` and `dd = hand` before playing them.
+  `dd = notes` and `dd = hand` before playing them. Dead notes show as **x** there too, from the level where
+  they come in.
 - **Send them**: when applying you can send, anonymously, the marked bars and your corrections along with
   the original tab (never the audio). They are examples of where the detection goes wrong, to improve it.
   Only offered if `send_results` isn't `no`.
@@ -313,7 +316,8 @@ process.bat --regenerate "output\Artist - Title" --tone fuzz --pick yes --scroll
 
 Options: `--tone` (`auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` or an official tone
 name), `--pick yes|no`, `--scroll` (0.5–5), `--simple no|bar|half|beat|eighth`, `--start-difficulty`
-(%), `--dd notes|hand` (how the difficulty levels are graded, since 0.9.1) and `--no-bass-version yes|no`. Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
+(%), `--dd notes|hand` (how the difficulty levels are graded, since 0.9.1), `--mutes on|off` (dead notes, since
+0.9.2: only songs processed with 0.9.2 or later; the notes keep their string and fret) and `--no-bass-version yes|no`. Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
 `.psarc` again; the change is noted at the end of `informe.txt`. If the song has viewer corrections not applied
 yet, `--regenerate` with no other options applies them.
 

@@ -286,6 +286,13 @@ class Retocar(ModalScreen):
                          + ([] if completo else [(mantener, "")]),
                          value=(f["info"].get("dd_grado") or "notes") if completo else "", id="dd_grado",
                          allow_blank=False, disabled=not completo)
+            medidas = bool(f["info"].get("muertas_medidas"))
+            yield Label(T("Notas muertas (B3, en pruebas)", "Dead notes (B3, being tested)") + (
+                "" if medidas else T("  (procesada antes de la 0.9.2: vuelve a procesarla para cambiarlo)",
+                                     "  (processed before 0.9.2: process it again to change this)")))
+            yield Select([(T("sí (on)", "yes (on)"), "on"), (T("no (off)", "no (off)"), "off")],
+                         value=f["info"].get("muertas") or "off", id="muertas", allow_blank=False,
+                         disabled=not medidas)
             yield Label(T("Versión sin bajo (otro .psarc; crearla vuelve a separar el bajo, tarda)",
                           "No-bass version (another .psarc; adding it separates the bass again, it takes a while)"))
             yield Select([(T("sí", "yes"), "yes"), ("no", "no")], value="yes" if f["info"].get("sin_bajo") else "no",
@@ -338,6 +345,10 @@ class Retocar(ModalScreen):
             grado = self.query_one("#dd_grado", Select).value
             if grado and grado != (f["info"].get("dd_grado") or "notes"):
                 cambios["dd"] = grado
+            if f["info"].get("muertas_medidas"):
+                mu = self.query_one("#muertas", Select).value
+                if mu and mu != (f["info"].get("muertas") or "off"):
+                    cambios["muertas"] = mu
         self.dismiss(cambios)
 
 
@@ -362,6 +373,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("crepe_pitch", "bool", None, ("Tono de las notas con CREPE", "Note pitch with CREPE")),
     ("quantize", "select", ["auto", "hard", "soft"], ("Cuantización en Rocksmith (auto = la recomendada)", "Quantization in Rocksmith (auto = the recommended one)")),
     ("techniques", "select", ["auto", "off", "safe", "all"], ("Técnicas: slides, ligados, bends (auto = la recomendada)", "Techniques: slides, legato, bends (auto = the recommended one)")),
+    ("mutes", "select", ["auto", "off", "on"], ("Notas muertas en la tablatura (auto = la recomendada)", "Dead notes in the tab (auto = the recommended one)")),
     ("sections", "select", ["auto", "fixed", "named"], ("Secciones con nombre y vista previa en el estribillo (auto = la recomendada)", "Named sections and preview at the chorus (auto = the recommended one)")),
     ("crepe_octave", "select", ["auto", "crepe", "pyin"], ("Octava si CREPE y pYIN discrepan (auto = la recomendada)", "Octave when CREPE and pYIN disagree (auto = the recommended one)")),
     ("five_string", "bool", None, ("Bajo de 5 cuerdas (BEAD sin reafinar)", "5-string bass (BEAD without retuning)")),

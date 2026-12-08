@@ -74,6 +74,19 @@ arreglos y su propio título y clave DLC.
   notas necesitan el meñique un traste más allá de la mano mide 5 trastes en vez de 4, así el juego enseña un
   estiramiento y no un salto.
 
+- **Notas muertas** (`mutes = on`, desde la 0.9.2, apagadas por defecto; roadmap B3): una nota se escribe como
+  nota muerta (una x, `mute` en el XML y nota muerta en el `.gp5`) cuando, en el bajo separado, tiene un ataque
+  claro (el volumen sube al menos 9 dB sobre los 50 ms anteriores), ni pYIN ni CREPE se fían de un tono en sus
+  primeras tramas y su energía cae enseguida (15 dB en los 80 ms siguientes al pico, antes de la nota
+  siguiente). Los golpes que coinciden a menos de 15 ms con un ataque grave (por debajo de 300 Hz: bombo,
+  cuerpo de la caja) del resto de la mezcla son batería que se ha colado en el bajo y se descartan, salvo que
+  vayan a contratiempo y ese golpe de batería sea flojo (notas fantasma del funk), o que el bajo suene ahí
+  claramente más fuerte que el resto. La nota muerta se digita donde ya está la mano (la cuerda y el traste de la
+  nota pulsada más cercana). En la dificultad dinámica una nota muerta nunca representa a su compás, medio compás
+  o tiempo: solo entra desde el paso de corcheas, y nunca en Alt. Bass. Cada canción guarda sus candidatas y sus
+  medidas en `muertas.json` (unos KB), para que el banco (`banco.py mutes`) pruebe otros umbrales y
+  `--regenerate --mutes on|off` las cambie sin el audio. Los umbrales aún no están ajustados con ningún dato.
+
 ## 6. Dificultad dinámica
 
 Cada nota recibe un nivel rítmico: 0 si es la primera del compás, 1 si es la de medio compás, 2 la del
@@ -193,6 +206,7 @@ compases de 3/4. El evaluador mide, frente a esa solución:
 ```
 uv run python desarrollo/pruebas/sintetico.py CARPETA        # genera los casos
 uv run python desarrollo/pruebas/evaluar.py CARPETA todo      # los evalúa
+uv run python desarrollo/pruebas/muertas.py all CARPETA      # notas muertas (B3): casos de rock, funk y reggae
 ```
 
 Desde la 0.7 está además el **banco de evaluación** de `desarrollo/banco/` (roadmap B1, va en la descarga):

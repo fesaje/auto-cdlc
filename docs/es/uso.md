@@ -97,6 +97,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `crepe_pitch` | `yes` / `no` | Tono de cada nota con la red CREPE. |
 | `quantize` | `auto` / `hard` / `soft` | Cómo se colocan las notas en el pulso en Rocksmith. `auto` (por defecto): la recomendada, de momento `hard` como hasta la 0.8.6. `hard`: cada nota justo en la rejilla de semicorcheas. `soft`: cada nota recorre el 60 % del camino hasta la rejilla, conservando algo del aire, y las partes en las que el bajo toca con shuffle o en tresillos usan la rejilla de tresillos (en medida en el banco). El `.gp5` sigue en semicorcheas. También `--quantize`. |
 | `techniques` | `auto` / `off` / `safe` / `all` | Técnicas en la tablatura, leídas de cómo se mueve el tono de cada nota: slides (con la nota a la que llegan, enlazada), ligados (hammer-on y pull-off) y bends con su curva. `auto` (por defecto): `off`. **No recomendado**: en canciones reales solo acierta el 6–7 % de los slides que marca (banco, 0.8.8), así que se queda para pruebas. `safe`: solo las que los dos detectores de tono ven claras (mejor una técnica de menos que una mal puesta). `all`: también las dudosas, el vibrato y los slides al aire al final de una nota. El informe dice cuántas ha puesto. Solo en el arreglo principal, no en Alt. Bass ni en el `.gp5`. También `--techniques`. |
+| `mutes` | `auto` / `off` / `on` | Notas muertas (fret-hand mutes, desde la 0.9.2): un golpe con ataque claro pero sin tono que se corta enseguida, escrito con una **x** en el juego y en el `.gp5`. Los golpes que van con el bombo o la caja (batería que se cuela en el bajo separado) se descartan, salvo a contratiempo con un golpe de batería flojo (notas fantasma del funk). Solo salen en los niveles altos de dificultad y nunca en Alt. Bass. `auto` (por defecto): `off` de momento, hasta que el banco diga cuántas acierta (mejor una nota muerta de menos que una mal puesta). `on`: se marcan. El informe tiene una línea NOTAS MUERTAS (con `off` dice cuántas marcaría `on`). Las canciones procesadas con la 0.9.2 o posterior lo cambian sin volver a analizar: `--regenerate "output\Artista - Título" --mutes on` (también en la ventana de Retocar); la tecla **d** del visor pone o quita una a mano. También `--mutes`. |
 | `sections` | `auto` / `fixed` / `named` | Secciones con nombre en Riff Repeater y Learn a Song (intro, estrofa, preestribillo, estribillo, puente, solo, riff, final) en vez de un "riff" cada 8 compases. Salen de las partes que se repiten en la canción y de la letra sincronizada de LRCLIB: las líneas que vuelven a cantarse son el estribillo. Las frases empiezan donde empieza cada sección y la vista previa del juego, 2 s antes del primer estribillo. Sin letra en LRCLIB solo pone intro, riff y final (mejor un nombre genérico que uno mal puesto). `auto` (por defecto): `fixed`, como hasta la 0.8.8. **No recomendado**: en el banco (20 arreglos oficiales) solo el 37 % de lo que llama estribillo lo es y los límites no mejoran a los fijos, así que se queda para pruebas. El informe tiene una línea SECCIONES. Para las canciones ya procesadas hay que volver a procesarlas. También `--sections`. |
 | `crepe_octave` | `auto` / `crepe` / `pyin` | Quién decide la octava cuando CREPE y pYIN no coinciden por una octava justa. `auto` (por defecto): la recomendada, de momento `crepe` como hasta la 0.8.5. `pyin`: se queda la de pYIN, porque CREPE a veces sube una octava las notas más graves (en medida en el banco). También `--crepe-octave`. |
 | `five_string` | `yes` / `no` (`no`) | Bajo de 5 cuerdas: las canciones que bajan de Mi van en BEAD y no hay que reafinar. |
@@ -289,7 +290,8 @@ revisar (los del mapa de colores). El cursor va de nota en nota.
   estrecha o ensancha el dibujo.
 - **Corregir**: **+** y **-** suben o bajan la nota una octava (en la cuerda donde está la mano);
   **Mayús + ↑ ↓** (o **k** y **j**) la pasan a la cuerda de arriba o de abajo con el mismo sonido; **x** (o
-  Supr) la quita (sale como una x gris; **x** otra vez la recupera); **Mayús + ← →** (o **<** y **>**) mueven
+  Supr) la quita (sale como un punto gris; **x** otra vez la recupera); **d** la convierte en nota muerta (una
+  **x**, un golpe sin tono; desde la 0.9.2) o la devuelve a nota pulsada; **Mayús + ← →** (o **<** y **>**) mueven
   todo el compás una semicorchea antes o después; **m** marca el compás como "esto está mal" aunque no sepas
   arreglarlo; **s** pone nombre a la sección que empieza en ese compás (intro, estrofa, preestribillo,
   estribillo, puente, solo, riff, final) o la quita. **r** deshace lo de la nota y el compás del cursor y
@@ -303,7 +305,8 @@ revisar (los del mapa de colores). El cursor va de nota en nota.
 - **Ver un nivel de dificultad**: **l** enseña la tablatura del nivel más fácil como la tendrá el juego (con
   las correcciones, aplicadas o no) y **+** y **-** suben y bajan de nivel; **Espacio** toca ese nivel. En esa
   vista no se puede corregir nada: **l** o **Esc** vuelven a la tablatura completa. Sirve para comparar
-  `dd = notes` y `dd = hand` antes de tocarlos.
+  `dd = notes` y `dd = hand` antes de tocarlos. Las notas muertas también salen ahí con una **x**, desde el nivel
+  en que entran.
 - **Enviarlas**: al aplicar puedes mandar, de forma anónima, los compases marcados y tus correcciones junto
   con la tablatura original (nunca el audio). Son ejemplos de dónde se equivoca la detección, para
   mejorarla. Sale solo si `send_results` no es `no`.
@@ -324,7 +327,9 @@ process.bat --regenerate "output\Artista - Título" --tone fuzz --pick yes --scr
 
 Opciones: `--tone` (`auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` o el nombre de un tono
 oficial), `--pick yes|no`, `--scroll` (0,5–5), `--simple no|bar|half|beat|eighth`, `--start-difficulty`
-(%), `--dd notes|hand` (cómo se gradúan los niveles de dificultad, desde la 0.9.1) y `--no-bass-version yes|no`. Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
+(%), `--dd notes|hand` (cómo se gradúan los niveles de dificultad, desde la 0.9.1), `--mutes on|off` (notas muertas,
+desde la 0.9.2: solo canciones procesadas con la 0.9.2 o posterior; las notas se quedan en su cuerda y traste) y
+`--no-bass-version yes|no`. Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
 el `.psarc`; el cambio queda apuntado al final de `informe.txt`. Si la canción tiene correcciones del visor
 sin aplicar, `--regenerate` sin más opciones las aplica.
 

@@ -15,6 +15,7 @@ stay out of the public repository (desarrollo/banco/datos/ is in .gitignore); th
   uv run python desarrollo/banco/banco.py techniques [OUTPUT]             # B2 thresholds on a run made with techniques
   uv run python desarrollo/banco/banco.py sections [OUTPUT]               # A12 sections on any run (lyrics from LRCLIB)
   uv run python desarrollo/banco/banco.py dd [OUTPUT]                     # B11b difficulty levels against the official ones
+  uv run python desarrollo/banco/banco.py mutes [OUTPUT]                  # B3 dead notes against the official ones
 
 Metrics per song (see README.md):
   notes_f     F-measure of notes: onset within 50 ms and the same pitch (MIDI)
@@ -32,6 +33,13 @@ Metrics per song (see README.md):
   sec_names   share of the official bars whose section has the same name as ours (verse = modverse...)
   chorus_p/_r bars we call chorus that are a chorus in the official chart, and official chorus bars we find
   preview_chorus  the preview (2.5 s in, after its fade-in) is inside an official chorus
+  dead_p/_r   their own columns (roadmap B3, not in the score): dead notes (fret-hand mutes, the official notes with
+              mute) matched by onset within 50 ms, pitch left aside: precision (of our dead notes in the stretch the
+              reference covers, how many fall on an official dead note) and coverage (of the official ones, how many we
+              mark). Also dead_ref, palm_ref (official palm mutes, only counted), dead_on_palm and dead_on_note (our
+              dead notes that fall on an official palm mute or on an official plucked note: wrong either way).
+              A dead note against an official dead note at the same time counts as the same note in notes_f, whatever
+              its fret, and is left out of string_fret (a mute has no pitch to compare)
   dd          its own column (roadmap B11b, not in the score): the official chart's difficulty levels against ours
               at 25, 50 and 75 % of each phrase's hardest level: notes kept, density and hand moves (see medir_dd)
   score       100 x weighted mean: notes 0.55, string/fret 0.2, bars 0.2, techniques 0.05 (weights of the
@@ -922,7 +930,8 @@ def cmd_run(a):
                                    + (["soft"] if a.quantize == "soft" else [])
                                    + ([a.techniques] if a.techniques in ("safe", "all") else [])
                                    + (["named"] if a.sections == "named" else [])
-                                   + (["ddhand"] if a.dd == "hand" else []))
+                                   + (["ddhand"] if a.dd == "hand" else [])
+                                   + (["mutes"] if a.mutes == "on" else []))
     salida = DATOS / "outputs" / etiqueta
     n = len(list(audio.glob("*.ogg")))
     print(T(f"Procesando {n} canciones con auto-cdlc {c.VERSION} en {salida}\n"
@@ -937,7 +946,8 @@ def cmd_run(a):
         + (["--quantize", a.quantize] if a.quantize else []) \
         + (["--techniques", a.techniques] if a.techniques else []) \
         + (["--sections", a.sections] if a.sections else []) \
-        + (["--dd", a.dd] if a.dd else [])
+        + (["--dd", a.dd] if a.dd else []) \
+        + (["--mutes", a.mutes] if a.mutes else [])
     entorno = dict(os.environ, PYTHONUTF8="1")
     entorno.pop("AUTO_CDLC_BAT", None)
     r = subprocess.run(orden, cwd=str(RAIZ), env=entorno)
@@ -1000,6 +1010,8 @@ def medir(ref, est_notas, est_compases, diag, ref_cents=0.0, est_cents=0.0, est_
     desvio = (est_cents - ref_cents) / 100.0
 
     def misma(r, e):
+        if "dead" in r["techniques"] and "dead" in e["techniques"]:
+            return True                    # B3: a dead note has no pitch to compare
         return abs(e["midi"] + desvio - r["midi"]) < 0.5
 
     def misma_clase(r, e):
@@ -1020,7 +1032,8 @@ def medir(ref, est_notas, est_compases, diag, ref_cents=0.0, est_cents=0.0, est_
     m["missed"] = len(perdidas)
     m["missed_repeated"] = sum(1 for i in perdidas if repetida(i))
     m["repeated_recall"] = round(1 - m["missed_repeated"] / max(sum(1 for i in range(len(rn)) if repetida(i)), 1), 4)
-    con_cuerda = [(i, j) for i, j in pares if rn[i].get("string") is not None]
+    con_cuerda = [(i, j) for i, j in pares if rn[i].get("string") is not None
+                  and not ("dead" in rn[i]["techniques"] and "dead" in est_notas[j]["techniques"])]
     # same string, and the fret that gives the same sound there: with each side's tuning and cent offset (a
     # recording a semitone flat is charted one fret higher in E standard than in a tuning a semitone down)
     t_ref, t_est = list(ref.get("tuning") or [0, 0, 0, 0]), list(est_tuning or [0, 0, 0, 0])
@@ -1040,6 +1053,7 @@ def medir(ref, est_notas, est_compases, diag, ref_cents=0.0, est_cents=0.0, est_
     en_ref = sum(len(rn[i]["techniques"]) for i, _ in pares)
     m["techniques_recall"] = round(bien / en_ref, 4) if en_ref else None
     m.update(medir_tecnicas(rn, est_notas, pares, desvio))
+    m.update(medir_muertas(rn, [e["t"] for e in est_notas if "dead" in e["techniques"]]))
     if ref.get("bars"):
         rb = [{"t": t} for t in ref["bars"]]
         if rn:
@@ -1078,6 +1092,46 @@ def medir_tecnicas(rn, est_notas, pares, desvio=0.0):
                                    and rn[por_est[j]].get("slide_to") is not None
                                    and abs(est_notas[j]["slide_to"] + desvio - rn[por_est[j]]["slide_to"]) < 0.5)
     return m
+
+
+def medir_muertas(rn, muertas_t):
+    """B3's own columns. rn: the official notes; muertas_t: the times of our dead notes (already in the stretch the
+    reference covers). Matched by onset within TOL_NOTA, pitch left aside."""
+    ref = [{"t": r["t"]} for r in rn if "dead" in r["techniques"]]
+    est = [{"t": t} for t in sorted(muertas_t)]
+    bien = len(emparejar(ref, est, TOL_NOTA))
+    m = {"dead_ref": len(ref), "dead_marked": len(est), "dead_right": bien,
+         "palm_ref": sum(1 for r in rn if "palm_mute" in r["techniques"]),
+         "dead_p": round(bien / len(est), 4) if est else None,
+         "dead_r": round(bien / len(ref), 4) if ref else None}
+    # where the wrong ones fall: on an official palm mute, on an official plucked note, or on nothing
+    vivas = set(j for _, j in emparejar(ref, est, TOL_NOTA))
+    otras = [e for j, e in enumerate(est) if j not in vivas]
+    palm = [{"t": r["t"]} for r in rn if "palm_mute" in r["techniques"] and "dead" not in r["techniques"]]
+    pulsadas = [{"t": r["t"]} for r in rn if "dead" not in r["techniques"] and "palm_mute" not in r["techniques"]]
+    en_palm = emparejar(palm, otras, TOL_NOTA)
+    m["dead_on_palm"] = len(en_palm)
+    usadas = {j for _, j in en_palm}
+    m["dead_on_note"] = len(emparejar(pulsadas, [e for j, e in enumerate(otras) if j not in usadas], TOL_NOTA))
+    return m
+
+
+def totales_muertas(filas):
+    """B3 over the whole bench: the counts of every song added up."""
+    t = {k: sum(f.get(k) or 0 for f in filas)
+         for k in ("dead_ref", "dead_marked", "dead_right", "palm_ref", "dead_on_palm", "dead_on_note")}
+    t["dead_p"] = round(t["dead_right"] / t["dead_marked"], 4) if t["dead_marked"] else None
+    t["dead_r"] = round(t["dead_right"] / t["dead_ref"], 4) if t["dead_ref"] else None
+    t["dead_songs_ref"] = sum(1 for f in filas if f.get("dead_ref"))
+    return t
+
+
+def texto_muertas(t):
+    pct = lambda v: "-" if v is None else f"{100 * v:.0f} %"
+    return (f"precision {pct(t['dead_p'])} ({t['dead_right']}/{t['dead_marked']}), coverage {pct(t['dead_r'])} "
+            f"({t['dead_right']}/{t['dead_ref']}; official dead notes in {t['dead_songs_ref']} songs); wrong ones on an "
+            f"official plucked note {t['dead_on_note']}, on a palm mute {t['dead_on_palm']}; official palm mutes "
+            f"{t['palm_ref']} (not measured)")
 
 
 def totales_tecnicas(filas):
@@ -1138,7 +1192,8 @@ def motivo_ausente(ref, salida):
 
 
 DIAG_CLAVES = ("afinacion", "transcripcion", "sonoridad", "fiabilidad", "cuantizacion", "beats", "compases_dudosos",
-               "jugabilidad", "pua", "tiempos_s", "modelo_separacion", "separacion_auto", "frases", "dificultad")
+               "jugabilidad", "pua", "tiempos_s", "modelo_separacion", "separacion_auto", "frases", "dificultad",
+               "muertas")
 
 
 def cmd_evaluate(a):
@@ -1186,6 +1241,7 @@ def cmd_evaluate(a):
     total.update(totales_tecnicas(hechas))
     total.update(totales_secciones(hechas))
     total.update(totales_dd(hechas))
+    total.update(totales_muertas(hechas))
     etiqueta = a.label or version or "sin-version"
     res = {"label": etiqueta, "version": version, "output": str(Path(a.output).resolve()), "total": total,
            "songs": filas}
@@ -1201,6 +1257,7 @@ def cmd_evaluate(a):
         print("Sections (A12): " + texto_secciones(total))
     if total.get("dd") is not None:
         print("Dynamic difficulty (B11b), official levels vs ours:\n    " + texto_dd(total))
+    print("Dead notes (B3): " + texto_muertas(total))
 
 
 def secciones_de_salida(ref, proyecto, xml, pad, diag):
@@ -1219,7 +1276,8 @@ def tabla(filas):
     cols = [("score", "score", "{:5.1f}"), ("notes_f", "notes", "{:5.3f}"), ("onsets_f", "onset", "{:5.3f}"),
             ("string_fret", "str/fr", "{:6.3f}"), ("bars_f", "bars", "{:5.3f}"), ("techniques", "tech", "{:5.3f}"),
             ("repeated_recall", "repeat", "{:6.3f}"), ("slide_p", "sl.P", "{:5.2f}"), ("slide_r", "sl.R", "{:5.2f}"),
-            ("sec_f2", "sec", "{:5.2f}"), ("chorus_r", "chor", "{:5.2f}"), ("dd", "dd", "{:5.1f}")]
+            ("sec_f2", "sec", "{:5.2f}"), ("chorus_r", "chor", "{:5.2f}"), ("dd", "dd", "{:5.1f}"),
+            ("dead_ref", "mu.ref", "{:6d}"), ("dead_p", "mu.P", "{:5.2f}"), ("dead_r", "mu.R", "{:5.2f}")]
     afin = lambda f: ("" if f.get("tuning_ref") in (None, f.get("tuning_est"))
                       else f"  tuning {f.get('tuning_est')} (official {f.get('tuning_ref')})")
     ancho = max([len(f["song"]) for f in filas] + [4])
@@ -1544,6 +1602,165 @@ def cmd_techniques(a):
     print(f"\n-> {destino}")
 
 
+# dead-note thresholds tried by 'mutes' (B3): each line changes some of MUERTAS_PARAMS (auto_cdlc.py)
+VARIANTES_MUERTAS = [
+    {"tono_max": 0.0}, {"tono_max": 0.25},
+    {"ataque_min_db": 6.0}, {"ataque_min_db": 12.0},
+    {"nivel_min_db": -40.0}, {"nivel_min_db": -20.0},
+    {"caida_min_db": 10.0}, {"caida_min_db": 20.0},
+    {"plano_min": 0.2}, {"plano_min": 0.35},
+    {"resto_ms": 25}, {"resto_ms": -1},             # -1: the rest of the mix is not looked at
+    {"resto_rel_max_db": 0.0}, {"resto_rel_max_db": 99.0},
+    {"contratiempo_db": 0.0},                       # off the beat ruled out like on the beat
+    {"contratiempo_db": 99.0},                      # off the beat, never ruled out by the rest
+]
+# gate proposed before seeing any data (08-12-2026): mutes on by default when, over the whole bench, the precision is
+# at least this, with at least this many dead notes marked, and no song with at least 5 marks below 50 %
+PUERTA_MUERTAS = {"precision": 0.80, "marcadas": 30, "cancion_min_marcas": 5, "cancion_min_precision": 0.5}
+
+
+def candidatas_de_contorno(c, carpeta, an, pad):
+    """B3 candidates of a song processed before 0.9.2, from its contorno.npz (a run with techniques, medir_tecnicas.bat):
+    the bass stem is in it and the rest of the mix is the song's .ogg minus that stem (only the low end is used, which
+    the .ogg keeps well). None if the song has no contorno.npz or no .ogg."""
+    import librosa
+    npz = carpeta / "contorno.npz"
+    ogg = carpeta / f"{an.get('nombre') or carpeta.name}.ogg"
+    if not npz.exists() or not ogg.exists():
+        return None
+    C, notas, grid, _ = c.leer_contorno(npz)
+    sr = c.AUDIO_TEC_SR
+    mezcla, _ = librosa.load(str(ogg), sr=sr, mono=True)
+    mezcla = mezcla[int(round(pad * sr)):]
+    bajo = np.asarray(C["audio"], dtype=np.float64)
+    n = min(len(mezcla), len(bajo))
+    resto = c.ataques_graves(mezcla[:n] - bajo[:n], sr)
+    c.DIAG.clear()
+    q, desfase, _ = c.cuantizar(notas, grid)
+    return c.muertas_en_slots(c.rasgos_muertas(notas, C, resto), notas, grid, desfase, q)
+
+
+def cmd_mutes(a):
+    """B3 without processing audio again. For every song of a run: the official dead notes (and palm mutes), the dead
+    notes in our XML as it came out, and the candidates under MUERTAS_PARAMS and each line of VARIANTES_MUERTAS,
+    scored against the official chart (onset within 50 ms). The candidates come from the song's muertas.json (runs
+    made with 0.9.2 or later, whatever mutes was) or, for older runs with techniques, from its contorno.npz and .ogg.
+    Seconds per song."""
+    c = auto_cdlc()
+    refs = sorted((DATOS / "references").glob("*.json"))
+    if not a.output:
+        hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/analisis.json"))),
+                         key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
+        if not hechas_:
+            raise SystemExit("No bench run yet (run medir.bat first).")
+        a.output = str(hechas_[-1])
+    canciones = []
+    for r in refs:
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        carpeta = buscar_carpeta(ref, a.output)
+        if carpeta is None or not (carpeta / "analisis.json").exists():
+            continue
+        _, xml, diag = carpeta_cancion(carpeta)
+        an = json.loads((carpeta / "analisis.json").read_text(encoding="utf-8"))
+        pad = silencio_inicial(carpeta, diag)
+        rn = ref["notes"]
+        a0, b0 = (rn[0]["t"] - 1.0, rn[-1]["t"] + 1.0) if rn else (-1e9, 1e9)
+        notas_xml, _, _ = leer_xml(xml, pad)
+        cands, fuente = None, None
+        if (carpeta / "muertas.json").exists():
+            cands = json.loads((carpeta / "muertas.json").read_text(encoding="utf-8")).get("candidatas") or []
+            fuente = "muertas.json"
+        elif not a.no_contour:
+            try:
+                cands = candidatas_de_contorno(c, carpeta, an, pad)
+                fuente = "contorno.npz + ogg" if cands is not None else None
+            except Exception as ex:
+                print(f"  {ref['song']}: contorno.npz: {type(ex).__name__}: {ex}")
+        completo = np.array(an["completo"], dtype=float)
+        for cd in cands or []:
+            cd["t_song"] = c.tiempo_de_slot(completo, cd["slot"]) - pad if cd.get("slot") is not None else None
+        canciones.append({"ref": ref, "rango": (a0, b0), "cands": cands, "fuente": fuente,
+                          "xml_muertas": [n["t"] for n in notas_xml if "dead" in n["techniques"] and a0 <= n["t"] <= b0]})
+    if not canciones:
+        raise SystemExit(f"No song of {a.output} has analisis.json.")
+    con = [cn for cn in canciones if cn["cands"] is not None]
+    print(f"{len(canciones)} songs from {a.output}; with candidates: {len(con)} "
+          + (f"({', '.join(sorted({cn['fuente'] for cn in con}))})" if con else
+             "(none: measure again with this version, medir.bat, or use a run with contorno.npz)"), flush=True)
+
+    def puntuar(elegir):
+        filas = []
+        for cn in canciones:
+            a0, b0 = cn["rango"]
+            ts = elegir(cn)
+            if ts is None:
+                continue
+            filas.append({"song": cn["ref"]["song"],
+                          **medir_muertas(cn["ref"]["notes"], [t for t in ts if t is not None and a0 <= t <= b0])})
+        return filas
+
+    resultados = []
+
+    def fila(nombre, filas):
+        t = totales_muertas(filas)
+        malas = [f["song"] for f in filas if f["dead_marked"] >= PUERTA_MUERTAS["cancion_min_marcas"]
+                 and (f["dead_p"] or 0) < PUERTA_MUERTAS["cancion_min_precision"]]
+        t["songs_bad"] = malas
+        t["gate"] = bool(t["dead_p"] is not None and t["dead_p"] >= PUERTA_MUERTAS["precision"]
+                         and t["dead_marked"] >= PUERTA_MUERTAS["marcadas"] and not malas)
+        resultados.append({"variant": nombre, "total": t, "songs": filas})
+        pct = lambda v: "   -" if v is None else f"{100 * v:4.0f}"
+        print(f"{nombre[:40]:<40} marked {t['dead_marked']:4d}  right {t['dead_right']:4d}  P{pct(t['dead_p'])} %"
+              f"  R{pct(t['dead_r'])} %  on a plucked note {t['dead_on_note']:4d}  bad songs {len(malas)}"
+              + ("  <- gate" if t["gate"] else ""), flush=True)
+        return t
+
+    print(f"\nOfficial dead notes: {sum(f['dead_ref'] for f in puntuar(lambda cn: []))} in "
+          f"{sum(1 for f in puntuar(lambda cn: []) if f['dead_ref'])} songs; palm mutes "
+          f"{sum(f['palm_ref'] for f in puntuar(lambda cn: []))}\n")
+    fila("XML as it came out", puntuar(lambda cn: cn["xml_muertas"]))
+    if con:
+        originales = dict(c.MUERTAS_PARAMS)
+
+        def con_params(cambios):
+            def elegir(cn):
+                if cn["cands"] is None:
+                    return None
+                return [cd["t_song"] for cd in cn["cands"] if c.es_muerta(cd, cambios)[0]]
+            return elegir
+        for cambios in [{}] + (VARIANTES_MUERTAS if not a.only else []):
+            nombre = "MUERTAS_PARAMS" + (" " + " ".join(f"{k}={v}" for k, v in cambios.items()) if cambios else "")
+            fila(nombre, puntuar(con_params(cambios)))
+        c.MUERTAS_PARAMS.clear(); c.MUERTAS_PARAMS.update(originales)
+        # per song, with the thresholds as they are
+        base = next(r for r in resultados if r["variant"] == "MUERTAS_PARAMS")
+        por = {f["song"]: f for f in base["songs"]}
+        print("\nPer song (MUERTAS_PARAMS): official dead / palm mutes | candidates -> marked, right, on a plucked note"
+              " | why the others were left out")
+        for cn in canciones:
+            f = por.get(cn["ref"]["song"])
+            if f is None:
+                print(f"  {cn['ref']['song'][:40]:<40} (no candidates)")
+                continue
+            motivos = {}
+            for cd in cn["cands"]:
+                m = c.es_muerta(cd)[1] or "chosen"
+                motivos[m] = motivos.get(m, 0) + 1
+            print(f"  {cn['ref']['song'][:40]:<40} {f['dead_ref']:4d} / {f['palm_ref']:4d} | {len(cn['cands']):4d} -> "
+                  f"{f['dead_marked']:3d}, {f['dead_right']:3d}, {f['dead_on_note']:3d} | "
+                  + " ".join(f"{k} {v}" for k, v in sorted(motivos.items(), key=lambda x: -x[1])))
+    g = PUERTA_MUERTAS
+    print(f"\nGate (proposed 08-12-2026, before the data): precision >= {100 * g['precision']:.0f} % over the bench with "
+          f">= {g['marcadas']} marks, and no song with >= {g['cancion_min_marcas']} marks under "
+          f"{100 * g['cancion_min_precision']:.0f} %. Only MUERTAS_PARAMS as it is decides; a variant that passes is a "
+          "ceiling tuned on these 20 songs (see B2 and A12).")
+    destino = DATOS / "results" / f"mutes-{Path(a.output).name}.json"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps({"output": a.output, "gate": PUERTA_MUERTAS, "variants": resultados},
+                                  ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"-> {destino}")
+
+
 # section thresholds tried by 'sections' (A12), with the lyrics: each line changes some of SEC_PARAMS (auto_cdlc.py)
 VARIANTES_SECCIONES = [
     {"umbral": 0.2}, {"umbral": 0.45}, {"umbral": 0.6},
@@ -1697,6 +1914,11 @@ def main():
                                   "levels, from any run (no audio)")
     s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
     s.add_argument("--only", action="store_true", help="only notes, hand and riff as they are, no variants")
+    s = sub.add_parser("mutes", help="B3: dead notes against the official ones, under several thresholds, from any run "
+                                     "(no audio processing)")
+    s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
+    s.add_argument("--only", action="store_true", help="only the thresholds as they are, no variants")
+    s.add_argument("--no-contour", action="store_true", help="don't work out candidates from contorno.npz (older runs)")
     s = sub.add_parser("idmt", help="fingering (and with --notes, transcription) on IDMT-SMT-Bass-Single-Track")
     s.add_argument("folder")
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")
@@ -1724,13 +1946,16 @@ def main():
                         "song keeps contorno.npz for 'techniques'")
     s.add_argument("--dd", choices=["notes", "hand"],
                    help="how the difficulty levels are graded (B11b; default: config.txt); with hand the label gets -ddhand")
+    s.add_argument("--mutes", choices=["off", "on"],
+                   help="dead notes to measure (B3; default: config.txt); with on the label gets -mutes. Every run keeps "
+                        "each song's muertas.json for 'mutes'")
     s.add_argument("--sections", choices=["fixed", "named"],
                    help="sections to measure (A12; default: config.txt); with named the label gets -named. Offline, so "
                         "without lyrics: for the lyrics use 'sections' on the run")
     a = ap.parse_args()
     {"reference": cmd_reference, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
      "idmt": cmd_idmt, "fingering": cmd_fingering, "prepare": cmd_prepare, "run": cmd_run,
-     "techniques": cmd_techniques, "sections": cmd_sections, "dd": cmd_dd}[a.cmd](a)
+     "techniques": cmd_techniques, "sections": cmd_sections, "dd": cmd_dd, "mutes": cmd_mutes}[a.cmd](a)
 
 
 if __name__ == "__main__":

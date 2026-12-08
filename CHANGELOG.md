@@ -7,6 +7,26 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.9.2** (unreleased; roadmap 0.9, B3 as an option that is off):
+  - B3: **dead notes** (fret-hand mutes), for testing: with `mutes = on` (or `--mutes on`, also in Settings) a hit
+    in the separated bass with a clear attack, no pitch that pYIN or CREPE trust and an energy that falls at once
+    is written as a dead note: an **x** in the game and in the `.gp5`. Hits that come with the kick or the snare
+    of the rest of the mix (drums leaking into the bass) are left out, except off the beat with a soft drum hit
+    (funk ghost notes). Dead notes are fingered where the hand already is, only come into the difficulty levels
+    from the eighth-note step and never into Alt. Bass. `auto` is `off` until the bench says how many it gets
+    right (a missing dead note is better than a wrong one). The report has a DEAD NOTES line; with `off` it says
+    how many `on` would mark.
+  - Each song keeps its dead-note candidates in `muertas.json` (a few KB): `--regenerate "output\…" --mutes on`
+    (also in the Retouch window) marks or unmarks them without analysing again, for songs processed with this
+    version or later.
+  - Viewer: dead notes show as an **x**, and the **d** key makes a note a dead note or a plucked one again (it
+    is a correction like the others: **g** applies it). A removed note now shows as a grey dot. In the viewer's
+    audio a dead note is a short thud.
+  - Bench: dead-note columns (`mu.P`, `mu.R` and `mu.ref`: precision and coverage against the official dead
+    notes, onset within 50 ms) in `evaluate`, and a `mutes` command (`muertas.bat`) that measures them on a run
+    already made under several thresholds, without audio; it also works on older runs made with techniques
+    (from their `contorno.npz`). Synthetic dead-note cases in rock, funk and reggae (`desarrollo/pruebas/muertas.py`).
+
 - **0.9.1** (roadmap 0.9, B11b on by default, and maintenance; 08-12-2026):
   - B11b: **difficulty levels graded by the hand**, by default: with `dd = hand` (or `--dd hand`, also in
     Settings) each step of the dynamic difficulty (half bar, beat, eighth) only adds the notes that don't make
