@@ -81,6 +81,15 @@ class Cancion:
                         if isinstance(x, dict) and "compas" in x}
         self.historial = []
         self.filtro = None                # level view (B11b): the (slot, string, fret) of the level's notes
+        self.nivel = None                 # ... and that level's index
+        # note durations (B14): the song's mode and its note ends (duraciones.json), as auto_cdlc writes it
+        self.dur_modo = self.an.get("duraciones_modo") or "off"
+        self.fines = None
+        try:
+            self.fines = json.loads((self.carpeta / "duraciones.json").read_text(encoding="utf-8")).get("notas")
+        except Exception:
+            pass
+        self._escrito = (None, None)
         self.recalcular()
 
     # ----- derived
@@ -111,6 +120,7 @@ class Cancion:
             ns = self.por_compas.get(b) or []
             self.paradas += [(b, n["i"]) for n in ns] or [(b, None)]
         self.nota_por_i = {n["i"]: n for n in self.notas}
+        self._colas = None
 
     def secciones(self):
         """{bar: name} of the sections shown: the hand-named ones if any, else the automatic ones (A12)."""
@@ -262,22 +272,28 @@ class Cancion:
             tab = [n for n in tab if (int(n[0]), int(n[3]), int(n[4])) in self.filtro]
         return tab, {s for s, v in tec.items() if v.get("mute")}
 
-    def niveles(self):
-        """The difficulty levels as the game will have them with the corrections (B11b): the arrangement is worked
-        out as auto_cdlc writes it (nothing is written) and, for each level, the (slot, string, fret) of its notes."""
+    def escrito(self):
+        """The arrangement worked out as auto_cdlc writes it with the corrections (nothing is written): escribir_xml_rs's
+        info (tab, levels, sustains). Kept until the corrections change."""
         corr = self.para_guardar()
+        clave = json.dumps(corr, sort_keys=True)
+        if self._escrito[0] == clave:
+            return self._escrito[1]
         tab, tec, mic = c.aplicar_correcciones(self.tab, self.compases, corr,
                                                {int(k): v for k, v in (self.an.get("tecnicas") or {}).items()},
                                                {int(k): tuple(v) for k, v in (self.an.get("micro") or {}).items()})
         secs = c.secciones_de_correcciones(corr, self.compases)
         estructura = {"secciones": secs} if secs else self.an.get("estructura")
-        guardado = (c.DD_MODO, c.DD_INICIAL, c.DD_GRADO, dict(c.TECNICAS), dict(c.MICRO), copy.deepcopy(c.DIAG))
+        guardado = (c.DD_MODO, c.DD_INICIAL, c.DD_GRADO, dict(c.TECNICAS), dict(c.MICRO), copy.deepcopy(c.DIAG),
+                    c.DURACIONES_MODO, dict(c.DURACIONES))
         try:
             c.DD_MODO = self.an.get("dd_modo") or c.DD_MODO
             c.DD_INICIAL = float(self.an.get("dd_inicial") or 0)
             c.DD_GRADO = self.an.get("dd_grado") or "notes"
             c.TECNICAS.clear(); c.TECNICAS.update(tec)
             c.MICRO.clear(); c.MICRO.update(mic)
+            c.DURACIONES_MODO = self.dur_modo if self.fines is not None else "off"
+            c.cargar_duraciones(self.fines or [])
             info = c.escribir_xml_rs(None, self.completo, self.compases, [tuple(n) for n in tab], self.cuerdas,
                                      self.an["cents"], bool(self.an.get("pua")), self.an["meta"],
                                      self.an["duracion_ogg"], estructura=estructura)
@@ -286,8 +302,76 @@ class Cancion:
             c.TECNICAS.clear(); c.TECNICAS.update(guardado[3])
             c.MICRO.clear(); c.MICRO.update(guardado[4])
             c.DIAG.clear(); c.DIAG.update(guardado[5])
+            c.DURACIONES_MODO = guardado[6]
+            c.DURACIONES.clear(); c.DURACIONES.update(guardado[7])
+        self._escrito = (clave, info)
+        return info
+
+    def niveles(self):
+        """The difficulty levels as the game will have them with the corrections (B11b): for each level, the (slot,
+        string, fret) of its notes."""
+        info = self.escrito()
         t = info["tab"]
         return [{(int(t[i][0]), int(t[i][3]), int(t[i][4])) for i in idx} for idx in info["niveles_idx"]]
+
+    def colas(self):
+        """Note durations (B14): {(slot, string, fret): slot where its sustain ends} of the notes that have a tail in
+        the game: in the complete tab, as each phrase is played at 100 %; in the level view, in that level (the easy
+        levels hold some notes longer)."""
+        if self._colas is not None:
+            return self._colas
+        out = {}
+        try:
+            info = self.escrito()
+            t, notas = info["tab"], info["notas"]
+            if self.nivel is None:
+                pares = [(i, info["sus_completo"][i]) for i in range(len(t))]
+            else:
+                d = min(self.nivel, len(info["niveles_idx"]) - 1)
+                pares = list(zip(info["niveles_idx"][d], info["niveles_sus"][d]))
+            for i, sus in pares:
+                if sus > 0.004:
+                    out[(int(t[i][0]), int(t[i][3]), int(t[i][4]))] = self.slot_en(notas[i][0] + sus)
+        except Exception:
+            out = {}
+        self._colas = out
+        return out
+
+    def cola_de(self, n):
+        """Slot where note n's tail ends, or None (no tail: a short note, a dead or removed one)."""
+        if n["borrada"] or n["muerta"]:
+            return None
+        return self.colas().get((n["s0"], n["c"], n["f"]))
+
+    def tramos_cola(self, b):
+        """{string: set of the cells of bar b covered by a tail} (tails cross bar lines)."""
+        if getattr(self, "_tramos", None) is None or self._tramos[0] is not self._colas:
+            colas = self.colas()
+            por = {}
+            for ns in self.por_compas.values():
+                for n in ns:
+                    e = self.cola_de(n)
+                    if e is None:
+                        continue
+                    for k in range(n["s0"] + 1, int(np.ceil(e - 1e-6))):
+                        bb = c.compas_de_slot(self.compases, k)
+                        por.setdefault(bb, {}).setdefault(n["c"], set()).add(k - self.slot_inicio(bb))
+            self._tramos = (colas, por)
+        return self._tramos[1].get(b, {})
+
+    def fines_sonoros(self, tab):
+        """Where each note of tab stops sounding in the viewer's audio: its quantized end or, when the song is written
+        with durations = on (B14), where its loudness falls (fin_escrito)."""
+        if self.dur_modo != "on" or not self.fines:
+            return [int(n[1]) for n in tab]
+        guardado = c.DURACIONES_MODO, dict(c.DURACIONES)
+        try:
+            c.DURACIONES_MODO = "on"
+            c.cargar_duraciones(self.fines)
+            return [c.fin_escrito(int(n[0]), int(n[1])) for n in tab]
+        finally:
+            c.DURACIONES_MODO = guardado[0]
+            c.DURACIONES.clear(); c.DURACIONES.update(guardado[1])
 
 
 # ---------------------------------------------------------------- drawing
@@ -300,13 +384,19 @@ def dibujar_compas(cancion, b, ancho_slot, cursor=None, slot_sonando=None):
     ancho = n_slots * ancho_slot
     cuerdas = sorted(cancion.abiertas)                     # 1 = highest, drawn at the top
     celdas = {cu: [("─" * ancho_slot, "")] * n_slots for cu in cuerdas}
+    # note durations (B14): a note's tail (its sustain in the game) is a thick line
+    for cu, ks in cancion.tramos_cola(b).items():
+        for k in ks:
+            if cu in celdas and 0 <= k < n_slots:
+                celdas[cu][k] = ("━" * ancho_slot, "green")
     for n in cancion.por_compas.get(b) or []:
         k = int(n["s0"] - s_ini)
         if not 0 <= k < n_slots or n["c"] not in celdas:
             continue
         # a dead note (B3) is an x, as in Guitar Pro and in the game; a removed note a dim dot
         texto = "·" if n["borrada"] else ("x" if n["muerta"] else str(n["f"]))
-        texto = (texto + "─" * ancho_slot)[:max(ancho_slot, len(texto))]
+        relleno = "━" if cancion.cola_de(n) is not None else "─"
+        texto = (texto + relleno * ancho_slot)[:max(ancho_slot, len(texto))]
         estilo = "dim" if n["borrada"] else ("bold cyan" if n["cambiada"] or n["muerta_cambiada"] else "bold")
         if n["movida"] and not n["cambiada"] and not n["borrada"]:
             estilo = "bold magenta"
@@ -393,7 +483,8 @@ def sintetizar(cancion, t0, t1, sr=SR):
     y = np.zeros(max(1, int((t1 - t0) * sr)), dtype=np.float32)
     tab, muertas = cancion.tab_corregida()
     rng = np.random.default_rng(0)
-    for s0, s1, p, _, _ in tab:
+    fines = cancion.fines_sonoros(tab)
+    for (s0, _, p, _, _), s1 in zip(tab, fines):
         a, e = cancion.tiempo(s0), cancion.tiempo(s1)
         if e <= t0 or a >= t1:
             continue
@@ -700,6 +791,13 @@ class Visor(Screen):
                 linea += T(" [cyan](era nota muerta)[/]", " [cyan](was a dead note)[/]")
             if n["borrada"]:
                 linea += T(" [red](quitada)[/]", " [red](removed)[/]")
+            elif not n["muerta"]:
+                e = can.cola_de(n)
+                if e is None:
+                    linea += T(" · corta (sin cola)", " · short (no tail)")
+                else:
+                    tiempos = (e - n["s0"]) / 4
+                    linea += T(f" · cola de {tiempos:.2g} tiempos".replace(".", ","), f" · tail of {tiempos:.2g} beats")
             if n["cambiada"]:
                 p, cu, f = n["original"]
                 linea += T(f"  [cyan](antes {c._nombre_nota(p)}, cuerda {cu}, traste {f})[/]",
@@ -721,10 +819,10 @@ class Visor(Screen):
         linea += "\n[dim]" + T(
             "←→ notas · ↑↓ filas · n/p compás dudoso · +/- octava · ⇧↑↓ (o k/j) cuerda · ⇧←→ (o </>) mover el "
             "compás 1/16 · x quitar · d nota muerta · m marcar mal · s sección · r restaurar · z deshacer · w ancho · "
-            "l nivel · a audio: ",
+            "l nivel · [green]━[/][dim] cola de la nota en el juego · a audio: ",
             "←→ notes · ↑↓ rows · n/p doubtful bar · +/- octave · ⇧↑↓ (or k/j) string · ⇧←→ (or </>) move the "
             "bar 1/16 · x remove · d dead note · m mark wrong · s section · r restore · z undo · w width · l level · "
-            "a audio: ") + T(
+            "[green]━[/][dim] the note's tail in the game · a audio: ") + T(
             *NOMBRE_AUDIO[self.modo_audio]) + "[/]"
         self.query_one("#v-estado", Static).update(linea)
 
@@ -897,6 +995,7 @@ class Visor(Screen):
         b, i = self.cancion.paradas[self.pos]
         self.nivel = nivel
         self.cancion.filtro = None if nivel is None else self.niveles[nivel]
+        self.cancion.nivel = nivel
         self.cancion.recalcular()
         self._recolocar(b, i)
         if self.cancion.paradas[self.pos][0] != b:

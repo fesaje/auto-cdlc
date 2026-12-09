@@ -293,6 +293,14 @@ class Retocar(ModalScreen):
             yield Select([(T("sí (on)", "yes (on)"), "on"), (T("no (off)", "no (off)"), "off")],
                          value=f["info"].get("muertas") or "off", id="muertas", allow_blank=False,
                          disabled=not medidas)
+            con_fines = bool(f["info"].get("duraciones_medidas"))
+            yield Label(T("Duración de las notas (B14, en pruebas)", "Note durations (B14, being tested)") + (
+                "" if con_fines else T("  (procesada antes de la 0.9.2: vuelve a procesarla para cambiarlo)",
+                                       "  (processed before 0.9.2: process it again to change this)")))
+            yield Select([(T("hasta la siguiente nota (off)", "up to the next note (off)"), "off"),
+                          (T("por la energía del bajo (on)", "by the bass loudness (on)"), "on")],
+                         value=f["info"].get("duraciones") or "off", id="duraciones", allow_blank=False,
+                         disabled=not con_fines)
             yield Label(T("Versión sin bajo (otro .psarc; crearla vuelve a separar el bajo, tarda)",
                           "No-bass version (another .psarc; adding it separates the bass again, it takes a while)"))
             yield Select([(T("sí", "yes"), "yes"), ("no", "no")], value="yes" if f["info"].get("sin_bajo") else "no",
@@ -349,6 +357,10 @@ class Retocar(ModalScreen):
                 mu = self.query_one("#muertas", Select).value
                 if mu and mu != (f["info"].get("muertas") or "off"):
                     cambios["muertas"] = mu
+            if f["info"].get("duraciones_medidas"):
+                du = self.query_one("#duraciones", Select).value
+                if du and du != (f["info"].get("duraciones") or "off"):
+                    cambios["duraciones"] = du
         self.dismiss(cambios)
 
 
@@ -374,6 +386,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("quantize", "select", ["auto", "hard", "soft"], ("Cuantización en Rocksmith (auto = la recomendada)", "Quantization in Rocksmith (auto = the recommended one)")),
     ("techniques", "select", ["auto", "off", "safe", "all"], ("Técnicas: slides, ligados, bends (auto = la recomendada)", "Techniques: slides, legato, bends (auto = the recommended one)")),
     ("mutes", "select", ["auto", "off", "on"], ("Notas muertas en la tablatura (auto = la recomendada)", "Dead notes in the tab (auto = the recommended one)")),
+    ("durations", "select", ["auto", "off", "on"], ("Duración de las notas: hasta la siguiente o por la energía del bajo (auto = la recomendada)", "Note durations: up to the next note or by the bass loudness (auto = the recommended one)")),
     ("sections", "select", ["auto", "fixed", "named"], ("Secciones con nombre y vista previa en el estribillo (auto = la recomendada)", "Named sections and preview at the chorus (auto = the recommended one)")),
     ("crepe_octave", "select", ["auto", "crepe", "pyin"], ("Octava si CREPE y pYIN discrepan (auto = la recomendada)", "Octave when CREPE and pYIN disagree (auto = the recommended one)")),
     ("five_string", "bool", None, ("Bajo de 5 cuerdas (BEAD sin reafinar)", "5-string bass (BEAD without retuning)")),

@@ -82,6 +82,16 @@ its own title and DLC key.
   their measures in `muertas.json` (a few KB), so the bench (`banco.py mutes`) can try other thresholds and
   `--regenerate --mutes on|off` can switch them without the audio. Measured on the bench (08-12-2026): 1 right out of 22 marked (5 %), and no other threshold
   comes close, so it stays off: in real stems, short plain notes without a clear pitch look just like dead notes.
+- **Note durations** (`durations`, since 0.9.2, off by default; roadmap B14): a note's end comes from the
+  transcription (the next attack, unless the loudness fell 30 dB before) and, in Rocksmith, it gets a sustain (the
+  tail you hold) when it lasts a beat or more. With `durations = on` each note ends where the separated bass's
+  loudness falls 20 dB under the note's own peak, or 45 dB under the song's loud bass (whichever comes first; never
+  later than before), notes shorter than a beat get no tail, and the easy levels' lengthening (a note held up to
+  the next, at most half a bar) no longer reaches a phrase's complete version (with `off` it did in phrases with
+  few levels). Each song keeps where its notes' loudness falls in `duraciones.json` (a few KB), so the bench
+  (`banco.py durations`) can try other thresholds and `--regenerate --durations on|off` can switch it without the
+  audio. Only the main arrangement changes (not Alt. Bass nor the `.gp5`). It stays off until the bench says it
+  gets closer to the official charts.
 
 ## 6. Dynamic difficulty
 
@@ -198,6 +208,7 @@ evaluator measures, against that answer:
 uv run python desarrollo/pruebas/sintetico.py FOLDER        # generates the cases
 uv run python desarrollo/pruebas/evaluar.py FOLDER todo      # evaluates them
 uv run python desarrollo/pruebas/muertas.py all FOLDER       # dead notes (B3): rock, funk and reggae cases
+uv run python desarrollo/pruebas/duraciones.py all FOLDER    # note durations (B14): long, staccato and cut notes
 ```
 
 Since 0.7 there is also the **evaluation bench** in `desarrollo/banco/` (roadmap B1, included in the

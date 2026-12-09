@@ -95,6 +95,13 @@ techniques = auto
 #   process.bat --regenerate "output\Artista - Título" --mutes on
 mutes = auto
 
+# Duración de las notas (en pruebas): off, como hasta ahora: cada nota dura hasta la siguiente y lleva sustain
+# (cola) si dura un tiempo o más. on: la nota se corta donde cae la energía del bajo y las notas cortas van sin
+# cola. auto: off (hasta que el banco diga que se parece más a los arreglos oficiales). En el visor de tablatura
+# se ve la cola de cada nota. Las canciones procesadas con la 0.9.2 o después se cambian sin volver a analizar:
+#   process.bat --regenerate "output\Artista - Título" --durations on
+durations = auto
+
 # Secciones con nombre (intro, estrofa, estribillo, solo...) en Riff Repeater y Learn a Song, sacadas de las
 # partes que se repiten en la canción y de la letra sincronizada (las líneas que vuelven son el estribillo).
 # Las frases empiezan donde empieza cada sección y la vista previa en el primer estribillo. auto: fixed. No

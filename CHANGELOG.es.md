@@ -7,7 +7,24 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.9.2** (sin publicar; roadmap 0.9, B3 como opción apagada):
+- **0.9.2** (sin publicar; roadmap 0.9, B3 como opción apagada, B14 medida primero):
+  - B14: **duración de las notas**, medida primero. El banco tiene columnas propias (`du.L`, `du+`): el final de
+    nuestras notas (ataque + sustain) frente al de las oficiales en el arreglo completo, en las notas emparejadas,
+    en ms y en tiempos, con su signo, para las notas largas oficiales (con sustain) y las cortas, y cuántas notas
+    llevan un sustain que la oficial no lleva (y al revés). El comando `durations` (`duraciones.bat`) lo mide sobre
+    una medida ya hecha, tal como salió y con varios umbrales, sin audio. El criterio para cerrar B14 sin código se
+    escribió antes de ver ningún dato (notas largas: error mediano del final ≤ ⅛ de tiempo y percentil 90 ≤ ½
+    tiempo; sustain en ≤ 10 % de las notas cortas oficiales).
+  - B14, para pruebas: con `durations = on` (o `--durations on`, también en Ajustes) cada nota acaba donde cae la
+    energía del bajo separado (20 dB por debajo del pico de la propia nota, o 45 dB por debajo del bajo fuerte de la
+    canción), las notas de menos de un tiempo van sin cola y el alargado de los niveles fáciles ya no llega a la
+    versión completa de una frase. Apagada por defecto hasta que el banco diga que ayuda. Cada canción guarda dónde
+    cae la energía de sus notas en `duraciones.json` (unos KB): `--regenerate "output\…" --durations on` (también
+    en la ventana de Retocar) lo cambia sin volver a analizar. El informe tiene una línea DURACIÓN DE LAS NOTAS. Con
+    `durations = off` el XML y el `.gp5` son los de antes.
+  - Visor: la cola de cada nota (su sustain en el juego) es una línea gruesa verde, también en la vista de nivel, y
+    la línea de estado dice cuánto se mantiene la nota del cursor; el audio del visor sigue a las notas cortadas.
+  - Casos sintéticos de duración (notas largas, staccato y cortadas): `desarrollo/pruebas/duraciones.py`.
   - B3: **notas muertas** (fret-hand mutes), para pruebas: con `mutes = on` (o `--mutes on`, también en Ajustes)
     un golpe del bajo separado con ataque claro, sin un tono del que se fíen pYIN o CREPE y cuya energía cae
     enseguida se escribe como nota muerta: una **x** en el juego y en el `.gp5`. Los golpes que coinciden con el

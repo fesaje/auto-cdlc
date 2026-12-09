@@ -87,6 +87,16 @@ arreglos y su propio título y clave DLC.
   medidas en `muertas.json` (unos KB), para que el banco (`banco.py mutes`) pruebe otros umbrales y
   `--regenerate --mutes on|off` las cambie sin el audio. Medido en el banco (08-12-2026): 1 bien de 22 marcadas (5 %), y ningún otro umbral
   se acerca, así que se queda apagada: en stems reales, las notas cortas sin un tono claro se parecen demasiado a las muertas.
+- **Duración de las notas** (`durations`, desde la 0.9.2, apagada por defecto; roadmap B14): el final de cada nota
+  sale de la transcripción (el ataque siguiente, salvo que la energía caiga 30 dB antes) y en Rocksmith lleva
+  sustain (la cola que hay que mantener) si dura un tiempo o más. Con `durations = on` cada nota acaba donde la
+  energía del bajo separado cae 20 dB por debajo del pico de la propia nota, o 45 dB por debajo del bajo fuerte de
+  la canción (lo que llegue antes; nunca más tarde que antes), las notas de menos de un tiempo van sin cola y el
+  alargado de los niveles fáciles (una nota que se mantiene hasta la siguiente, como mucho medio compás) ya no llega
+  a la versión completa de una frase (con `off` llegaba en las frases con pocos niveles). Cada canción guarda dónde
+  cae la energía de sus notas en `duraciones.json` (unos KB), para que el banco (`banco.py durations`) pruebe otros
+  umbrales y `--regenerate --durations on|off` lo cambie sin el audio. Solo cambia el arreglo principal (no Alt. Bass
+  ni el `.gp5`). Sigue apagada hasta que el banco diga que se parece más a los arreglos oficiales.
 
 ## 6. Dificultad dinámica
 
@@ -208,6 +218,7 @@ compases de 3/4. El evaluador mide, frente a esa solución:
 uv run python desarrollo/pruebas/sintetico.py CARPETA        # genera los casos
 uv run python desarrollo/pruebas/evaluar.py CARPETA todo      # los evalúa
 uv run python desarrollo/pruebas/muertas.py all CARPETA      # notas muertas (B3): casos de rock, funk y reggae
+uv run python desarrollo/pruebas/duraciones.py all CARPETA   # duración de las notas (B14): largas, staccato y cortadas
 ```
 
 Desde la 0.7 está además el **banco de evaluación** de `desarrollo/banco/` (roadmap B1, va en la descarga):

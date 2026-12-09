@@ -16,6 +16,7 @@ stay out of the public repository (desarrollo/banco/datos/ is in .gitignore); th
   uv run python desarrollo/banco/banco.py sections [OUTPUT]               # A12 sections on any run (lyrics from LRCLIB)
   uv run python desarrollo/banco/banco.py dd [OUTPUT]                     # B11b difficulty levels against the official ones
   uv run python desarrollo/banco/banco.py mutes [OUTPUT]                  # B3 dead notes against the official ones
+  uv run python desarrollo/banco/banco.py durations [OUTPUT]              # B14 note ends against the official ones
 
 Metrics per song (see README.md):
   notes_f     F-measure of notes: onset within 50 ms and the same pitch (MIDI)
@@ -40,6 +41,11 @@ Metrics per song (see README.md):
               dead notes that fall on an official palm mute or on an official plucked note: wrong either way).
               A dead note against an official dead note at the same time counts as the same note in notes_f, whatever
               its fret, and is left out of string_fret (a mute has no pitch to compare)
+  dur_*       their own columns (roadmap B14, not in the score): the end of our notes (onset + sustain) against the
+              official one in the complete arrangement, on the notes matched by onset and pitch: |error| median and
+              90th percentile in ms and in beats, and the signed median (+ = ours too long), for the official long
+              notes (with sustain) and short ones; dur_extra / dur_missing: notes with a sustain the official one
+              doesn't have, and the other way round (du.L and du+ in the table). Read from datos/extracted
   dd          its own column (roadmap B11b, not in the score): the official chart's difficulty levels against ours
               at 25, 50 and 75 % of each phrase's hardest level: notes kept, density and hand moves (see medir_dd)
   score       100 x weighted mean: notes 0.55, string/fret 0.2, bars 0.2, techniques 0.05 (weights of the
@@ -172,20 +178,22 @@ def leer_xml(ruta, pad):
     plantillas = [[int(c.get(f"fret{i}", -1)) for i in range(4)] for c in _hijos(raiz, "chordTemplates")]
     niveles = {int(lv.get("difficulty", k)): lv for k, lv in enumerate(_hijos(raiz, "levels"))}
 
+    sus = lambda attrs: float(attrs.get("sustain") or 0.0)
+
     def notas_de(nivel):
         out = []
         for n in _hijos(nivel, "notes"):
             out.append((float(n.get("time")), int(n.get("string")), int(n.get("fret")), _tecnicas(n.attrib),
-                        _destino_slide(n.attrib)))
+                        _destino_slide(n.attrib), sus(n.attrib)))
         for ch in _hijos(nivel, "chords"):
             t = float(ch.get("time"))
             hijas = ch.findall("chordNote")
             if hijas:
-                out += [(t, int(c.get("string")), int(c.get("fret")), _tecnicas(c.attrib), _destino_slide(c.attrib))
-                        for c in hijas]
+                out += [(t, int(c.get("string")), int(c.get("fret")), _tecnicas(c.attrib), _destino_slide(c.attrib),
+                         sus(c.attrib)) for c in hijas]
             else:
                 frets = plantillas[int(ch.get("chordId"))] if int(ch.get("chordId", -1)) < len(plantillas) else []
-                out += [(t, s, f, [], None) for s, f in enumerate(frets) if f >= 0]
+                out += [(t, s, f, [], None, 0.0) for s, f in enumerate(frets) if f >= 0]
         return out
 
     frases = [int(f.get("maxDifficulty", 0)) for f in _hijos(raiz, "phrases")]
@@ -201,10 +209,10 @@ def leer_xml(ruta, pad):
             crudas += [n for n in cache[d] if t0 - 1e-4 <= n[0] < t1 - 1e-4]
     elif niveles:
         crudas = max((notas_de(lv) for lv in niveles.values()), key=len)
-    # slide_to: the pitch the slide arrives at (as MIDI, like midi)
+    # slide_to: the pitch the slide arrives at (as MIDI, like midi); sus: the note's sustain in seconds (B14)
     notas = [{"t": round(t - pad, 4), "midi": abiertas[s] + f, "string": s, "fret": f, "techniques": tec,
-              **({"slide_to": abiertas[s] + d} if d is not None else {})}
-             for t, s, f, tec, d in crudas if 0 <= s < 4]
+              "sus": round(su, 4), **({"slide_to": abiertas[s] + d} if d is not None else {})}
+             for t, s, f, tec, d, su in crudas if 0 <= s < 4]
     ebeats = _hijos(raiz, "ebeats")
     compases = [round(float(b.get("time")) - pad, 4) for b in ebeats if b.get("measure") not in (None, "-1")]
     return sorted(notas, key=lambda x: (x["t"], x["string"])), compases, [float(b.get("time")) - pad for b in ebeats]
@@ -931,7 +939,8 @@ def cmd_run(a):
                                    + ([a.techniques] if a.techniques in ("safe", "all") else [])
                                    + (["named"] if a.sections == "named" else [])
                                    + (["ddhand"] if a.dd == "hand" else [])
-                                   + (["mutes"] if a.mutes == "on" else []))
+                                   + (["mutes"] if a.mutes == "on" else [])
+                                   + (["durations"] if a.durations == "on" else []))
     salida = DATOS / "outputs" / etiqueta
     n = len(list(audio.glob("*.ogg")))
     print(T(f"Procesando {n} canciones con auto-cdlc {c.VERSION} en {salida}\n"
@@ -947,7 +956,8 @@ def cmd_run(a):
         + (["--techniques", a.techniques] if a.techniques else []) \
         + (["--sections", a.sections] if a.sections else []) \
         + (["--dd", a.dd] if a.dd else []) \
-        + (["--mutes", a.mutes] if a.mutes else [])
+        + (["--mutes", a.mutes] if a.mutes else []) \
+        + (["--durations", a.durations] if a.durations else [])
     entorno = dict(os.environ, PYTHONUTF8="1")
     entorno.pop("AUTO_CDLC_BAT", None)
     r = subprocess.run(orden, cwd=str(RAIZ), env=entorno)
@@ -1134,6 +1144,139 @@ def texto_muertas(t):
             f"{t['palm_ref']} (not measured)")
 
 
+# ---------------------------------------------------------------- note durations (roadmap B14)
+# Criterion written on 09-12-2026, before any bench data (rule 2). Over the whole bench (every matched note of every
+# song pooled), the line closes WITHOUT code when all of these hold with the run as it came out:
+#   long_med_b   official long notes (with sustain): median |end error| <= 1/8 beat
+#   long_p90_b   ... and its 90th percentile <= 1/2 beat
+#   extra_share  official short notes (no sustain) that we give a sustain: <= 10 % of them
+# Otherwise B14 is done (durations = on). missing_share (official long notes we leave without sustain) is only
+# reported: a missing tail doesn't make the player wait, and shortening can't fix it.
+PUERTA_DURACIONES = {"long_med_b": 0.125, "long_p90_b": 0.5, "extra_share": 0.10}
+# durations = on goes on by default only if, with DUR_PARAMS as they are (not the best variant: that one is a ceiling
+# tuned on these 20 songs), against the run as it came out: long median and p90 both go down, extra_share goes down,
+# missing_share rises by at most 5 points, and per song (songs with >= 20 long notes) the long median improves in at
+# least 2/3 of them and gets worse by more than 1/16 beat in at most 2.
+MEJORA_DURACIONES = {"missing_sube_max": 0.05, "canciones_min_largas": 20, "mejoran_min": 2 / 3,
+                     "empeora_b": 1 / 16, "empeoran_max": 2}
+
+
+def _duracion_beat(beats, t):
+    """Length in seconds of the beat that holds instant t (the official ebeats)."""
+    if beats is None or len(beats) < 2:
+        return 0.5
+    b = np.asarray(beats, dtype=float)
+    i = int(np.clip(np.searchsorted(b, t, side="right") - 1, 0, len(b) - 2))
+    return float(b[i + 1] - b[i]) or 0.5
+
+
+def medir_duraciones(rn, beats, est_notas, desvio=0.0):
+    """B14's own columns: how the end of our notes (onset + sustain) compares with the official one, in the complete
+    arrangement (each phrase's hardest level), on the notes matched by onset within 50 ms and pitch. rn: the official
+    notes with their sustain (leer_xml of the official XML, 'sus'); beats: the official ebeats. A note without sustain
+    ends at its onset. Error = our end - official end: positive, our note lasts too long (the player waits); negative,
+    too short. Dead notes are left out (a hit has no length). Per song the errors go in dur_err ([ms, beats, long]) so
+    that the totals pool every note."""
+    if not rn:
+        return {}
+    a, b = rn[0]["t"] - 1.0, rn[-1]["t"] + 1.0
+    est = [e for e in est_notas if a <= e["t"] <= b]
+    misma = lambda r, e: abs(e["midi"] + desvio - r["midi"]) < 0.5
+    pares = emparejar(rn, est, TOL_NOTA, misma)
+    err = []
+    extra = falta = 0
+    for i, j in pares:
+        r, e = rn[i], est[j]
+        if "dead" in r["techniques"] or "dead" in e["techniques"]:
+            continue
+        sr, se = float(r.get("sus") or 0.0), float(e.get("sus") or 0.0)
+        d = (e["t"] + se) - (r["t"] + sr)
+        err.append([int(round(1000 * d)), round(d / _duracion_beat(beats, r["t"]), 3), int(sr > 0)])
+        extra += int(sr <= 0 and se > 0)
+        falta += int(sr > 0 and se <= 0)
+    m = {"dur_err": err, "dur_extra": extra, "dur_missing": falta}
+    m.update(estadisticas_duracion(err, extra, falta))
+    return m
+
+
+def estadisticas_duracion(err, extra, falta):
+    """Medians and 90th percentiles of |end error| (ms and beats) and the signed median, for the official long notes
+    (with sustain), the short ones and all; the shares with a sustain too many / too few."""
+    m = {}
+    e = np.array(err, dtype=float).reshape(-1, 3)
+    for nombre, sel in (("long", e[:, 2] == 1), ("short", e[:, 2] == 0), ("all", np.ones(len(e), bool))):
+        x = e[sel]
+        m[f"dur_{nombre}"] = int(len(x))
+        if not len(x):
+            continue
+        m[f"dur_{nombre}_med_ms"] = round(float(np.median(np.abs(x[:, 0]))), 1)
+        m[f"dur_{nombre}_p90_ms"] = round(float(np.percentile(np.abs(x[:, 0]), 90)), 1)
+        m[f"dur_{nombre}_signed_ms"] = round(float(np.median(x[:, 0])), 1)
+        m[f"dur_{nombre}_med_b"] = round(float(np.median(np.abs(x[:, 1]))), 4)
+        m[f"dur_{nombre}_p90_b"] = round(float(np.percentile(np.abs(x[:, 1]), 90)), 4)
+        m[f"dur_{nombre}_signed_b"] = round(float(np.median(x[:, 1])), 4)
+        # how many end too late by more than half a beat (the ones that make you wait)
+        m[f"dur_{nombre}_late"] = int(np.sum(x[:, 1] > 0.5))
+    m["dur_extra_share"] = round(extra / m["dur_short"], 4) if m.get("dur_short") else None
+    m["dur_missing_share"] = round(falta / m["dur_long"], 4) if m.get("dur_long") else None
+    return m
+
+
+def totales_duraciones(filas):
+    """B14 over the whole bench: every matched note of every song pooled, and the criterion (PUERTA_DURACIONES)."""
+    con = [f for f in filas if f.get("dur_err") is not None]
+    if not con:
+        return {}
+    err = [x for f in con for x in f["dur_err"]]
+    extra, falta = sum(f.get("dur_extra") or 0 for f in con), sum(f.get("dur_missing") or 0 for f in con)
+    t = {"dur_songs": len(con), "dur_extra": extra, "dur_missing": falta, **estadisticas_duracion(err, extra, falta)}
+    t["dur_problem"] = problema_duraciones(t)
+    return t
+
+
+def problema_duraciones(t):
+    """The criterion of 09-12-2026 (PUERTA_DURACIONES): the conditions that fail (empty: close without code)."""
+    g = PUERTA_DURACIONES
+    fallan = []
+    if t.get("dur_long_med_b") is not None and t["dur_long_med_b"] > g["long_med_b"]:
+        fallan.append("long_med_b")
+    if t.get("dur_long_p90_b") is not None and t["dur_long_p90_b"] > g["long_p90_b"]:
+        fallan.append("long_p90_b")
+    if t.get("dur_extra_share") is not None and t["dur_extra_share"] > g["extra_share"]:
+        fallan.append("extra_share")
+    return fallan
+
+
+def texto_duraciones(t):
+    if not t.get("dur_all"):
+        return "-"
+    v = lambda k, fmt: "-" if t.get(k) is None else fmt.format(t[k])
+    lado = lambda n: (f"{n} {t.get(f'dur_{n}', 0)}: |error| median {v(f'dur_{n}_med_ms', '{:.0f}')} ms = "
+                      f"{v(f'dur_{n}_med_b', '{:.2f}')} beat, p90 {v(f'dur_{n}_p90_ms', '{:.0f}')} ms = "
+                      f"{v(f'dur_{n}_p90_b', '{:.2f}')} beat, signed median {v(f'dur_{n}_signed_b', '{:+.2f}')} beat, "
+                      f">1/2 beat late {v(f'dur_{n}_late', '{}')}")
+    fallan = t.get("dur_problem")
+    return ("\n    ".join([lado("long"), lado("short")])
+            + f"\n    sustain where the official has none {t.get('dur_extra', 0)} "
+              f"({v('dur_extra_share', '{:.0%}')} of the official short ones); none where it has one "
+              f"{t.get('dur_missing', 0)} ({v('dur_missing_share', '{:.0%}')} of the long ones)"
+            + "\n    criterion of 09-12-2026 (long median <= 1/8 beat, long p90 <= 1/2 beat, sustain too many <= 10 %): "
+            + ("met: close B14 without code" if fallan == [] else f"NOT met ({', '.join(fallan)}): B14 is needed"))
+
+
+def duraciones_de_salida(ref, notas, desvio):
+    """Duration columns (B14) of one of our songs against the official XML (datos/extracted: the references made
+    before 0.9.2 don't keep the sustains)."""
+    x = xml_oficial(ref)
+    if x is None:
+        return {}
+    try:
+        rn, _, beats = leer_xml(x, 0.0)
+        return medir_duraciones(rn, beats, notas, desvio)
+    except Exception as ex:          # a measure that can't be taken must not stop the scoring
+        return {"dur_error": str(ex)[:200]}
+
+
 def totales_tecnicas(filas):
     """Precision and coverage of each technique over the whole bench: the counts of every song added up."""
     t = {}
@@ -1193,7 +1336,7 @@ def motivo_ausente(ref, salida):
 
 DIAG_CLAVES = ("afinacion", "transcripcion", "sonoridad", "fiabilidad", "cuantizacion", "beats", "compases_dudosos",
                "jugabilidad", "pua", "tiempos_s", "modelo_separacion", "separacion_auto", "frases", "dificultad",
-               "muertas")
+               "muertas", "duraciones")
 
 
 def cmd_evaluate(a):
@@ -1230,6 +1373,7 @@ def cmd_evaluate(a):
                       **medir(ref, notas, compases[1:], diag, ref_cents, cents, offsets),
                       **secciones_de_salida(ref, proyecto, xml, pad, diag),
                       **dd_de_salida(ref, xml, pad),
+                      **duraciones_de_salida(ref, notas, (cents - ref_cents) / 100.0),
                       # what the program saw (tuning candidates, onsets, levels...): enough to study a bad song
                       # from the results file alone, without sending its output folder
                       "diag": {k: diag.get(k) for k in DIAG_CLAVES if diag.get(k) is not None}})
@@ -1242,6 +1386,7 @@ def cmd_evaluate(a):
     total.update(totales_secciones(hechas))
     total.update(totales_dd(hechas))
     total.update(totales_muertas(hechas))
+    total.update(totales_duraciones(hechas))
     etiqueta = a.label or version or "sin-version"
     res = {"label": etiqueta, "version": version, "output": str(Path(a.output).resolve()), "total": total,
            "songs": filas}
@@ -1258,6 +1403,9 @@ def cmd_evaluate(a):
     if total.get("dd") is not None:
         print("Dynamic difficulty (B11b), official levels vs ours:\n    " + texto_dd(total))
     print("Dead notes (B3): " + texto_muertas(total))
+    if total.get("dur_all"):
+        print("Note durations (B14), end of our notes against the official ones (complete arrangement):\n    "
+              + texto_duraciones(total))
 
 
 def secciones_de_salida(ref, proyecto, xml, pad, diag):
@@ -1277,7 +1425,8 @@ def tabla(filas):
             ("string_fret", "str/fr", "{:6.3f}"), ("bars_f", "bars", "{:5.3f}"), ("techniques", "tech", "{:5.3f}"),
             ("repeated_recall", "repeat", "{:6.3f}"), ("slide_p", "sl.P", "{:5.2f}"), ("slide_r", "sl.R", "{:5.2f}"),
             ("sec_f2", "sec", "{:5.2f}"), ("chorus_r", "chor", "{:5.2f}"), ("dd", "dd", "{:5.1f}"),
-            ("dead_ref", "mu.ref", "{:6d}"), ("dead_p", "mu.P", "{:5.2f}"), ("dead_r", "mu.R", "{:5.2f}")]
+            ("dead_ref", "mu.ref", "{:6d}"), ("dead_p", "mu.P", "{:5.2f}"), ("dead_r", "mu.R", "{:5.2f}"),
+            ("dur_long_med_b", "du.L", "{:5.2f}"), ("dur_extra_share", "du+", "{:5.2f}")]
     afin = lambda f: ("" if f.get("tuning_ref") in (None, f.get("tuning_est"))
                       else f"  tuning {f.get('tuning_est')} (official {f.get('tuning_ref')})")
     ancho = max([len(f["song"]) for f in filas] + [4])
@@ -1761,6 +1910,185 @@ def cmd_mutes(a):
     print(f"-> {destino}")
 
 
+# note-duration variants tried by 'durations' (B14): (durations mode, changes to DUR_PARAMS in auto_cdlc.py). corte_db
+# and silencio_db must be among DUR_NIVELES; None leaves that cut out
+VARIANTES_DURACIONES = [
+    ("off", {}), ("on", {}),
+    ("on", {"corte_db": 9}), ("on", {"corte_db": 12}), ("on", {"corte_db": 15}), ("on", {"corte_db": 25}),
+    ("on", {"corte_db": 30}), ("on", {"corte_db": None}),
+    ("on", {"silencio_db": 40}), ("on", {"silencio_db": 50}), ("on", {"silencio_db": None}),
+    ("on", {"min_tiempos": 0.5}), ("on", {"min_tiempos": 2.0}),
+    ("on", {"alargar_max": True}),
+    ("on", {"corte_db": None, "silencio_db": None}),                   # only the lengthening at the top level
+    ("on", {"corte_db": None, "silencio_db": None, "alargar_max": True}),  # only the sustain threshold
+]
+
+
+def fines_de_contorno(c, carpeta):
+    """B14 note ends of a song processed before 0.9.2 with techniques (contorno.npz: medir_tecnicas.bat), worked out
+    as tab_desde_notas does (the transcribed notes quantized on the saved grid). None without contorno.npz."""
+    npz = carpeta / "contorno.npz"
+    if not npz.exists():
+        return None
+    C, notas, grid, _ = c.leer_contorno(npz)
+    c.DIAG.clear()
+    q, desfase, _ = c.cuantizar(notas, grid)
+    return c.fines_de_notas(notas, C, grid, desfase, q)
+
+
+def cmd_durations(a):
+    """B14 without processing audio again. For every song of a run with its official chart in datos/extracted: the end
+    of our notes against the official ones (medir_duraciones) in the XML as it came out, and the XML written again from
+    analisis.json with durations off and on under each line of VARIANTES_DURACIONES. The note ends come from the
+    song's duraciones.json (runs made with 0.9.2 or later) or, for older runs with techniques, from its contorno.npz;
+    without them only the variants that don't cut notes mean anything. Seconds per song."""
+    import tempfile
+    c = auto_cdlc()
+    refs = sorted((DATOS / "references").glob("*.json"))
+    if not a.output:
+        hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/analisis.json"))),
+                         key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
+        if not hechas_:
+            raise SystemExit("No bench run yet (run medir.bat first).")
+        a.output = str(hechas_[-1])
+    canciones = []
+    for r in refs:
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        carpeta = buscar_carpeta(ref, a.output)
+        oficial = xml_oficial(ref)
+        if carpeta is None or not (carpeta / "analisis.json").exists() or oficial is None:
+            continue
+        _, xml, diag = carpeta_cancion(carpeta)
+        an = json.loads((carpeta / "analisis.json").read_text(encoding="utf-8"))
+        pad = silencio_inicial(carpeta, diag)
+        offsets, cents = afinacion_xml(xml)
+        desvio = (cents - cents_de_referencia(ref)) / 100.0
+        rn, _, beats = leer_xml(oficial, 0.0)
+        fines, fuente = None, None
+        if (carpeta / "duraciones.json").exists():
+            fines = json.loads((carpeta / "duraciones.json").read_text(encoding="utf-8")).get("notas") or []
+            fuente = "duraciones.json"
+        elif not a.no_contour:
+            try:
+                fines = fines_de_contorno(c, carpeta)
+                fuente = "contorno.npz" if fines is not None else None
+            except Exception as ex:
+                print(f"  {ref['song']}: contorno.npz: {type(ex).__name__}: {ex}")
+        canciones.append({"ref": ref, "an": an, "diag": diag, "pad": pad, "rn": rn, "beats": beats, "desvio": desvio,
+                          "fines": fines, "fuente": fuente,
+                          "como_salio": medir_duraciones(rn, beats, leer_xml(xml, pad)[0], desvio)})
+    if not canciones:
+        raise SystemExit(f"No song of {a.output} has analisis.json and its official chart in datos/extracted "
+                         "(run preparar.bat if datos/extracted is missing).")
+    con = [cn for cn in canciones if cn["fines"] is not None]
+    print(f"{len(canciones)} songs from {a.output}; with note ends: {len(con)} "
+          + (f"({', '.join(sorted({cn['fuente'] for cn in con}))})" if con else
+             "(none: the variants that cut notes can't be tried; measure again with this version, medir.bat, or use a "
+             "run with contorno.npz)"), flush=True)
+
+    resultados = []
+    sin_err = lambda f: {k: v for k, v in f.items() if k != "dur_err"}
+
+    def linea(nombre, filas):
+        t = totales_duraciones(filas)
+        resultados.append({"variant": nombre, "total": t, "songs": [sin_err(f) for f in filas]})
+        v = lambda k, fmt: "    -" if t.get(k) is None else fmt.format(t[k])
+        print(f"{nombre[:52]:<52} long med {v('dur_long_med_b', '{:5.2f}')} p90 {v('dur_long_p90_b', '{:5.2f}')} "
+              f"signed {v('dur_long_signed_b', '{:+5.2f}')} | short med {v('dur_short_med_b', '{:5.2f}')} "
+              f"| sustain too many {v('dur_extra_share', '{:4.0%}')} too few {v('dur_missing_share', '{:4.0%}')} "
+              f"| >1/2 beat late {v('dur_all_late', '{:4d}')}" + ("  <- criterion met" if t.get("dur_problem") == []
+                                                                  else ""), flush=True)
+        return t
+
+    print("\n(beats: fractions of the official beat; long / short: official notes with / without a sustain)\n")
+    t_run = linea("XML as it came out", [{"song": cn["ref"]["song"], **cn["como_salio"]} for cn in canciones])
+    tmp = Path(tempfile.mkdtemp(prefix="banco-dur-"))
+    originales = (c.DURACIONES_MODO, dict(c.DUR_PARAMS), c.DD_GRADO, c.DD_MODO, c.DD_INICIAL, c.CUANTIZACION)
+    variantes = VARIANTES_DURACIONES if not a.only else [v for v in VARIANTES_DURACIONES if not v[1]]
+    try:
+        for modo, cambios in variantes:
+            c.DURACIONES_MODO = modo
+            c.DUR_PARAMS.clear(); c.DUR_PARAMS.update({**originales[1], **cambios})
+            filas = []
+            for cn in canciones:
+                an, diag = cn["an"], cn["diag"]
+                c.CUANTIZACION = "soft" if (diag.get("cuantizacion") or {}).get("suave") else "hard"
+                c.DD_MODO, c.DD_INICIAL = an.get("dd_modo", originales[3]), float(an.get("dd_inicial") or 0)
+                c.DD_GRADO = an.get("dd_grado") or "notes"
+                c.MICRO.clear(); c.MICRO.update({int(k): tuple(v) for k, v in (an.get("micro") or {}).items()})
+                c.TECNICAS.clear(); c.TECNICAS.update({int(k): v for k, v in (an.get("tecnicas") or {}).items()})
+                c.cargar_duraciones(cn["fines"] or [])
+                c.DIAG.clear()
+                x = tmp / "bass.xml"
+                c.escribir_xml_rs(x, np.array(an["completo"]), [tuple(v) for v in an["compases"]],
+                                  [tuple(n) for n in an["tab"]], an["cuerdas"], an["cents"], an["pua"], an["meta"],
+                                  an["duracion_ogg"], estructura=an.get("estructura"))
+                filas.append({"song": cn["ref"]["song"], "shortened": (c.DIAG.get("duraciones") or {}).get("acortadas"),
+                              **medir_duraciones(cn["rn"], cn["beats"], leer_xml(x, cn["pad"])[0], cn["desvio"])})
+            nombre = modo + (" " + " ".join(f"{k}={v}" for k, v in cambios.items()) if cambios else "")
+            linea(nombre, filas)
+    finally:
+        c.DURACIONES_MODO = originales[0]
+        c.DUR_PARAMS.clear(); c.DUR_PARAMS.update(originales[1])
+        c.DD_GRADO, c.DD_MODO, c.DD_INICIAL, c.CUANTIZACION = originales[2:]
+        c.DURACIONES.clear()
+        shutil.rmtree(tmp, ignore_errors=True)
+    por = {r["variant"]: r for r in resultados}
+    print("\nAs it came out:\n    " + texto_duraciones(t_run))
+    on = por.get("on")
+    veredicto = None
+    if on:
+        print("\ndurations = on with DUR_PARAMS as they are:\n    " + texto_duraciones(on["total"]))
+        veredicto = mejora_duraciones(t_run, on["total"], por["XML as it came out"]["songs"], on["songs"])
+        print("\nTurn on by default? (rule written 09-12-2026, before the data: long median and p90 down, sustain too many"
+              " down, too few up by <= 5 points, long median better in >= 2/3 of the songs with >= 20 long notes and "
+              "worse by > 1/16 beat in <= 2)\n    " + veredicto["texto"])
+        print("\nPer song: long notes, |end error| median in beats (as it came out -> on), sustain too many, too few, "
+              "notes shortened")
+        for f, g in zip(por["XML as it came out"]["songs"], on["songs"]):
+            v = lambda d, k, fmt: "-" if d.get(k) is None else fmt.format(d[k])
+            print(f"  {f['song'][:40]:<40} {f.get('dur_long', 0):4d}  {v(f, 'dur_long_med_b', '{:.2f}')} -> "
+                  f"{v(g, 'dur_long_med_b', '{:.2f}')}   +{v(f, 'dur_extra_share', '{:.0%}')} -> "
+                  f"{v(g, 'dur_extra_share', '{:.0%}')}   -{v(f, 'dur_missing_share', '{:.0%}')} -> "
+                  f"{v(g, 'dur_missing_share', '{:.0%}')}   {g.get('shortened') or 0}")
+    destino = DATOS / "results" / f"durations-{Path(a.output).name}.json"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps({"output": a.output, "criterion": PUERTA_DURACIONES, "turn_on_rule": MEJORA_DURACIONES,
+                                   "turn_on": veredicto, "variants": resultados}, ensure_ascii=False, indent=1),
+                       encoding="utf-8")
+    print(f"\n-> {destino}")
+
+
+def mejora_duraciones(antes, despues, filas_antes, filas_despues):
+    """The rule of 09-12-2026 (MEJORA_DURACIONES) for durations = on against the run as it came out."""
+    g = MEJORA_DURACIONES
+    fallos = []
+    menor = lambda k: despues.get(k) is not None and antes.get(k) is not None and despues[k] < antes[k]
+    if not menor("dur_long_med_b"):
+        fallos.append("long median not down")
+    if not menor("dur_long_p90_b"):
+        fallos.append("long p90 not down")
+    if not menor("dur_extra_share"):
+        fallos.append("sustain too many not down")
+    if (despues.get("dur_missing_share") or 0) - (antes.get("dur_missing_share") or 0) > g["missing_sube_max"]:
+        fallos.append("sustain too few up by more than 5 points")
+    mejoran = empeoran = n = 0
+    for f, h in zip(filas_antes, filas_despues):
+        if (f.get("dur_long") or 0) < g["canciones_min_largas"] or f.get("dur_long_med_b") is None \
+                or h.get("dur_long_med_b") is None:
+            continue
+        n += 1
+        mejoran += int(h["dur_long_med_b"] < f["dur_long_med_b"])
+        empeoran += int(h["dur_long_med_b"] - f["dur_long_med_b"] > g["empeora_b"])
+    if n and mejoran < g["mejoran_min"] * n:
+        fallos.append(f"better in {mejoran} of {n} songs")
+    if empeoran > g["empeoran_max"]:
+        fallos.append(f"worse in {empeoran} songs")
+    texto = (f"songs with >= {g['canciones_min_largas']} long notes: {n}, better {mejoran}, worse {empeoran}. "
+             + ("YES: every condition holds" if not fallos else "NO: " + "; ".join(fallos)))
+    return {"si": not fallos, "fallos": fallos, "canciones": n, "mejoran": mejoran, "empeoran": empeoran, "texto": texto}
+
+
 # section thresholds tried by 'sections' (A12), with the lyrics: each line changes some of SEC_PARAMS (auto_cdlc.py)
 VARIANTES_SECCIONES = [
     {"umbral": 0.2}, {"umbral": 0.45}, {"umbral": 0.6},
@@ -1919,6 +2247,11 @@ def main():
     s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
     s.add_argument("--only", action="store_true", help="only the thresholds as they are, no variants")
     s.add_argument("--no-contour", action="store_true", help="don't work out candidates from contorno.npz (older runs)")
+    s = sub.add_parser("durations", help="B14: the end of our notes against the official ones, as they came out and "
+                                         "cut by the bass loudness under several thresholds, from any run (no audio)")
+    s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
+    s.add_argument("--only", action="store_true", help="only off and on as they are, no variants")
+    s.add_argument("--no-contour", action="store_true", help="don't work out note ends from contorno.npz (older runs)")
     s = sub.add_parser("idmt", help="fingering (and with --notes, transcription) on IDMT-SMT-Bass-Single-Track")
     s.add_argument("folder")
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")
@@ -1949,13 +2282,17 @@ def main():
     s.add_argument("--mutes", choices=["off", "on"],
                    help="dead notes to measure (B3; default: config.txt); with on the label gets -mutes. Every run keeps "
                         "each song's muertas.json for 'mutes'")
+    s.add_argument("--durations", choices=["off", "on"],
+                   help="note durations to measure (B14; default: config.txt); with on the label gets -durations. Every "
+                        "run keeps each song's duraciones.json for 'durations'")
     s.add_argument("--sections", choices=["fixed", "named"],
                    help="sections to measure (A12; default: config.txt); with named the label gets -named. Offline, so "
                         "without lyrics: for the lyrics use 'sections' on the run")
     a = ap.parse_args()
     {"reference": cmd_reference, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
      "idmt": cmd_idmt, "fingering": cmd_fingering, "prepare": cmd_prepare, "run": cmd_run,
-     "techniques": cmd_techniques, "sections": cmd_sections, "dd": cmd_dd, "mutes": cmd_mutes}[a.cmd](a)
+     "techniques": cmd_techniques, "sections": cmd_sections, "dd": cmd_dd, "mutes": cmd_mutes,
+     "durations": cmd_durations}[a.cmd](a)
 
 
 if __name__ == "__main__":

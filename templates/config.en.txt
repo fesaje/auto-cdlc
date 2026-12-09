@@ -92,6 +92,13 @@ techniques = auto
 #   process.bat --regenerate "output\Artist - Title" --mutes on
 mutes = auto
 
+# Note durations (being tested): off, as before: each note lasts up to the next one and gets a sustain (tail)
+# when it lasts a beat or more. on: the note is cut where the bass loudness falls and short notes have no tail.
+# auto: off (until the bench says it gets closer to the official charts). The tab viewer shows each note's tail.
+# Songs processed with 0.9.2 or later can be changed without analysing them again:
+#   process.bat --regenerate "output\Artist - Title" --durations on
+durations = auto
+
 # Named sections (intro, verse, chorus, solo...) in Riff Repeater and Learn a Song, found from the parts that
 # repeat in the song and from the synced lyrics (the lines that come back are the chorus). Phrases start where
 # each section starts and the preview at the first chorus. auto: fixed. Not

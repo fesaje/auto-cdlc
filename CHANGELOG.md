@@ -7,7 +7,24 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.9.2** (unreleased; roadmap 0.9, B3 as an option that is off):
+- **0.9.2** (unreleased; roadmap 0.9, B3 as an option that is off, B14 measured first):
+  - B14: **note durations**, measured first. The bench gets its own columns (`du.L`, `du+`): the end of our notes
+    (onset + sustain) against the official ones in the complete arrangement, on the matched notes, in ms and in
+    beats, with its sign, for the official long notes (with sustain) and short ones, and how many notes have a
+    sustain the official one doesn't (and the other way round). A `durations` command (`duraciones.bat`) measures it
+    on a run already made, as it came out and under several thresholds, without audio. The criterion to close B14
+    without code was written before seeing any data (long notes: median end error ≤ ⅛ beat and 90th percentile
+    ≤ ½ beat; sustain on ≤ 10 % of the official short notes).
+  - B14, for testing: with `durations = on` (or `--durations on`, also in Settings) each note ends where the
+    separated bass's loudness falls (20 dB under the note's own peak, or 45 dB under the song's loud bass), notes
+    shorter than a beat get no tail, and the easy levels' lengthening no longer reaches a phrase's complete version.
+    Off by default until the bench says it helps. Each song keeps where its notes' loudness falls in
+    `duraciones.json` (a few KB): `--regenerate "output\…" --durations on` (also in the Retouch window) switches it
+    without analysing again. The report has a NOTE DURATIONS line. With `durations = off` the XML and the `.gp5` are
+    the same as before.
+  - Viewer: each note's tail (its sustain in the game) is a green thick line, also in the level view, and the status
+    line says how long the cursor's note is held; the viewer's audio follows the cut notes.
+  - Synthetic note-length cases (long, staccato and cut notes): `desarrollo/pruebas/duraciones.py`.
   - B3: **dead notes** (fret-hand mutes), for testing: with `mutes = on` (or `--mutes on`, also in Settings) a hit
     in the separated bass with a clear attack, no pitch that pYIN or CREPE trust and an energy that falls at once
     is written as a dead note: an **x** in the game and in the `.gp5`. Hits that come with the kick or the snare

@@ -201,6 +201,21 @@ MUERTAS_PARAMS = {
 }
 MUERTAS_CANDIDATAS = []    # the last song's candidates with their measures (muertas.json; set by tab_desde_notas)
 DD_MUERTA_DESDE = 3        # dead notes join the difficulty levels from this beat step on (3 = eighths)
+# Note durations (roadmap B14, idea D3): in the complete arrangement a note ends where it was quantized (the next
+# attack unless the loudness fell 30 dB, see transcribir) and gets a sustain when that is a beat or more. off: that
+# (up to 0.9.1). on: each note ends where the bass stem's loudness falls corte_db under the note's own peak, or
+# where it falls silencio_db under the song's loud bass (whichever comes first; never later than before), it gets a
+# sustain only from min_tiempos beats on, and the easy levels' lengthening (a note held up to the next, at most half
+# a bar) no longer reaches a phrase's complete version. auto = DURACIONES_POR_DEFECTO = off until the bench column
+# (banco.py durations) says it gets closer to the official charts (rule 2). config.txt: durations
+DURACIONES_POR_DEFECTO = "off"
+DURACIONES_MODO = DURACIONES_POR_DEFECTO
+# Starting values, not tuned on any data: banco.py durations tries others. corte_db and silencio_db must be among
+# DUR_NIVELES (the ends kept in duraciones.json); None leaves that cut out.
+DUR_PARAMS = {"corte_db": 20, "silencio_db": 45, "min_tiempos": 1.0, "alargar_max": False}
+DUR_NIVELES = {"n": (6, 9, 12, 15, 20, 25, 30), "a": (35, 40, 45, 50)}
+DURACIONES = {}            # slot -> where the note's loudness falls (float slots; duraciones.json, tab_desde_notas)
+DURACIONES_CANDIDATAS = []  # the last song's note ends, as saved in duraciones.json
 DD_INICIAL = 0            # % of notes in the easiest level; config.txt: start_difficulty
 DD_MODO = "propia"        # propia (own) | dlcbuilder | ninguna (none); config.txt: difficulty
 # How the own levels are graded (roadmap B11b). notes: by the beat only (one note per bar, per half bar, per beat,
@@ -2191,6 +2206,80 @@ def guardar_muertas(ruta):
         DIAG.setdefault("avisos", []).append(f"muertas.json: {ex}"[:200])
 
 
+def fines_de_notas(notas, contorno, grid, desfase, q):
+    """B14: for each quantized note (its slot in q), where the bass stem's loudness falls DUR_NIVELES["n"] dB under
+    the note's own peak and DUR_NIVELES["a"] dB under the song's loud bass (99th percentile), before the note's
+    transcribed end (the next attack or the 30 dB cut of transcribir). Positions in slots (floats, like the
+    quantizer: the grid plus its offset), so that durations = on, --regenerate and banco.py durations can cut the
+    notes without the audio. A level that is never reached is left out (the note rings to its end)."""
+    if contorno is None or not len(notas) or not len(q):
+        return []
+    rms = np.asarray(contorno.get("rms"), dtype=float)
+    if not len(rms):
+        return []
+    fps = CONTORNO_FPS
+    alto = float(np.percentile(rms, 99))
+    en_q = {int(s0): int(p) for s0, _, p in q}
+    out = []
+    for t0, t1, p in notas:
+        s0 = int(round(posicion_en_grid(grid, t0 + desfase) * 4))
+        if en_q.get(s0) != int(p):
+            continue                       # this note lost its slot to another one
+        i0, i1 = int(round(t0 * fps)), min(len(rms), int(round(t1 * fps)))
+        if i1 - i0 < 2:
+            continue
+        kp = i0 + int(np.argmax(rms[i0:min(i1, i0 + 15)]))          # the peak within 150 ms of the attack
+        pico = float(rms[kp])
+        tramo = rms[kp:i1]
+        c = {"slot": s0, "fin": round(posicion_en_grid(grid, t1 + desfase) * 4, 3)}
+        for clave, umbrales, ref in (("n", DUR_NIVELES["n"], pico), ("a", DUR_NIVELES["a"], alto)):
+            for db in umbrales:
+                bajo = np.flatnonzero(tramo < ref - db)
+                if len(bajo):
+                    c[f"{clave}{db}"] = round(posicion_en_grid(grid, (kp + int(bajo[0])) / fps + desfase) * 4, 3)
+        out.append(c)
+    return out
+
+
+def guardar_duraciones(ruta):
+    """duraciones.json: where each note's loudness falls (a few KB), for durations = on, --regenerate --durations and
+    banco.py durations without the audio."""
+    import json
+    try:
+        Path(ruta).write_text(json.dumps({"version": VERSION, "modo": DURACIONES_MODO, "params": DUR_PARAMS,
+                                          "notas": DURACIONES_CANDIDATAS}, default=_a_json, ensure_ascii=False),
+                              encoding="utf-8")
+    except Exception as ex:
+        DIAG.setdefault("avisos", []).append(f"duraciones.json: {ex}"[:200])
+
+
+def cargar_duraciones(candidatas):
+    """Fills DURACIONES (slot -> ends) from duraciones.json's notes."""
+    DURACIONES.clear()
+    DURACIONES.update({int(c["slot"]): c for c in candidatas or [] if c.get("slot") is not None})
+
+
+def fin_escrito(s0, s1, params=None):
+    """B14: the end slot of note s0 in the main arrangement. With durations = on, where its loudness falls (DUR_PARAMS:
+    corte_db under its peak or silencio_db under the song's loud bass, the first), never later than s1 nor before
+    s0 + 1; otherwise s1."""
+    if DURACIONES_MODO != "on":
+        return s1
+    c = DURACIONES.get(int(s0))
+    if not c:
+        return s1
+    p = params or DUR_PARAMS
+    cortes = [c[k] for k in (f"n{p.get('corte_db')}", f"a{p.get('silencio_db')}") if c.get(k) is not None]
+    if not cortes:
+        return s1
+    return int(min(s1, max(s0 + 1, int(round(min(cortes))))))
+
+
+def sustain_minimo_slots():
+    """Slots a note must last to get a sustain: a beat up to 0.9.1; with durations = on, DUR_PARAMS["min_tiempos"]."""
+    return 4 * float(DUR_PARAMS.get("min_tiempos", 1.0)) if DURACIONES_MODO == "on" else 4
+
+
 def es_nota_muerta(s0):
     return bool((TECNICAS.get(s0) or {}).get("mute"))
 
@@ -2292,6 +2381,12 @@ def tab_desde_notas(notas, grid, pitches_pyin, contorno=None, resto=None):
         MUERTAS_CANDIDATAS.extend(muertas_en_slots(rasgos_muertas(notas, contorno, resto), notas, grid, desfase, q))
     except Exception as ex:
         DIAG.setdefault("avisos", []).append(f"notas muertas: {type(ex).__name__}: {ex}"[:200])
+    DURACIONES_CANDIDATAS.clear()
+    try:
+        DURACIONES_CANDIDATAS.extend(fines_de_notas(notas, contorno, grid, desfase, q))
+    except Exception as ex:
+        DIAG.setdefault("avisos", []).append(f"duraciones: {type(ex).__name__}: {ex}"[:200])
+    cargar_duraciones(DURACIONES_CANDIDATAS)
     muertas = set()
     for c in MUERTAS_CANDIDATAS:
         ok, motivo = es_muerta(c)
@@ -3606,14 +3701,20 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
     tab = sorted(tab, key=lambda n: n[0])
     notas, tecs = [], []
     previo = -1.0
+    acortadas = 0
     for s0, s1, _, cuerda_gp, traste in tab:
-        t0, t1 = tiempo_de_slot(completo, slot_escrito(s0) if principal else s0), tiempo_de_slot(completo, s1)
-        t0 = max(t0, previo + 0.01); previo = t0          # soft positions never change the order
-        cuerda = 4 - cuerda_gp            # XML: 0 = la más grave
         # techniques (B2) only in the main arrangement; slides, bends and vibrato happen over the sustain
         tec = TECNICAS.get(s0) if principal else None
         con_sustain = bool(tec) and any(k in tec for k in ("slideTo", "bend", "vibrato", "slideUnpitchTo"))
-        sustain = (t1 - t0) if (s1 - s0) >= 4 or con_sustain else 0.0
+        if principal and not con_sustain:
+            fin = fin_escrito(s0, s1)            # B14: where the note's loudness falls (durations = on)
+            acortadas += int(fin < s1)
+            s1 = fin
+        t0, t1 = tiempo_de_slot(completo, slot_escrito(s0) if principal else s0), tiempo_de_slot(completo, s1)
+        t0 = max(t0, previo + 0.01); previo = t0          # soft positions never change the order
+        cuerda = 4 - cuerda_gp            # XML: 0 = la más grave
+        minimo = sustain_minimo_slots() if principal else 4
+        sustain = (t1 - t0) if (s1 - s0) >= minimo or con_sustain else 0.0
         if tec and tec.get("mute"):
             sustain = 0.0                 # a dead note (B3) is only the hit
         notas.append((t0, cuerda, traste, sustain)); tecs.append(tec)
@@ -3787,6 +3888,9 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
             conjuntos_por_iter.append(versiones)
         frases.append(("END", 0)); iteraciones.append((t_end, len(frases) - 1))
         n_niveles = max(len(v) for v in conjuntos_por_iter)
+        # the level from which each note's phrase is complete (its own hardest version)
+        completa = {i: len(v) - 1 for v in conjuntos_por_iter for i in v[-1]}
+        alargar_completa = DURACIONES_MODO != "on" or DUR_PARAMS.get("alargar_max")
         niveles, niveles_idx = [], []
         for d in range(n_niveles):
             sel = sorted(i for v in conjuntos_por_iter for i in v[min(d, len(v) - 1)])
@@ -3795,7 +3899,7 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
             for j, i in enumerate(sel):
                 t, cu, f, sus = notas[i]
                 if d < n_niveles - 1 and len(sel) < 0.45 * len(notas) and j + 1 < len(sel) \
-                        and not (tecs[i] or {}).get("mute"):
+                        and not (tecs[i] or {}).get("mute") and (alargar_completa or d < completa.get(i, n_niveles)):
                     # en los niveles de pocas notas, la nota se mantiene hasta la siguiente (máx. medio compás)
                     hueco = notas[sel[j + 1]][0] - t
                     medio = 2 * 60.0 / max(tempo_medio_aprox(beats, t), 1)
@@ -3908,10 +4012,22 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
                           "frases_distintas": len(frases) - 2, "repeticiones_de_frase": len(iteraciones) - 2,
                           "secciones": len(secciones),
                           "niveles_por_frase": " ".join(str(x) for x in nivel_frase) if nivel_frase else None}
+    # B14: each note's sustain as the game plays it at 100 % (in its phrase's complete version), and in each level
+    sus_completo = [n[3] for n in notas]
+    if nivel_frase is not None and DD_MODO != "dlcbuilder":
+        for d, (idx, nv) in enumerate(zip(niveles_idx, niveles)):
+            for i, n in zip(idx, nv):
+                if d == completa.get(i):
+                    sus_completo[i] = n[3]
+    if principal:
+        DIAG["duraciones"] = {"modo": DURACIONES_MODO, "params": DUR_PARAMS if DURACIONES_MODO == "on" else None,
+                              "medidas": len(DURACIONES), "acortadas": acortadas,
+                              "con_sustain": sum(1 for x in sus_completo if x > 0), "notas": len(notas)}
     return {"notas": notas, "anclas": anclas, "t_count": t_count, "t_musica": t_musica, "t_end": t_end,
             "niveles": [len(n) for n in niveles], "frases": len(iteraciones) - 2,
             "frases_lim": lim, "frases_compas": [medida[b] for b in bloques],
-            "tab": tab, "niveles_idx": niveles_idx}
+            "tab": tab, "niveles_idx": niveles_idx, "niveles_sus": [[n[3] for n in nv] for nv in niveles],
+            "sus_completo": sus_completo}
 
 
 def tempo_medio_aprox(beats, t):
@@ -4494,6 +4610,21 @@ def texto_muertas(info):
                 ". If one doesn't feel right when playing, remove it in the viewer (key d)"))
 
 
+def texto_duraciones(info):
+    """The report's line on note durations (B14)."""
+    info = info or {}
+    if DURACIONES_MODO != "on":
+        return T("como hasta la 0.9.1 (durations = off): cada nota hasta la siguiente; sustain desde un tiempo",
+                 "as up to 0.9.1 (durations = off): each note up to the next; a sustain from one beat on")
+    p = info.get("params") or DUR_PARAMS
+    return T(f"por la energía del bajo (durations = on): {info.get('acortadas', 0)} notas acortadas, "
+             f"{info.get('con_sustain', 0)} de {info.get('notas', 0)} con sustain (corte {p.get('corte_db')} dB bajo "
+             f"la nota, silencio {p.get('silencio_db')} dB, sustain desde {p.get('min_tiempos')} tiempos)",
+             f"by the bass loudness (durations = on): {info.get('acortadas', 0)} notes shortened, "
+             f"{info.get('con_sustain', 0)} of {info.get('notas', 0)} with a sustain (cut {p.get('corte_db')} dB under "
+             f"the note, silence {p.get('silencio_db')} dB, sustain from {p.get('min_tiempos')} beats)")
+
+
 def texto_tecnicas(info):
     """The report's line on techniques (B2): how many of each went into the tab, and with which setting."""
     if TECNICAS_MODO == "off" or not info:
@@ -4768,6 +4899,7 @@ def procesar(ruta, salida, forzar):
         notas, q, desfase, ambiguas, afin_nombre, cuerdas, tab, movidas, nota_grave = tab_desde_notas(
             notas, grid, pitches_pyin, contorno, resto_graves)
         guardar_muertas(dest / "muertas.json")
+        guardar_duraciones(dest / "duraciones.json")
         if TECNICAS_MODO != "off" and contorno is not None:
             # for banco.py techniques: other thresholds can be tried on this song without the audio
             guardar_contorno(dest / "contorno.npz", contorno, notas_transcritas, grid, pitches_pyin)
@@ -4933,7 +5065,7 @@ def procesar(ruta, salida, forzar):
             "pad": pad, "sin_bajo": proyecto_sb is not None,
             "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None,
             "tecnicas_modo": TECNICAS_MODO, "tecnicas": {str(k): v for k, v in TECNICAS.items()},
-            "muertas_modo": MUERTAS_MODO,
+            "muertas_modo": MUERTAS_MODO, "duraciones_modo": DURACIONES_MODO,
             "estructura": {"secciones": estructura["secciones"]} if estructura else None})
         marca("escribir_archivos")
         psarcs, error_psarc = [], T("desactivada (--no-psarc)", "disabled (--no-psarc)")
@@ -5055,6 +5187,7 @@ def procesar(ruta, salida, forzar):
                + T("LETRA", "LYRICS") + f": {txt_letra}\n"
                + T("TÉCNICAS", "TECHNIQUES") + f": {texto_tecnicas(DIAG.get('tecnicas'))}\n"
                + T("NOTAS MUERTAS", "DEAD NOTES") + f": {texto_muertas(DIAG.get('muertas'))}\n"
+               + T("DURACIÓN DE LAS NOTAS", "NOTE DURATIONS") + f": {texto_duraciones(DIAG.get('duraciones'))}\n"
                + T("SECCIONES", "SECTIONS") + f": {texto_secciones(DIAG.get('estructura'))}\n"
                + T("NIVELES DE DIFICULTAD", "DIFFICULTY LEVELS") + f": {texto_dd(DIAG.get('dificultad'))}\n"
                + texto_jugabilidad(DIAG.get("jugabilidad"), xml_simple is not None)
@@ -5758,7 +5891,7 @@ class Registro:
                               f"({UMBRAL_REATAQUE_DB} dB) | tono_crepe={'si' if TONO_CREPE else 'no'} | tono_bajo={TONO_MODO} | velocidad_scroll={('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)} | letra={'si' if LETRA else 'no'} | arreglo_simple={NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')}"
                               f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'} | version_sin_bajo={'si' if VERSION_SIN_BAJO else 'no'}"
                               f" | separacion={'auto' if SEPARACION_AUTO else Path(MODELO_BAJO).stem}"
-                              f" | cuantizacion={CUANTIZACION} | tecnicas={TECNICAS_MODO} | muertas={MUERTAS_MODO} | secciones={SECCIONES_MODO} | dd={DD_GRADO}\n")
+                              f" | cuantizacion={CUANTIZACION} | tecnicas={TECNICAS_MODO} | muertas={MUERTAS_MODO} | duraciones={DURACIONES_MODO} | secciones={SECCIONES_MODO} | dd={DD_GRADO}\n")
         except Exception:
             pass
         self._guardar()
@@ -6190,7 +6323,7 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
              "sistema": platform.platform(), "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"),
              "configuracion": {"dificultad": DD_MODO, "dificultad_inicial": DD_INICIAL, "tono_bajo": TONO_MODO,
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
-                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION, "tecnicas": TECNICAS_MODO, "muertas": MUERTAS_MODO, "secciones": SECCIONES_MODO, "dd": DD_GRADO,
+                               "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION, "tecnicas": TECNICAS_MODO, "muertas": MUERTAS_MODO, "duraciones": DURACIONES_MODO, "secciones": SECCIONES_MODO, "dd": DD_GRADO,
                                "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     try:
@@ -6424,6 +6557,10 @@ def main():
     g.add_argument("--mutes", choices=["auto", "off", "on"],
                    help="dead notes (fret-hand mutes) in the tab (see mutes in config.txt). With --regenerate it marks or "
                         "unmarks them without analysing again (songs processed with 0.9.2 or later)")
+    g.add_argument("--durations", choices=["auto", "off", "on"],
+                   help="note durations: each note up to the next (off) or cut where the bass loudness falls (on; see "
+                        "durations in config.txt). With --regenerate it changes them without analysing again (songs "
+                        "processed with 0.9.2 or later)")
     g.add_argument("--sections", choices=["auto", "fixed", "named"],
                    help="named sections (intro, verse, chorus...) and the preview at the chorus (see sections in config.txt)")
     g.add_argument("--dd", choices=["auto", "notes", "hand", "riff"],
@@ -6485,6 +6622,10 @@ def main():
     MUERTAS_MODO = conf.get("mutes", "auto").strip().lower()
     if MUERTAS_MODO not in ("off", "on"):
         MUERTAS_MODO = MUERTAS_POR_DEFECTO
+    global DURACIONES_MODO
+    DURACIONES_MODO = conf.get("durations", "auto").strip().lower()
+    if DURACIONES_MODO not in ("off", "on"):
+        DURACIONES_MODO = DURACIONES_POR_DEFECTO
     global SECCIONES_MODO
     SECCIONES_MODO = conf.get("sections", "auto").strip().lower()
     if SECCIONES_MODO not in ("fixed", "named"):
@@ -6561,6 +6702,8 @@ def main():
             SECCIONES_MODO = SECCIONES_POR_DEFECTO if a.sections == "auto" else a.sections
         if a.mutes:
             MUERTAS_MODO = MUERTAS_POR_DEFECTO if a.mutes == "auto" else a.mutes
+        if a.durations:
+            DURACIONES_MODO = DURACIONES_POR_DEFECTO if a.durations == "auto" else a.durations
         if a.dd:
             DD_GRADO = DD_GRADO_POR_DEFECTO if a.dd == "auto" else a.dd
     CARPETA_PSARC = Path(a.psarc or conf.get("psarc_folder") or (AQUI / "psarc"))
@@ -6600,7 +6743,9 @@ def main():
                                               else a.no_bass_version == "yes",
                                               dd=None if a.dd is None else (DD_GRADO_POR_DEFECTO if a.dd == "auto" else a.dd),
                                               muertas=None if a.mutes is None else
-                                              (MUERTAS_POR_DEFECTO if a.mutes == "auto" else a.mutes))
+                                              (MUERTAS_POR_DEFECTO if a.mutes == "auto" else a.mutes),
+                                              duraciones=None if a.durations is None else
+                                              (DURACIONES_POR_DEFECTO if a.durations == "auto" else a.durations))
             if cambios:
                 log("  " + "; ".join(cambios))
             for r in rutas:
@@ -6806,6 +6951,8 @@ def leer_cancion(carpeta):
             "dd_grado": (analisis.get("dd_grado") or "notes") if analisis else None,
             "muertas": (analisis.get("muertas_modo") or "off") if analisis else None,
             "muertas_medidas": (carpeta / "muertas.json").exists(),
+            "duraciones": (analisis.get("duraciones_modo") or "off") if analisis else None,
+            "duraciones_medidas": (carpeta / "duraciones.json").exists(),
             "tono": (analisis or {}).get("origen_tono") or (diag.get("tono") or {}).get("elegido"),
             "completo": analisis is not None,
             "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists()}
@@ -7000,7 +7147,7 @@ def enviar_correcciones(carpeta):
 
 
 def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True,
-              sin_bajo=None, correcciones=None, dd=None, muertas=None):
+              sin_bajo=None, correcciones=None, dd=None, muertas=None, duraciones=None):
     """Rewrites a processed song's arrangement and project with other settings and rebuilds its .psarc,
     without analysing the audio again (seconds instead of minutes).
       tono:       bass_tone value (auto, clean, overdrive... or an official tone name)
@@ -7011,13 +7158,15 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
       dd:         how the levels are graded, notes or hand (B11b); None keeps the song's  [needs analisis.json]
       muertas:    dead notes (B3) "on" / "off", from the candidates in muertas.json (the notes keep their fingering);
                   None keeps the song's                              [needs analisis.json and muertas.json]
+      duraciones: note durations (B14) "on" / "off", from the note ends in duraciones.json; None keeps the song's
+                                                                [needs analisis.json and duraciones.json]
       sin_bajo:   True / False: add or remove the no-bass version (adding it separates the song again
                   when it has no _nobass.ogg). None: keep it as it is (and rebuild it along with the song)
       correcciones: the tab viewer's corrections (see aplicar_correcciones), saved in analisis.json; {} removes
                   them. Saved corrections not applied yet are applied by any regeneration  [needs analisis.json]
     Returns (psarc_paths, error, changes)."""
     import json, re as _re
-    global PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO
+    global PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO, DURACIONES_MODO
     info = leer_cancion(carpeta)
     if info is None:
         return [], T("no hay proyecto .rs2dlc en esa carpeta", "no .rs2dlc project in that folder"), []
@@ -7062,11 +7211,20 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         n = marcar_muertas_guardadas(carpeta, an, muertas)
         cambios.append(T(f"notas muertas: {n}", f"dead notes: {n}") if muertas == "on" else
                        T("notas muertas: ninguna", "dead notes: none"))
+    if duraciones is not None and an is not None and duraciones == (an.get("duraciones_modo") or "off"):
+        duraciones = None                           # already like that
+    if duraciones is not None and (an is None or not (carpeta / "duraciones.json").exists()):
+        return [], T("esta canción se procesó antes de la 0.9.2 (no tiene duraciones.json): para la duración de las "
+                     "notas hay que volver a procesarla (--force)",
+                     "this song was processed before 0.9.2 (it has no duraciones.json): for the note durations it has "
+                     "to be processed again (--force)"), []
     if an is not None and (simple != "igual" or dd_inicial is not None or pua != info["pua"] or corregir
-                           or dd is not None or muertas is not None):
+                           or dd is not None or muertas is not None or duraciones is not None):
         # rewrite the XMLs from the saved analysis with the new settings
-        guardados = PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO
+        guardados = PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO, DURACIONES_MODO
         try:
+            # the note durations (B14) as when the song was processed (songs from before 0.9.2: off)
+            DURACIONES_MODO = preparar_duraciones(carpeta, duraciones or an.get("duraciones_modo") or "off")
             PUA_FORZADA = pua
             # the levels are graded as when the song was processed (songs from before 0.9.1: by the beat)
             DD_GRADO = dd or an.get("dd_grado") or "notes"
@@ -7125,6 +7283,13 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             if dd is not None:
                 cambios.append(T("niveles de dificultad: ", "difficulty levels: ") + texto_dd_grado(dd))
             an["dd_grado"] = DD_GRADO
+            if duraciones is not None:
+                d_ = DIAG.get("duraciones") or {}
+                cambios.append(T("duración de las notas: ", "note durations: ") + (
+                    T(f"por la energía ({d_.get('acortadas', 0)} acortadas)",
+                      f"by the loudness ({d_.get('acortadas', 0)} shortened)") if duraciones == "on" else
+                    T("como antes", "as before")))
+            an["duraciones_modo"] = DURACIONES_MODO
             if simple != "igual":
                 cambios.append(T("arreglo simplificado: ", "simplified arrangement: ")
                                + ((NOMBRES_SIMPLE if IDIOMA == "es" else NOMBRES_SIMPLE_EN)[ARREGLO_SIMPLE]
@@ -7140,7 +7305,7 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                 an["velocidad"] = velocidad
             guardar_analisis(carpeta, an)
         finally:
-            PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO = guardados
+            PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO, DURACIONES_MODO = guardados
     else:
         # older songs (or only tone / speed): edit the project and the XMLs in place
         for a in proyecto["Arrangements"]:
@@ -7196,6 +7361,21 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         if error_sb and not error:
             error = T("versión sin bajo: ", "no-bass version: ") + error_sb
     return rutas, error, cambios
+
+
+def preparar_duraciones(carpeta, modo):
+    """B14: loads a processed song's note ends (duraciones.json) into DURACIONES and returns the durations mode to
+    write it with: modo, or "off" when the song has no duraciones.json (processed before 0.9.2)."""
+    import json
+    DURACIONES.clear()
+    ruta = Path(carpeta) / "duraciones.json"
+    if modo != "on" or not ruta.exists():
+        return "off"
+    try:
+        cargar_duraciones(json.loads(ruta.read_text(encoding="utf-8")).get("notas"))
+    except Exception:
+        return "off"
+    return "on"
 
 
 def marcar_muertas_guardadas(carpeta, an, modo):
