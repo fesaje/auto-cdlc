@@ -96,7 +96,12 @@ arreglos y su propio título y clave DLC.
   a la versión completa de una frase (con `off` llegaba en las frases con pocos niveles). Cada canción guarda dónde
   cae la energía de sus notas en `duraciones.json` (unos KB), para que el banco (`banco.py durations`) pruebe otros
   umbrales y `--regenerate --durations on|off` lo cambie sin el audio. Solo cambia el arreglo principal (no Alt. Bass
-  ni el `.gp5`). Sigue apagada hasta que el banco diga que se parece más a los arreglos oficiales.
+  ni el `.gp5`). Medido en el banco (09-12-2026): con la separación por defecto, las notas largas oficiales acaban a
+  0,33 tiempos (mediana; tendemos a acabar antes y el 37 % se queda sin cola), las cortas oficiales llevan cola en
+  el 9 % de los casos, y cortar por la energía casi no cambia nada (0,29 → 0,29 tiempos, 19 % → 18 %), así que se
+  queda apagada: en los stems reales el bajo suena hasta la nota siguiente, y que una nota lleve cola es decisión
+  del transcriptor, no de dónde se apaga el sonido. Las notas largas sin cola probablemente son notas largas que la
+  transcripción parte en dos.
 
 ## 6. Dificultad dinámica
 

@@ -95,10 +95,10 @@ techniques = auto
 #   process.bat --regenerate "output\Artista - Título" --mutes on
 mutes = auto
 
-# Duración de las notas (en pruebas): off, como hasta ahora: cada nota dura hasta la siguiente y lleva sustain
-# (cola) si dura un tiempo o más. on: la nota se corta donde cae la energía del bajo y las notas cortas van sin
-# cola. auto: off (hasta que el banco diga que se parece más a los arreglos oficiales). En el visor de tablatura
-# se ve la cola de cada nota. Las canciones procesadas con la 0.9.2 o después se cambian sin volver a analizar:
+# Duración de las notas (no recomendada): off, como hasta ahora: cada nota dura hasta la siguiente y lleva
+# sustain (cola) si dura un tiempo o más. on: la nota se corta donde cae la energía del bajo. auto: off (en el
+# banco, cortar por la energía casi no acerca los finales de nota a los arreglos oficiales). En el visor de
+# tablatura se ve la cola de cada nota. Las canciones procesadas con la 0.9.2 o después se cambian sin volver a analizar:
 #   process.bat --regenerate "output\Artista - Título" --durations on
 durations = auto
 

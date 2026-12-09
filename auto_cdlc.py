@@ -208,6 +208,9 @@ DD_MUERTA_DESDE = 3        # dead notes join the difficulty levels from this bea
 # sustain only from min_tiempos beats on, and the easy levels' lengthening (a note held up to the next, at most half
 # a bar) no longer reaches a phrase's complete version. auto = DURACIONES_POR_DEFECTO = off until the bench column
 # (banco.py durations) says it gets closer to the official charts (rule 2). config.txt: durations
+# Measured 09-12-2026 (banco.py durations on 0.8.6-auto, 0.9.2-b3 and 0.8.7-all): the criterion fails (official long
+# notes: median end error 0.33 beats, p90 1.39, 37 % without a tail; short ones with a tail 9 %), but on hardly moves
+# it (0.29 -> 0.29, 19 % -> 18 %, better in 2 of 10 songs): closed as an option that is off, not recommended.
 DURACIONES_POR_DEFECTO = "off"
 DURACIONES_MODO = DURACIONES_POR_DEFECTO
 # Starting values, not tuned on any data: banco.py durations tries others. corte_db and silencio_db must be among

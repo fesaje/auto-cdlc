@@ -294,7 +294,7 @@ class Retocar(ModalScreen):
                          value=f["info"].get("muertas") or "off", id="muertas", allow_blank=False,
                          disabled=not medidas)
             con_fines = bool(f["info"].get("duraciones_medidas"))
-            yield Label(T("Duración de las notas (B14, en pruebas)", "Note durations (B14, being tested)") + (
+            yield Label(T("Duración de las notas (B14, no recomendada)", "Note durations (B14, not recommended)") + (
                 "" if con_fines else T("  (procesada antes de la 0.9.2: vuelve a procesarla para cambiarlo)",
                                        "  (processed before 0.9.2: process it again to change this)")))
             yield Select([(T("hasta la siguiente nota (off)", "up to the next note (off)"), "off"),
@@ -386,7 +386,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("quantize", "select", ["auto", "hard", "soft"], ("Cuantización en Rocksmith (auto = la recomendada)", "Quantization in Rocksmith (auto = the recommended one)")),
     ("techniques", "select", ["auto", "off", "safe", "all"], ("Técnicas: slides, ligados, bends (auto = la recomendada)", "Techniques: slides, legato, bends (auto = the recommended one)")),
     ("mutes", "select", ["auto", "off", "on"], ("Notas muertas en la tablatura (auto = la recomendada)", "Dead notes in the tab (auto = the recommended one)")),
-    ("durations", "select", ["auto", "off", "on"], ("Duración de las notas: hasta la siguiente o por la energía del bajo (auto = la recomendada)", "Note durations: up to the next note or by the bass loudness (auto = the recommended one)")),
+    ("durations", "select", ["auto", "off", "on"], ("Duración de las notas: hasta la siguiente o por la energía del bajo (on no recomendada; auto = off)", "Note durations: up to the next note or by the bass loudness (on not recommended; auto = off)")),
     ("sections", "select", ["auto", "fixed", "named"], ("Secciones con nombre y vista previa en el estribillo (auto = la recomendada)", "Named sections and preview at the chorus (auto = the recommended one)")),
     ("crepe_octave", "select", ["auto", "crepe", "pyin"], ("Octava si CREPE y pYIN discrepan (auto = la recomendada)", "Octave when CREPE and pYIN disagree (auto = the recommended one)")),
     ("five_string", "bool", None, ("Bajo de 5 cuerdas (BEAD sin reafinar)", "5-string bass (BEAD without retuning)")),

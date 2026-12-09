@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.9.2** (sin publicar; roadmap 0.9, B3 como opción apagada, B14 medida primero):
+- **0.9.2** (sin publicar; roadmap 0.9, B3 y B14 como opciones apagadas):
   - B14: **duración de las notas**, medida primero. El banco tiene columnas propias (`du.L`, `du+`): el final de
     nuestras notas (ataque + sustain) frente al de las oficiales en el arreglo completo, en las notas emparejadas,
     en ms y en tiempos, con su signo, para las notas largas oficiales (con sustain) y las cortas, y cuántas notas
@@ -18,7 +18,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - B14, para pruebas: con `durations = on` (o `--durations on`, también en Ajustes) cada nota acaba donde cae la
     energía del bajo separado (20 dB por debajo del pico de la propia nota, o 45 dB por debajo del bajo fuerte de la
     canción), las notas de menos de un tiempo van sin cola y el alargado de los niveles fáciles ya no llega a la
-    versión completa de una frase. Apagada por defecto hasta que el banco diga que ayuda. Cada canción guarda dónde
+    versión completa de una frase. Medida en el banco casi no cambia nada (error mediano del final de las notas
+    largas oficiales 0,29 → 0,29 tiempos; cola en las cortas oficiales 19 % → 18 %), así que `auto` sigue en `off` y
+    la opción no se recomienda. Cada canción guarda dónde
     cae la energía de sus notas en `duraciones.json` (unos KB): `--regenerate "output\…" --durations on` (también
     en la ventana de Retocar) lo cambia sin volver a analizar. El informe tiene una línea DURACIÓN DE LAS NOTAS. Con
     `durations = off` el XML y el `.gp5` son los de antes.

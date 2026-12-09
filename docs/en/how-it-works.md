@@ -90,8 +90,12 @@ its own title and DLC key.
   the next, at most half a bar) no longer reaches a phrase's complete version (with `off` it did in phrases with
   few levels). Each song keeps where its notes' loudness falls in `duraciones.json` (a few KB), so the bench
   (`banco.py durations`) can try other thresholds and `--regenerate --durations on|off` can switch it without the
-  audio. Only the main arrangement changes (not Alt. Bass nor the `.gp5`). It stays off until the bench says it
-  gets closer to the official charts.
+  audio. Only the main arrangement changes (not Alt. Bass nor the `.gp5`). Measured on the bench (09-12-2026): with
+  the default separation the official long notes end 0.33 beats off (median; we tend to end early and 37 % get no
+  tail), the official short ones get a tail in 9 % of cases, and cutting by the loudness hardly changes anything
+  (0.29 → 0.29 beats, 19 % → 18 %), so it stays off: in real stems the bass rings up to the next note, and whether
+  a note gets a tail is the transcriber's call, not where the sound stops. The long notes without a tail probably
+  come from long notes split in two by the transcription.
 
 ## 6. Dynamic difficulty
 

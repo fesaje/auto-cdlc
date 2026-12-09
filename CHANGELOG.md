@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.9.2** (unreleased; roadmap 0.9, B3 as an option that is off, B14 measured first):
+- **0.9.2** (unreleased; roadmap 0.9, B3 and B14 as options that are off):
   - B14: **note durations**, measured first. The bench gets its own columns (`du.L`, `du+`): the end of our notes
     (onset + sustain) against the official ones in the complete arrangement, on the matched notes, in ms and in
     beats, with its sign, for the official long notes (with sustain) and short ones, and how many notes have a
@@ -18,7 +18,9 @@ files: code, configuration, README and installers.
   - B14, for testing: with `durations = on` (or `--durations on`, also in Settings) each note ends where the
     separated bass's loudness falls (20 dB under the note's own peak, or 45 dB under the song's loud bass), notes
     shorter than a beat get no tail, and the easy levels' lengthening no longer reaches a phrase's complete version.
-    Off by default until the bench says it helps. Each song keeps where its notes' loudness falls in
+    Measured on the bench it hardly changes anything (median end error of the official long notes 0.29 → 0.29
+    beats; tails on the official short notes 19 % → 18 %), so `auto` stays `off` and the option is not recommended.
+    Each song keeps where its notes' loudness falls in
     `duraciones.json` (a few KB): `--regenerate "output\…" --durations on` (also in the Retouch window) switches it
     without analysing again. The report has a NOTE DURATIONS line. With `durations = off` the XML and the `.gp5` are
     the same as before.

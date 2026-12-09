@@ -1152,6 +1152,9 @@ def texto_muertas(t):
 #   extra_share  official short notes (no sustain) that we give a sustain: <= 10 % of them
 # Otherwise B14 is done (durations = on). missing_share (official long notes we leave without sustain) is only
 # reported: a missing tail doesn't make the player wait, and shortening can't fix it.
+# Measured 09-12-2026: not met with any run (0.8.6-auto: long median 0.33, p90 1.39, signed -0.09, too few 37 %, too
+# many 9 %); durations = on with any variant doesn't meet the rule to turn on (0.8.7-all: 2 of 10 better). B14 closed
+# as an option that is off.
 PUERTA_DURACIONES = {"long_med_b": 0.125, "long_p90_b": 0.5, "extra_share": 0.10}
 # durations = on goes on by default only if, with DUR_PARAMS as they are (not the best variant: that one is a ceiling
 # tuned on these 20 songs), against the run as it came out: long median and p90 both go down, extra_share goes down,
