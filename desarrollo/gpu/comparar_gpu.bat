@@ -20,13 +20,13 @@ if "%CANCION%"=="" (echo Uso / usage: comparar_gpu.bat directml^|directml-demucs
 if not exist "%CANCION%" (echo No encuentro / not found: %CANCION% & pause & exit /b 1)
 
 rem MDX through ONNX Runtime DirectML (only the ONNX package changes; torch stays on the CPU)
-if /i "%MODO%"=="directml" (set "PY=3.13" & set "SEP=directml" & set "MODELOS=mdx" & set "TORCHIDX=" & set "PAQ=audio-separator==0.48.0 onnxruntime-directml==1.24.4 soundfile imageio-ffmpeg")
+if /i "%MODO%"=="directml" (set "PY=3.13" & set "SEP=directml" & set "MODELOS=mdx" & set "TORCHIDX=" & set "PAQ=audio-separator==0.48.0 onnxruntime-directml==1.24.4 soundfile audioread imageio-ffmpeg")
 rem Demucs through torch-directml: needs torch 2.4.1 and Python 3.12 (auto-cdlc uses torch 2.15 and Python 3.13)
-if /i "%MODO%"=="directml-demucs" (set "PY=3.12" & set "SEP=directml" & set "MODELOS=demucs" & set "TORCHIDX=" & set "PAQ=audio-separator==0.48.0 torch-directml onnxruntime-directml==1.24.4 soundfile imageio-ffmpeg")
+if /i "%MODO%"=="directml-demucs" (set "PY=3.12" & set "SEP=directml" & set "MODELOS=demucs" & set "TORCHIDX=" & set "PAQ=audio-separator==0.48.0 torch-directml onnxruntime-directml==1.24.4 soundfile audioread imageio-ffmpeg")
 rem MDX through ONNX Runtime CUDA: 1.26 is the last one built with CUDA 12 (1.27 and later: CUDA 13, no Pascal)
-if /i "%MODO%"=="cuda" (set "PY=3.13" & set "SEP=cuda" & set "MODELOS=mdx" & set "TORCHIDX=" & set "PAQ=audio-separator==0.48.0 onnxruntime-gpu[cuda,cudnn]==1.26.0 soundfile imageio-ffmpeg")
+if /i "%MODO%"=="cuda" (set "PY=3.13" & set "SEP=cuda" & set "MODELOS=mdx" & set "TORCHIDX=" & set "PAQ=audio-separator==0.48.0 onnxruntime-gpu[cuda,cudnn]==1.26.0 soundfile audioread imageio-ffmpeg")
 rem Demucs through PyTorch CUDA: 2.14 is the last with CUDA 12.6 wheels, the only ones with Pascal (sm_61)
-if /i "%MODO%"=="cuda-demucs" (set "PY=3.13" & set "SEP=cuda" & set "MODELOS=demucs" & set "TORCHIDX=https://download.pytorch.org/whl/cu126" & set "PAQ=audio-separator==0.48.0 onnxruntime soundfile imageio-ffmpeg")
+if /i "%MODO%"=="cuda-demucs" (set "PY=3.13" & set "SEP=cuda" & set "MODELOS=demucs" & set "TORCHIDX=https://download.pytorch.org/whl/cu126" & set "PAQ=audio-separator==0.48.0 onnxruntime soundfile audioread imageio-ffmpeg")
 if not defined SEP (echo Modo desconocido / unknown mode: %MODO% & pause & exit /b 1)
 
 set "ENTORNO=%BASE%\%MODO%"
@@ -36,8 +36,9 @@ if not exist "%ENTORNO%\Scripts\python.exe" (
     if defined TORCHIDX (
         uv pip install --python "%ENTORNO%\Scripts\python.exe" --index-url %TORCHIDX% "torch>=2.13,<2.15" || (echo Fallo al instalar torch / torch install failed & rd /s /q "%ENTORNO%" & pause & exit /b 1)
     )
-    uv pip install --python "%ENTORNO%\Scripts\python.exe" %PAQ% || (echo Fallo al instalar / install failed & rd /s /q "%ENTORNO%" & pause & exit /b 1)
 )
+rem every time: quick when everything is there, and it adds what a newer version of this script needs
+uv pip install --python "%ENTORNO%\Scripts\python.exe" %PAQ% || (echo Fallo al instalar / install failed & pause & exit /b 1)
 "%ENTORNO%\Scripts\python.exe" "%AQUI%comparar_gpu.py" separate "%CANCION%" --mode %SEP% --env %MODO% --models %MODELOS% --auto-cdlc "%AUTO%" --out "%AQUI%resultados"
 echo.
 echo Comparando con la CPU (con el auto-cdlc instalado, solo lee)...  ^|  Comparing with the CPU (installed auto-cdlc, read only)...
