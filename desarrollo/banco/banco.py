@@ -1339,7 +1339,144 @@ def motivo_ausente(ref, salida):
 
 DIAG_CLAVES = ("afinacion", "transcripcion", "sonoridad", "fiabilidad", "cuantizacion", "beats", "compases_dudosos",
                "jugabilidad", "pua", "tiempos_s", "modelo_separacion", "separacion_auto", "frases", "dificultad",
-               "muertas", "duraciones")
+               "muertas", "duraciones", "fases_s", "gpu")
+
+
+FASES_A5 = ("separacion_mdx", "separacion_demucs", "pulso_en_total", "transcripcion", "resto")
+NOMBRES_FASES = {"separacion_mdx": "MDX", "separacion_demucs": "Demucs", "pulso_en_total": "beats",
+                 "transcripcion": "transcr.", "resto": "rest", "total": "total"}
+
+
+def fases_de_diag(diag):
+    """Roadmap A5: (seconds per phase, estimated?) of one song. From 0.9.2 the program saves 'fases_s'; for older
+    runs they are worked out from 'tiempos_s' (its steps): the MDX step also holds the wait for the beats, which run
+    alongside it, and Demucs' own transcription is taken to cost what MDX's did (both are inside 'separacion_auto').
+    (None, None) without times."""
+    f = diag.get("fases_s")
+    if f and f.get("total"):
+        return {k: float(f.get(k) or 0.0) for k in FASES_A5 + ("total", "pulso")}, False
+    t = diag.get("tiempos_s") or {}
+    if not t.get("total"):
+        return None, None
+    auto = float(t.get("separacion_auto") or 0.0)
+    trans = float(t.get("transcribir") or 0.0)
+    motivo = (diag.get("separacion_auto") or {}).get("motivo")
+    trans_d = 0.0 if not auto or motivo in ("demucs_sin_bajo", "error") else min(trans, auto)
+    sep = float(t.get("separar_bajo_y_beats") or 0.0) + float(t.get("separar_por_canal") or 0.0)
+    demucs_solo = not auto and str(diag.get("modelo_separacion") or "").endswith(".yaml")
+    f = {"separacion_mdx": 0.0 if demucs_solo else sep, "separacion_demucs": sep if demucs_solo else auto - trans_d,
+         "pulso_en_total": float(t.get("beats_y_compases") or 0.0), "transcripcion": trans + trans_d,
+         "total": float(t["total"]), "pulso": None}
+    f["resto"] = max(0.0, f["total"] - sum(f[k] for k in FASES_A5[:-1]))
+    return f, True
+
+
+def totales_fases(filas):
+    """Mean and median of each phase over the songs that have times (A5)."""
+    fs = [(f["phases"], f.get("phases_estimated")) for f in filas if f.get("phases")]
+    if not fs:
+        return {}
+    t = {"phases_songs": len(fs), "phases_estimated": sum(1 for _, e in fs if e)}
+    for k in FASES_A5 + ("total",):
+        v = [x[k] for x, _ in fs]
+        t[f"phase_{k}_mean"] = round(float(np.mean(v)), 1)
+        t[f"phase_{k}_median"] = round(float(np.median(v)), 1)
+    pul = [x["pulso"] for x, _ in fs if x.get("pulso") is not None]
+    if pul:
+        t["phase_pulso_mean"] = round(float(np.mean(pul)), 1)
+    return t
+
+
+def texto_fases_banco(t):
+    if not t.get("phases_songs"):
+        return "no times in this run"
+    tot = t["phase_total_mean"] or 1.0
+    partes = [f"{NOMBRES_FASES[k]} {t[f'phase_{k}_mean']:.0f} s / {t[f'phase_{k}_median']:.0f} s "
+              f"({100 * t[f'phase_{k}_mean'] / tot:.0f} %)" for k in FASES_A5]
+    txt = (f"mean / median over {t['phases_songs']} songs: " + " | ".join(partes)
+           + f" | total {t['phase_total_mean']:.0f} s / {t['phase_total_median']:.0f} s")
+    if t.get("phase_pulso_mean") is not None:
+        txt += f"\n    beats on their own {t['phase_pulso_mean']:.0f} s (alongside the MDX separation)"
+    if t.get("phases_estimated"):
+        txt += (f"\n    ({t['phases_estimated']} songs estimated from an older run's steps: MDX includes the wait "
+                "for the beats, Demucs' transcription taken as long as MDX's)")
+    return txt
+
+
+def _fases_de(origen):
+    """(label, [(song, phases, estimated, gpu)], batch-log lines) from a results JSON (a label in datos/results or
+    a path) or an output folder (its diagnostico.json files and registro_*.txt)."""
+    p = Path(origen)
+    if not p.exists() and (DATOS / "results" / f"{origen}.json").exists():
+        p = DATOS / "results" / f"{origen}.json"
+    if not p.exists() and (DATOS / "outputs" / origen).is_dir():
+        p = DATOS / "outputs" / origen
+    if not p.exists():
+        raise SystemExit(f"Not found: {origen} (a run folder in datos/outputs, or a result in datos/results)")
+    canciones, registro = [], []
+    if p.is_file():
+        res = json.loads(p.read_text(encoding="utf-8"))
+        for f in res.get("songs", []):
+            if f.get("missing"):
+                continue
+            fa, est = fases_de_diag(f.get("diag") or {})
+            canciones.append((f["song"], fa, est, (f.get("diag") or {}).get("gpu")))
+        salida = Path(res.get("output") or "")
+        etiqueta = res.get("label") or p.stem
+    else:
+        for d in sorted(p.glob("*/diagnostico.json")):
+            diag = json.loads(d.read_text(encoding="utf-8"))
+            fa, est = fases_de_diag(diag)
+            canciones.append((d.parent.name, fa, est, diag.get("gpu")))
+        salida, etiqueta = p, p.name
+    if salida.is_dir():
+        for reg in sorted(salida.glob("registro_*.txt")) + sorted(salida.glob("log_*.txt")):
+            registro += [l.strip() for l in reg.read_text(encoding="utf-8", errors="replace").splitlines()
+                         if re.match(r"\[\d+/\d+\] ", l.strip())]
+    return etiqueta, canciones, registro
+
+
+def cmd_times(a):
+    """A5: how long each phase takes, per song and in total, from runs already made (no audio). With two runs,
+    the second against the first (CPU against GPU, say)."""
+    corridas = []
+    for origen in [a.output] + ([a.other] if a.other else []):
+        etiqueta, canciones, registro = _fases_de(origen)
+        filas = [{"phases": fa, "phases_estimated": e} for _, fa, e, _ in canciones]
+        t = totales_fases(filas)
+        corridas.append((etiqueta, canciones, t))
+        print(f"\n== {etiqueta}: {len(canciones)} songs")
+        print(f"{'song':34s} " + " ".join(f"{NOMBRES_FASES[k]:>9s}" for k in FASES_A5 + ("total",)) + "  gpu")
+        for nombre, fa, est, gpu in canciones:
+            if not fa:
+                print(f"{nombre[:34]:34s}  (no times)")
+                continue
+            print(f"{nombre[:34]:34s} " + " ".join(f"{fa[k]:9.0f}" for k in FASES_A5 + ("total",))
+                  + ("  ~" if est else "") + (f"  {(gpu or {}).get('usada', '-')}" if gpu else ""))
+        print("Time per phase (A5): " + texto_fases_banco(t))
+        segs = [float(m.group(1)) for l in registro for m in [re.search(r"\| (\d+) s", l)] if m]
+        if segs:
+            print(f"Batch log: {len(segs)} songs, mean {np.mean(segs):.0f} s, median {np.median(segs):.0f} s"
+                  + (f" ({sum('[auto]' in l for l in registro)} with the full separation)" if registro else ""))
+        if t.get("phases_songs"):
+            tot = t["phase_total_mean"]
+            for k in ("separacion_mdx", "separacion_demucs"):
+                if t[f"phase_{k}_mean"]:
+                    v = t[f"phase_{k}_mean"]
+                    if k == "separacion_mdx" and t.get("phase_pulso_mean") is not None:
+                        v = max(0.0, v - t["phase_pulso_mean"])     # the beats would still take their own time
+                    print(f"  If {NOMBRES_FASES[k]} took no time at all, a song would take {v:.0f} s "
+                          f"less: at most {100 * v / tot:.0f} % faster")
+            print("  (the beats run alongside the MDX separation: when MDX gets faster, part of its time comes back "
+                  "as waiting for the beats)")
+    if len(corridas) == 2:
+        (ea, _, ta), (eb, _, tb) = corridas
+        if ta.get("phases_songs") and tb.get("phases_songs"):
+            print(f"\n== {eb} against {ea} (means)")
+            for k in FASES_A5 + ("total",):
+                va, vb = ta[f"phase_{k}_mean"], tb[f"phase_{k}_mean"]
+                print(f"  {NOMBRES_FASES[k]:9s} {va:7.0f} s -> {vb:7.0f} s"
+                      + (f"  ({100 * (vb - va) / va:+.0f} %)" if va else ""))
 
 
 def cmd_evaluate(a):
@@ -1380,6 +1517,7 @@ def cmd_evaluate(a):
                       # what the program saw (tuning candidates, onsets, levels...): enough to study a bad song
                       # from the results file alone, without sending its output folder
                       "diag": {k: diag.get(k) for k in DIAG_CLAVES if diag.get(k) is not None}})
+        filas[-1]["phases"], filas[-1]["phases_estimated"] = fases_de_diag(diag)
     hechas = [f for f in filas if not f.get("missing")]
     total = {k: round(float(np.mean([f[k] for f in hechas if f.get(k) is not None])), 4)
              for k in ("score", "notes_f", "onsets_f", "string_fret", "bars_f", "techniques", "repeated_recall")
@@ -1390,6 +1528,7 @@ def cmd_evaluate(a):
     total.update(totales_dd(hechas))
     total.update(totales_muertas(hechas))
     total.update(totales_duraciones(hechas))
+    total.update(totales_fases(hechas))
     etiqueta = a.label or version or "sin-version"
     res = {"label": etiqueta, "version": version, "output": str(Path(a.output).resolve()), "total": total,
            "songs": filas}
@@ -1409,6 +1548,7 @@ def cmd_evaluate(a):
     if total.get("dur_all"):
         print("Note durations (B14), end of our notes against the official ones (complete arrangement):\n    "
               + texto_duraciones(total))
+    print("Time per phase (A5): " + texto_fases_banco(total))
 
 
 def secciones_de_salida(ref, proyecto, xml, pad, diag):
@@ -2255,6 +2395,10 @@ def main():
     s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
     s.add_argument("--only", action="store_true", help="only off and on as they are, no variants")
     s.add_argument("--no-contour", action="store_true", help="don't work out note ends from contorno.npz (older runs)")
+    s = sub.add_parser("times", help="A5: seconds per phase (MDX, Demucs, beats, transcription, rest) of a run, "
+                                     "and a second run against it (no audio)")
+    s.add_argument("output", help="a run folder (datos/outputs/<run>) or a result (datos/results/<label>.json or <label>)")
+    s.add_argument("other", nargs="?", help="another run to compare with the first")
     s = sub.add_parser("idmt", help="fingering (and with --notes, transcription) on IDMT-SMT-Bass-Single-Track")
     s.add_argument("folder")
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")
@@ -2295,7 +2439,7 @@ def main():
     {"reference": cmd_reference, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
      "idmt": cmd_idmt, "fingering": cmd_fingering, "prepare": cmd_prepare, "run": cmd_run,
      "techniques": cmd_techniques, "sections": cmd_sections, "dd": cmd_dd, "mutes": cmd_mutes,
-     "durations": cmd_durations}[a.cmd](a)
+     "durations": cmd_durations, "times": cmd_times}[a.cmd](a)
 
 
 if __name__ == "__main__":

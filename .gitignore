@@ -29,3 +29,5 @@ desarrollo/envios/
 desarrollo/banco/datos/
 install_log.txt
 artists_found.json
+# A5 GPU comparison: environments live in %LOCALAPPDATA%, results here
+desarrollo/gpu/resultados/

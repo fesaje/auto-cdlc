@@ -7,7 +7,15 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.9.2** (unreleased; roadmap 0.9, B3 and B14 as options that are off):
+- **0.9.2** (unreleased; roadmap 0.9, B3 and B14 as options that are off, A5 measured first):
+  - A5: **time per phase**. The report (TIME PER PHASE line) and `diagnostico.json` (`fases_s`) say how long the MDX
+    separation, the Demucs separation, the beats (and how much of their time adds up, as they run alongside the
+    separation), the transcription and the rest took. The bench prints their mean and median over its songs, and a
+    `times` command (`tiempos.bat`) does it on any run already made, without audio (older runs are estimated from
+    their steps), and compares two runs.
+  - A5, developer only: `desarrollo/gpu/comparar_gpu.bat` separates one song on the CPU and on the GPU (DirectML or
+    CUDA, MDX and Demucs) in an environment of its own, without touching the installation, and compares time, GPU
+    memory and result (stem difference and notes) against the CPU, with the criterion written before the data.
   - B14: **note durations**, measured first. The bench gets its own columns (`du.L`, `du+`): the end of our notes
     (onset + sustain) against the official ones in the complete arrangement, on the matched notes, in ms and in
     beats, with its sign, for the official long notes (with sustain) and short ones, and how many notes have a

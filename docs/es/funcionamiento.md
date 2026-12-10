@@ -26,6 +26,11 @@ se guarda el resto de la mezcla (el stem "No Bass" de MDX, o la suma de los dem�
 mismo silencio inicial que el audio del juego, para la versión sin bajo: un segundo proyecto con los mismos
 arreglos y su propio título y clave DLC.
 
+Cuánto tarda cada fase (desde la 0.9.2; roadmap A5) está en el informe (línea TIEMPO POR FASE) y en
+`diagnostico.json` (`fases_s`): separación MDX, separación Demucs, el pulso (va a la vez que la separación MDX,
+así que al total solo suma la espera), la transcripción (la de MDX y, con `auto`, la de Demucs) y el resto
+(decodificar, cuantizar, archivos, `.psarc`). El banco las resume en sus 20 canciones (`banco.py times`).
+
 ## 3. Pulso, tiempo 1 y compás
 
 - **Pulsos**: red recurrente de [madmom](https://github.com/CPJKU/madmom) + modelo DBN, con tempo entre

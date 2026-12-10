@@ -5,6 +5,7 @@ templates/*.txt text eol=crlf
 # development files stay out of the downloads, except the evaluation bench (desarrollo/banco)
 desarrollo/servidor/ export-ignore
 desarrollo/pruebas/ export-ignore
+desarrollo/gpu/ export-ignore
 desarrollo/descargar_envios.py export-ignore
 .github/ export-ignore
 release-notes/ export-ignore

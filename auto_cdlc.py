@@ -53,6 +53,50 @@ CONF_ENVIO = "preguntar"  # send_results: preguntar (ask) / si (yes) / no
 ENVIAR = False            # decided for each batch
 SIN_INTERNET = False      # --offline or online = no in config.txt
 DIAG = {}                 # diagnostics of the current song (filled by each stage; saved to diagnostico.json)
+
+
+FASES = ("separacion_mdx", "separacion_demucs", "pulso_en_total", "transcripcion")
+
+
+def cerrar_fases(total):
+    """DIAG['fases_s'] with 'resto' and 'total': the phases that add up to the song's wall-clock time (MDX and
+    Demucs separation, the wait for the beats, which run alongside the separation, and transcription), the rest
+    (decoding, quantising, fingering, files, .psarc) and 'pulso' (the beats' own time, as information)."""
+    f = DIAG.setdefault("fases_s", {})
+    for n in FASES + ("pulso",):
+        f.setdefault(n, 0.0)
+    f["total"] = round(total, 1)
+    f["resto"] = round(max(0.0, total - sum(f[n] for n in FASES)), 1)
+    return f
+
+
+def texto_fases(f):
+    """One line for informe.txt (roadmap A5)."""
+    if not f:
+        return "-"
+    partes = [f"{T('separación MDX', 'MDX separation')} {f['separacion_mdx']:.0f} s"]
+    if f.get("separacion_demucs"):
+        partes.append(f"Demucs {f['separacion_demucs']:.0f} s")
+    partes += [T(f"pulso {f['pulso']:.0f} s (a la vez que la separación; añade {f['pulso_en_total']:.0f} s)",
+                 f"beats {f['pulso']:.0f} s (alongside the separation; adds {f['pulso_en_total']:.0f} s)"),
+               f"{T('transcripción', 'transcription')} {f['transcripcion']:.0f} s",
+               f"{T('resto', 'rest')} {f['resto']:.0f} s"]
+    return " | ".join(partes)
+
+
+class fase:
+    """Roadmap A5: adds the wall-clock seconds of a step to DIAG['fases_s'][name] (a song can run a step twice:
+    MDX and Demucs each transcribe). Used as `with fase("transcripcion"):`."""
+    def __init__(self, *nombres):
+        self.nombres = nombres
+
+    def __enter__(self):
+        self.t = time.perf_counter()
+
+    def __exit__(self, *_):
+        f = DIAG.setdefault("fases_s", {})
+        for n in self.nombres:
+            f[n] = round(f.get(n, 0.0) + time.perf_counter() - self.t, 1)
 COMPILAR = True           # build the .psarc with tools/cdlc-pack
 CARPETA_PSARC = None
 WWISE = None
@@ -773,10 +817,11 @@ def separar_bajo(wav_mezcla, tmp):
     from audio_separator.separator import Separator
     modelos = AQUI / "models"
     modelos.mkdir(exist_ok=True)
-    sep = Separator(output_dir=str(tmp), model_file_dir=str(modelos), output_format="WAV",
-                    log_level=40)
-    sep.load_model(model_filename=MODELO_BAJO)
-    salidas = [Path(s) if Path(s).is_absolute() else Path(tmp) / s for s in sep.separate(str(wav_mezcla))]
+    with fase("separacion_demucs" if MODELO_BAJO.endswith(".yaml") else "separacion_mdx"):
+        sep = Separator(output_dir=str(tmp), model_file_dir=str(modelos), output_format="WAV",
+                        log_level=40)
+        sep.load_model(model_filename=MODELO_BAJO)
+        salidas = [Path(s) if Path(s).is_absolute() else Path(tmp) / s for s in sep.separate(str(wav_mezcla))]
     bajo = next((p for p in salidas if "(Bass)" in p.name), None)
     if bajo is None:
         raise RuntimeError(f"No se generó el stem de bajo: {salidas}")
@@ -848,7 +893,8 @@ def probar_demucs(mezcla, tmp, n_mdx, semicorchea, balance):
             info.update(elegido="mdx", motivo="demucs_sin_bajo", demucs={"bajo_respecto_mezcla_db": dif})
             log(T("  Me quedo con MDX (Demucs no saca bajo).", "  Keeping MDX (Demucs finds no bass)."))
             return None
-        r = transcribir(bajo, semicorchea)
+        with fase("transcripcion"):
+            r = transcribir(bajo, semicorchea)
     except Exception as ex:
         DIAG.setdefault("avisos", []).append(f"separacion auto (demucs): {ex}"[:200])
         info.update(elegido="mdx", motivo="error")
@@ -4835,7 +4881,8 @@ def procesar(ruta, salida, forzar):
 
         def _beats():
             try:
-                pulso["r"] = detectar_beats(mezcla_mono)
+                with fase("pulso"):
+                    pulso["r"] = detectar_beats(mezcla_mono)
             except BaseException as ex:      # se relanza en el hilo principal
                 pulso["e"] = ex
         hilo = threading.Thread(target=_beats, daemon=True)
@@ -4844,7 +4891,8 @@ def procesar(ruta, salida, forzar):
         try:
             bajo, resto_mezcla = separar_bajo(mezcla, tmp)
         finally:
-            hilo.join()                      # nunca dejarlo vivo: escribe en DIAG y usa la carpeta temporal
+            with fase("pulso_en_total"):     # the beats run alongside the separation: only the wait adds up
+                hilo.join()                  # nunca dejarlo vivo: escribe en DIAG y usa la carpeta temporal
         marca("separar_bajo_y_beats")
         DIAG["modelo_separacion"] = MODELO_BAJO
         DIAG["sonoridad"] = sonoridades(mezcla, bajo)
@@ -4877,10 +4925,12 @@ def procesar(ruta, salida, forzar):
         if "e" in pulso:
             raise pulso["e"]
         beats, act, act_alt = pulso["r"]
-        grid, barras, bpm, conf, irregulares, metro = construir_grid(beats, act, duracion, act_alt)
+        with fase("pulso", "pulso_en_total"):
+            grid, barras, bpm, conf, irregulares, metro = construir_grid(beats, act, duracion, act_alt)
         marca("beats_y_compases")
         log(T("  [3/6] Transcribiendo notas...", "  [3/6] Transcribing notes..."))
-        y, notas, n_ataques, n_cqt, cents, pua, pitches_pyin, extra_notas = transcribir(bajo, 60.0 / bpm / 4)
+        with fase("transcripcion"):
+            y, notas, n_ataques, n_cqt, cents, pua, pitches_pyin, extra_notas = transcribir(bajo, 60.0 / bpm / 4)
         marca("transcribir")
         if SEPARACION_AUTO and notas and "canal_separado" not in DIAG["sonoridad"]:
             otra = probar_demucs(mezcla, tmp, len(notas), 60.0 / bpm / 4, balance)
@@ -5206,6 +5256,7 @@ def procesar(ruta, salida, forzar):
                + T(f"Silencio inicial añadido: {pad:.3f} s | compases: {n_compases} (el 1 es el COUNT, vacío)\n",
                    f"Lead-in silence added: {pad:.3f} s | bars: {n_compases} (bar 1 is the empty COUNT bar)\n")
                + txt_irreg
+               + T("TIEMPO POR FASE", "TIME PER PHASE") + f": {texto_fases(cerrar_fases(time.time() - t_ini))}\n"
                + T(f"Tiempo de proceso: {time.time()-t_ini:.0f} s\n", f"Processing time: {time.time()-t_ini:.0f} s\n"))
     (dest / "informe.txt").write_text(informe, encoding="utf-8")
     # diagnóstico completo (para depurar): diagnostico.json en la carpeta y en el registro general
@@ -5218,6 +5269,7 @@ def procesar(ruta, salida, forzar):
                          "psarc_sin_bajo": [Path(x).name for x in psarcs_sb], "error_psarc_sin_bajo": error_sb,
                          "compases_irregulares": [f"{c}:{n}/4" for c, n in irregulares]}
     DIAG["tiempos_s"]["total"] = round(time.time() - t_ini, 1)
+    cerrar_fases(time.time() - t_ini)
     motivos = motivos_revisar(DIAG)
     DIAG["fiabilidad"] = {"nivel": ("alta", "media", "baja")[min(2, len(motivos))], "motivos": motivos}
     import json

@@ -7,7 +7,15 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.9.2** (sin publicar; roadmap 0.9, B3 y B14 como opciones apagadas):
+- **0.9.2** (sin publicar; roadmap 0.9, B3 y B14 como opciones apagadas, A5 medida primero):
+  - A5: **tiempo por fase**. El informe (línea TIEMPO POR FASE) y `diagnostico.json` (`fases_s`) dicen cuánto tardaron
+    la separación MDX, la separación Demucs, el pulso (y cuánto de su tiempo suma, porque va a la vez que la
+    separación), la transcripción y el resto. El banco da su media y mediana en sus canciones, y un comando `times`
+    (`tiempos.bat`) lo hace sobre cualquier medida ya hecha, sin audio (las anteriores se estiman con sus pasos), y
+    compara dos medidas.
+  - A5, solo para desarrollo: `desarrollo/gpu/comparar_gpu.bat` separa una canción en la CPU y en la GPU (DirectML o
+    CUDA, MDX y Demucs) en un entorno aparte, sin tocar la instalación, y compara tiempo, memoria de la gráfica y
+    resultado (diferencia del stem y notas) con la CPU, con el criterio escrito antes de ver los datos.
   - B14: **duración de las notas**, medida primero. El banco tiene columnas propias (`du.L`, `du+`): el final de
     nuestras notas (ataque + sustain) frente al de las oficiales en el arreglo completo, en las notas emparejadas,
     en ms y en tiempos, con su signo, para las notas largas oficiales (con sustain) y las cortas, y cuántas notas

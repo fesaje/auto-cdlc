@@ -25,6 +25,11 @@ the rest of the mix (MDX's "No Bass" stem, or the sum of the other Demucs stems)
 lead-in silence as the game audio, for the no-bass version: a second project with the same arrangements,
 its own title and DLC key.
 
+How long each phase takes (since 0.9.2; roadmap A5) is in the report (TIME PER PHASE line) and in
+`diagnostico.json` (`fases_s`): MDX separation, Demucs separation, the beats (they run alongside the MDX
+separation, so only the wait for them adds to the total), transcription (MDX's and, with `auto`, Demucs') and the
+rest (decoding, quantising, files, `.psarc`). The bench sums them up over its 20 songs (`banco.py times`).
+
 ## 3. Beat, downbeat and time signature
 
 - **Beats**: [madmom](https://github.com/CPJKU/madmom)'s recurrent network + DBN model, with tempo between
