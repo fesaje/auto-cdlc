@@ -147,8 +147,10 @@ class PicoNvidia:
 
 
 def proveedores_usados():
-    """Wraps onnxruntime.InferenceSession to note which providers each session really got (ONNX Runtime falls
-    back to the CPU without an error when the requested one is missing)."""
+    """Wraps onnxruntime.InferenceSession to keep each session, so its providers can be read after the run: ONNX
+    Runtime falls back to the CPU without an error when the requested provider is missing, and also halfway
+    through a run when the provider fails (it rebuilds the session on the CPU: "Falling back to
+    ['CPUExecutionProvider'] and retrying")."""
     import onnxruntime as ort
     usados = []
     original = ort.InferenceSession
@@ -156,7 +158,7 @@ def proveedores_usados():
     class Sesion(original):
         def __init__(self, *a, **k):
             super().__init__(*a, **k)
-            usados.append(self.get_providers())
+            usados.append(self)
     ort.InferenceSession = Sesion
     return usados
 
@@ -191,7 +193,7 @@ def separar_una(wav, modelo, dispositivo, carpeta_modelos, salida, segmento=None
         r["separar_s"] = round(time.perf_counter() - t1, 2)
     r["total_s"] = round(r["carga_s"] + r["separar_s"], 2)
     if usados:
-        r["proveedores_onnx"] = usados[-1]
+        r["proveedores_onnx"] = usados[-1].get_providers()     # read after the run: a fallback shows here
     if pico.pico is not None:
         r["memoria_gpu_mb"] = {"antes": pico.base, "pico": pico.pico}
     if dispositivo == "cuda" and torch.cuda.is_available():
@@ -208,7 +210,7 @@ def separar_una(wav, modelo, dispositivo, carpeta_modelos, salida, segmento=None
     # the GPU was really used? (ONNX Runtime and torch-directml fall back to the CPU quietly)
     if dispositivo != "cpu":
         if modelo == "mdx":
-            r["gpu_usada"] = bool(usados) and usados[-1][0] != "CPUExecutionProvider"
+            r["gpu_usada"] = bool(usados) and r["proveedores_onnx"][0] != "CPUExecutionProvider"
         else:
             r["gpu_usada"] = r["torch_device"] not in ("cpu",)
     return r
