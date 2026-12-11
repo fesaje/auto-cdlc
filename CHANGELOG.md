@@ -7,13 +7,14 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.9.3** (unreleased; roadmap 0.9, G0):
+- **0.9.3** (roadmap 0.9, G0; 11-12-2026):
   - G0: **guitar arrangements in the same `.psarc` as the bass**, for testing: `--regenerate "output\…" --guitar test`
     adds a hand-made guitar test part (Combo arrangement on the Rhythm path, tuned like the bass, clean tone) on the
     song's own bars: chords repeated inside one hand shape, an arpeggio and a single-note line, with chord templates
     and fingers; DLC Builder's generator makes its difficulty levels. It stays through other regenerations, and in
     the no-bass version; `--guitar no` removes it. It is not a transcription of the guitar (that comes with G1 and
-    G2): it is there to check in the game that guitar arrangements load and play.
+    G2): it is there to check in the game that guitar arrangements load and play. Checked in the game: it loads next
+    to the bass and draws the chord shapes, repeats, arpeggio and difficulty levels as expected.
   - cdlc-pack: runs DLC Builder's arrangement checks (InstrumentalChecker) before building and prints them as
     warnings (`AVISO` lines), and its check of the built package counts chords, hand shapes, arpeggios and chord
     templates.
