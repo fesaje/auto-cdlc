@@ -4242,7 +4242,8 @@ def poner_ids(proyecto, clave):
     proyecto["DLCKey"] = clave
     for a in proyecto.get("Arrangements", []):
         f = a["Fields"][0]
-        semilla = clave + ("letra" if a["Case"] == "Vocals" else "simple" if f.get("Priority") == 1 else "")
+        semilla = clave + ("letra" if a["Case"] == "Vocals" else "simple" if f.get("Priority") == 1
+                           else "guitarra" if f.get("RouteMask", 4) != 4 else "")
         f["MasterID"], f["PersistentID"] = _ids(semilla)
 
 
@@ -4320,6 +4321,227 @@ def escribir_proyecto(ruta, meta, xml, ogg, preview, inicio_preview, portada, cu
             "PersistentID": str(uuid.UUID(int=(s3 << 96) | (s3 << 32) | 0xC0FFEE))}]})
     Path(ruta).write_text(json.dumps(proyecto, ensure_ascii=False, indent=2), encoding="utf-8")
     return proyecto
+
+
+# ---------------- guitar (roadmap G0) ----------------
+# The guitar goes in the same .psarc as the bass, as a Combo arrangement (chords where the guitar strums, notes
+# where it plays a line), so two players can pick bass and guitar. G0 is only the plumbing: a hand-made test part
+# (--regenerate "output\..." --guitar test) laid on the song's own bars, to check in the game that cdlc-pack's
+# guitar arrangements load and play: chords repeated inside one hand shape, an arpeggio and a single-note line.
+# The real guitar parts come with G1 (chords) and G2 (single-note parts).
+SUFIJO_GUITARRA = "_guitar_RS2.xml"
+TONO_GUITARRA = {   # clean guitar tone (Rush - The Spirit of Radio, from DLC Builder's official tone database)
+    "GearList": {
+        "Rack1": {"Type": "Racks", "KnobValues": {
+            "Rack_StudioEQ_BassFreq": 265, "Rack_StudioEQ_HiMidFreq": 1.4, "Rack_StudioEQ_TrebleFreq": 3.2,
+            "Rack_StudioEQ_LoMidFreq": 500, "Rack_StudioEQ_Treble": 3.5, "Rack_StudioEQ_LoMidQ": 0,
+            "Rack_StudioEQ_Bass": 0, "Rack_StudioEQ_HiMid": -0.5, "Rack_StudioEQ_LoMid": -5.5, "Rack_StudioEQ_HiMidQ": 1},
+            "Key": "Rack_StudioEQ"},
+        "Rack2": {"Type": "Racks", "KnobValues": {
+            "Rack_StudioChorus_LoFilter": 13, "Rack_StudioChorus_Mix": 31, "Rack_StudioChorus_Depth": 88,
+            "Rack_StudioChorus_HiFilter": 35, "Rack_StudioChorus_Delay": 40, "Rack_StudioChorus_Rate": 0.4,
+            "Rack_StudioChorus_Stereo": 61}, "Key": "Rack_StudioChorus", "Category": "30788"},
+        "Amp": {"Type": "Amps", "KnobValues": {"Amp_GB50_Gain": 1, "Amp_GB50_Mid": 68, "Amp_GB50_Pres": 79,
+                                               "Amp_GB50_Bass": 40, "Amp_GB50_Treble": 76}, "Key": "Amp_GB50"},
+        "Cabinet": {"Type": "Cabinets", "KnobValues": {}, "Key": "Cab_GB412CMKI_57_Edge"},
+    },
+    "ToneDescriptors": ["$[35720]CLEAN"],
+    "NameSeparator": " - ", "IsCustom": True, "Volume": "-19.500", "Key": "guitar", "Name": "guitar",
+}
+# chord shapes of the test part: frets and fingers per string (0 = low E ... 5 = high E; -1 = not played)
+ACORDES_PRUEBA = [
+    ("G", "G", [3, 2, 0, 0, 0, 3], [2, 1, -1, -1, -1, 3]),
+    ("C", "C", [-1, 3, 2, 0, 1, 0], [-1, 3, 2, -1, 1, -1]),
+    ("Am", "Am-arp", [-1, 0, 2, 2, 1, 0], [-1, -1, 2, 3, 1, -1]),   # "-arp": the game draws it as an arpeggio
+]
+LINEA_PRUEBA = [(0, 5), (0, 8), (1, 5), (1, 7), (2, 5), (2, 7), (3, 5), (3, 7)]   # A minor pentatonic, 5th position
+
+
+def afinacion_guitarra(offsets_bajo):
+    """A guitar tuned like the bass: the bass's 4 offsets for E A D G, and its G string's for B and E (so Drop D
+    stays Drop D and E flat stays E flat)."""
+    o = list(offsets_bajo[:4]) + [0] * (4 - len(offsets_bajo[:4]))
+    return o + [o[3], o[3]]
+
+
+def eventos_guitarra_prueba(compases_t):
+    """The test part on the song's bars [(start, end, beats in the bar)], a 4-bar cycle: G strummed on every beat
+    (one hand shape: the game draws the shape once and repeats it), the same with C, an A minor arpeggio in eighths
+    (one hand shape with the arpeggio template) and an A minor pentatonic line in eighths at the 5th fret.
+    Returns (chords, notes, hand shapes, anchors): chords (time, template, first in its shape?), notes (time,
+    string, fret), hand shapes (template, start, end), anchors (time, fret)."""
+    acordes, notas, formas, anclas = [], [], [], []
+    am = [(1, 0), (2, 2), (3, 2), (4, 1), (5, 0), (4, 1), (3, 2), (2, 2)]
+    for k, (t0, t1, n) in enumerate(compases_t):
+        paso = (t1 - t0) / n
+        fin = t1 - min(0.05, paso / 4)
+        tipo = k % 4
+        if tipo in (0, 1):
+            anclas.append((t0, 1))
+            for b in range(n):
+                acordes.append((t0 + b * paso, tipo, b == 0))
+            formas.append((tipo, t0, fin))
+        elif tipo == 2:
+            anclas.append((t0, 1))
+            for j in range(2 * n):
+                notas.append((t0 + j * paso / 2,) + am[j % len(am)])
+            formas.append((2, t0, fin))
+        else:
+            anclas.append((t0, 5))
+            for j in range(2 * n):
+                notas.append((t0 + j * paso / 2,) + LINEA_PRUEBA[j % len(LINEA_PRUEBA)])
+    return acordes, notas, formas, anclas
+
+
+def escribir_xml_guitarra_prueba(xml_bajo, ruta):
+    """Writes the guitar test arrangement (Combo) from the song's bass XML: the same beats, bars, sections, phrases
+    and events, so it lines up with the bass. One difficulty level: cdlc-pack (DLC Builder) generates the levels.
+    Returns the number of chords, notes and hand shapes written."""
+    import xml.etree.ElementTree as ET
+    arbol = ET.parse(xml_bajo)
+    raiz = arbol.getroot()
+    raiz.find("arrangement").text = "Combo"
+    tun = raiz.find("tuning")
+    offsets = afinacion_guitarra([int(tun.get(f"string{i}", 0)) for i in range(4)])
+    for i, o in enumerate(offsets):
+        tun.set(f"string{i}", str(o))
+    props = raiz.find("arrangementProperties")
+    for k in list(props.attrib):
+        props.set(k, "0")
+    props.set("represent", "1")
+    props.set("standardTuning", str(int(all(o == 0 for o in offsets))))
+    props.set("openChords", "1")
+    props.set("pathRhythm", "1")
+    # phrases with one level (the levels come from DLC Builder's generator) and no hero levels
+    for ph in raiz.find("phrases"):
+        ph.set("maxDifficulty", "0")
+    for it in raiz.find("phraseIterations"):
+        for h in it.findall("heroLevels"):
+            it.remove(h)
+        it.text = None       # an empty element with only whitespace inside trips Rocksmith2014.NET's reader
+    # the music: from the first phrase after COUNT to the END phrase
+    iters = [(float(it.get("time")), int(it.get("phraseId"))) for it in raiz.find("phraseIterations")]
+    nombres = [ph.get("name") for ph in raiz.find("phrases")]
+    t_musica = iters[1][0] if len(iters) > 1 else iters[0][0]
+    t_end = next((t for t, pid in iters if nombres[pid].upper() == "END"), float(raiz.findtext("songLength")))
+    beats = [(float(b.get("time")), b.get("measure") is not None) for b in raiz.find("ebeats")]
+    inicios = [i for i, (_, m) in enumerate(beats) if m]
+    compases_t = []
+    for a, b in zip(inicios, inicios[1:]):
+        t0, t1 = beats[a][0], beats[b][0]
+        if t0 >= t_musica - 1e-3 and t1 <= t_end + 1e-3:
+            compases_t.append((t0, t1, b - a))
+    acordes, notas, formas, anclas = eventos_guitarra_prueba(compases_t)
+    # chord templates
+    ct = raiz.find("chordTemplates")
+    for c in list(ct):
+        ct.remove(c)
+    for nombre, mostrar, trastes, dedos in ACORDES_PRUEBA:
+        e = ET.SubElement(ct, "chordTemplate", chordName=nombre, displayName=mostrar)
+        for i in range(6):
+            if dedos[i] >= 0:
+                e.set(f"finger{i}", str(dedos[i]))
+            if trastes[i] >= 0:
+                e.set(f"fret{i}", str(trastes[i]))
+    ct.set("count", str(len(ACORDES_PRUEBA)))
+    niveles = raiz.find("levels")
+    for nv in list(niveles):
+        niveles.remove(nv)
+    niveles.set("count", "1")
+    nivel = ET.SubElement(niveles, "level", difficulty="0")
+    en = ET.SubElement(nivel, "notes", count=str(len(notas)))
+    for t, cuerda, traste in notas:
+        ET.SubElement(en, "note", time=f"{t:.3f}", string=str(cuerda), fret=str(traste))
+    ec = ET.SubElement(nivel, "chords", count=str(len(acordes)))
+    for t, cid, primero in acordes:
+        c = ET.SubElement(ec, "chord", time=f"{t:.3f}", chordId=str(cid), strum="down")
+        if primero:          # the shape is drawn whole the first time; the repeats inside it are "high density"
+            for i, f in enumerate(ACORDES_PRUEBA[cid][2]):
+                if f >= 0:
+                    ET.SubElement(c, "chordNote", time=f"{t:.3f}", string=str(i), fret=str(f))
+        else:
+            c.set("highDensity", "1")
+    ET.SubElement(nivel, "fretHandMutes", count="0")
+    ea = ET.SubElement(nivel, "anchors", count=str(len(anclas)))
+    for t, f in anclas:
+        ET.SubElement(ea, "anchor", time=f"{t:.3f}", fret=str(f), width="4.000")
+    eh = ET.SubElement(nivel, "handShapes", count=str(len(formas)))
+    for cid, t0, t1 in formas:
+        ET.SubElement(eh, "handShape", chordId=str(cid), startTime=f"{t0:.3f}", endTime=f"{t1:.3f}")
+    ET.indent(arbol, "  ")
+    arbol.write(ruta, encoding="UTF-8", xml_declaration=True)
+    return {"acordes": len(acordes), "notas": len(notas), "formas": len(formas), "compases": len(compases_t)}
+
+
+def arreglo_guitarra(proyecto):
+    """The project's guitar arrangement (its Fields dict), or None."""
+    for a in proyecto.get("Arrangements", []):
+        if a["Case"] == "Instrumental" and a["Fields"][0].get("RouteMask", 4) != 4:
+            return a["Fields"][0]
+    return None
+
+
+def poner_guitarra(proyecto_path, quitar=False):
+    """Adds the guitar test arrangement to a processed song's project (rewriting its XML from the bass XML) or,
+    with quitar, removes it. Called again by every regeneration while the song has a guitar XML, since the bass
+    project is written from scratch. Returns the counts of the written XML, or None."""
+    import json, zlib
+    proyecto_path = Path(proyecto_path)
+    carpeta, nombre = proyecto_path.parent, proyecto_path.stem
+    xml_g = carpeta / f"{nombre}{SUFIJO_GUITARRA}"
+    pr = json.loads(proyecto_path.read_text(encoding="utf-8"))
+    pr["Arrangements"] = [a for a in pr["Arrangements"]
+                          if not (a["Case"] == "Instrumental" and a["Fields"][0].get("RouteMask", 4) != 4)]
+    pr["Tones"] = [t for t in pr["Tones"] if t.get("Key") != TONO_GUITARRA["Key"]]
+    cuenta = None
+    if quitar:
+        if xml_g.exists():
+            xml_g.unlink()
+    else:
+        bajo = next(a["Fields"][0] for a in pr["Arrangements"] if a["Case"] == "Instrumental")
+        cuenta = escribir_xml_guitarra_prueba(carpeta / bajo["XML"], xml_g)
+        s = zlib.crc32((pr["DLCKey"] + "guitarra").encode())
+        _, pid = _ids(pr["DLCKey"] + "guitarra")
+        guitarra = {**bajo, "XML": xml_g.name, "Name": 1, "RouteMask": 2, "Priority": 0, "BassPicked": False,
+                    "Tuning": afinacion_guitarra(bajo["Tuning"]), "BaseTone": TONO_GUITARRA["Key"], "Tones": [],
+                    "MasterID": int(s % 2_000_000_000) + 1, "PersistentID": pid}
+        # after the bass arrangements, before the lyrics
+        i = max(k for k, a in enumerate(pr["Arrangements"]) if a["Case"] == "Instrumental") + 1
+        pr["Arrangements"].insert(i, {"Case": "Instrumental", "Fields": [guitarra]})
+        pr["Tones"].append(TONO_GUITARRA)
+    proyecto_path.write_text(json.dumps(pr, ensure_ascii=False, indent=2), encoding="utf-8")
+    return cuenta
+
+
+def comprobar_guitarra(proyecto_path):
+    """DLC Builder's checks that matter for the guitar arrangement (the bass ones are in comprobar_dlc_builder)."""
+    import json, xml.etree.ElementTree as ET
+    problemas = []
+    pr = json.loads(Path(proyecto_path).read_text(encoding="utf-8"))
+    g = arreglo_guitarra(pr)
+    if g is None:
+        return problemas
+    base = Path(proyecto_path).parent
+    if g["BaseTone"] not in {t["Key"] for t in pr["Tones"]}:
+        problemas.append(T("guitarra: el tono base no existe", "guitar: the base tone doesn't exist"))
+    if not (base / g["XML"]).exists():
+        return problemas + [T(f"guitarra: falta {g['XML']}", f"guitar: {g['XML']} is missing")]
+    raiz = ET.parse(base / g["XML"]).getroot()
+    nivel = raiz.find("levels")[0]
+    n_ct = len(raiz.find("chordTemplates"))
+    if any(not 0 <= int(c.get("chordId")) < n_ct for c in nivel.find("chords")):
+        problemas.append(T("guitarra: acorde sin plantilla", "guitar: chord without a template"))
+    if any(not 0 <= int(h.get("chordId")) < n_ct for h in nivel.find("handShapes")):
+        problemas.append(T("guitarra: forma sin plantilla", "guitar: hand shape without a template"))
+    if any(not 0 <= int(n.get("string")) <= 5 for n in nivel.find("notes")):
+        problemas.append(T("guitarra: cuerda fuera de la guitarra de 6", "guitar: string outside a 6-string guitar"))
+    formas = [(float(h.get("startTime")), float(h.get("endTime"))) for h in nivel.find("handShapes")]
+    if any(t0 + 1e-4 < float(a.get("time")) < t1 - 1e-4 for a in nivel.find("anchors") for t0, t1 in formas):
+        problemas.append(T("guitarra: cambio de posición dentro de una forma", "guitar: anchor inside a hand shape"))
+    fin = float(raiz.findtext("songLength"))
+    if any(float(e.get("time")) >= fin for e in list(nivel.find("notes")) + list(nivel.find("chords"))):
+        problemas.append(T("guitarra: notas más allá del final", "guitar: notes after the end"))
+    return problemas
 
 
 # ---------------- no-bass version (roadmap A1) ----------------
@@ -4521,7 +4743,7 @@ def comprobar_dlc_builder(proyecto_path):
     if len(iters) > 100: problemas.append("más de 100 frases")
     if any(b2 <= b1 for b1, b2 in zip(beats, beats[1:])): problemas.append("beats desordenados")
     if any(t2 < t1 for (t1, _), (t2, _) in zip(iters, iters[1:])): problemas.append("frases desordenadas")
-    return problemas
+    return problemas + comprobar_guitarra(proyecto_path)
 
 
 def StringValidator_dlckey(texto):
@@ -6616,6 +6838,9 @@ def main():
                    help="note durations: each note up to the next (off) or cut where the bass loudness falls (on; see "
                         "durations in config.txt). With --regenerate it changes them without analysing again (songs "
                         "processed with 0.9.2 or later)")
+    g.add_argument("--guitar", choices=["test", "no"],
+                   help="with --regenerate: add a hand-made guitar test part (Combo) to the song's .psarc, on the "
+                        "song's own bars, to check guitar arrangements in the game (roadmap G0), or remove it")
     g.add_argument("--sections", choices=["auto", "fixed", "named"],
                    help="named sections (intro, verse, chorus...) and the preview at the chorus (see sections in config.txt)")
     g.add_argument("--dd", choices=["auto", "notes", "hand", "riff"],
@@ -6800,7 +7025,8 @@ def main():
                                               muertas=None if a.mutes is None else
                                               (MUERTAS_POR_DEFECTO if a.mutes == "auto" else a.mutes),
                                               duraciones=None if a.durations is None else
-                                              (DURACIONES_POR_DEFECTO if a.durations == "auto" else a.durations))
+                                              (DURACIONES_POR_DEFECTO if a.durations == "auto" else a.durations),
+                                              guitarra=a.guitar)
             if cambios:
                 log("  " + "; ".join(cambios))
             for r in rutas:
@@ -6989,7 +7215,8 @@ def leer_cancion(carpeta):
     if pr is None:
         return None
     proyecto = json.loads(pr.read_text(encoding="utf-8"))
-    bajos = [a["Fields"][0] for a in proyecto["Arrangements"] if a["Case"] == "Instrumental"]
+    bajos = [a["Fields"][0] for a in proyecto["Arrangements"]
+             if a["Case"] == "Instrumental" and a["Fields"][0].get("RouteMask", 4) == 4]
     an = carpeta / ANALISIS
     analisis = json.loads(an.read_text(encoding="utf-8")) if an.exists() else None
     diag = {}
@@ -7010,7 +7237,8 @@ def leer_cancion(carpeta):
             "duraciones_medidas": (carpeta / "duraciones.json").exists(),
             "tono": (analisis or {}).get("origen_tono") or (diag.get("tono") or {}).get("elegido"),
             "completo": analisis is not None,
-            "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists()}
+            "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists(),
+            "guitarra": (carpeta / f"{pr.stem}{SUFIJO_GUITARRA}").exists()}
 
 
 # ---------------- corrections from the tab viewer (roadmap A2+A3) ----------------
@@ -7202,7 +7430,7 @@ def enviar_correcciones(carpeta):
 
 
 def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True,
-              sin_bajo=None, correcciones=None, dd=None, muertas=None, duraciones=None):
+              sin_bajo=None, correcciones=None, dd=None, muertas=None, duraciones=None, guitarra=None):
     """Rewrites a processed song's arrangement and project with other settings and rebuilds its .psarc,
     without analysing the audio again (seconds instead of minutes).
       tono:       bass_tone value (auto, clean, overdrive... or an official tone name)
@@ -7217,6 +7445,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                                                                 [needs analisis.json and duraciones.json]
       sin_bajo:   True / False: add or remove the no-bass version (adding it separates the song again
                   when it has no _nobass.ogg). None: keep it as it is (and rebuild it along with the song)
+      guitarra:   "test": add the hand-made guitar test part (G0) to the song's .psarc; "no": remove it; None: keep
+                  it as it is (it is rewritten from the bass XML, so it follows the song's bars)
       correcciones: the tab viewer's corrections (see aplicar_correcciones), saved in analisis.json; {} removes
                   them. Saved corrections not applied yet are applied by any regeneration  [needs analisis.json]
     Returns (psarc_paths, error, changes)."""
@@ -7364,7 +7594,7 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
     else:
         # older songs (or only tone / speed): edit the project and the XMLs in place
         for a in proyecto["Arrangements"]:
-            if a["Case"] == "Instrumental":
+            if a["Case"] == "Instrumental" and a["Fields"][0].get("RouteMask", 4) == 4:
                 f = a["Fields"][0]
                 f["BassPicked"] = bool(pua)
                 if velocidad is not None:
@@ -7383,6 +7613,18 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                 an["velocidad"] = velocidad
             an["pua"] = pua
             guardar_analisis(carpeta, an)
+    # G0: the guitar test part, rewritten after the bass (the bass project may have been written from scratch)
+    tiene_guitarra = (carpeta / f"{nombre}{SUFIJO_GUITARRA}").exists()
+    if guitarra == "no" and tiene_guitarra:
+        poner_guitarra(info["proyecto"], quitar=True)
+        cambios.append(T("guitarra de prueba quitada", "guitar test part removed"))
+    elif guitarra == "test" or (tiene_guitarra and guitarra != "no"):
+        cuenta = poner_guitarra(info["proyecto"])
+        if guitarra == "test":
+            cambios.append(T(f"guitarra de prueba: {cuenta['acordes']} acordes, {cuenta['notas']} notas y "
+                             f"{cuenta['formas']} formas en {cuenta['compases']} compases",
+                             f"guitar test part: {cuenta['acordes']} chords, {cuenta['notas']} notes and "
+                             f"{cuenta['formas']} hand shapes over {cuenta['compases']} bars"))
     proyecto_sb = None
     if sin_bajo is False and info["sin_bajo"]:
         quitados = quitar_version_sin_bajo(info["proyecto"])

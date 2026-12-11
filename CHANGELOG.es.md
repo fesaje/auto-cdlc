@@ -7,6 +7,17 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **0.9.3** (sin publicar; roadmap 0.9, G0):
+  - G0: **arreglos de guitarra en el mismo `.psarc` que el bajo**, para probar: `--regenerate "output\…" --guitar test`
+    añade una guitarra de prueba hecha a mano (arreglo Combo en el camino Rhythm, afinada como el bajo, tono limpio)
+    sobre los compases de la propia canción: acordes repetidos dentro de una forma, un arpegio y una línea de notas,
+    con plantillas de acorde y dedos; el generador de DLC Builder hace sus niveles de dificultad. Se queda al
+    regenerar con otras opciones y en la versión sin bajo; `--guitar no` la quita. No es una transcripción de la
+    guitarra (eso llega con G1 y G2): sirve para comprobar en el juego que los arreglos de guitarra cargan y se tocan.
+  - cdlc-pack: pasa las comprobaciones de arreglos de DLC Builder (InstrumentalChecker) antes de compilar y las
+    escribe como avisos (líneas `AVISO`), y su comprobación del paquete compilado cuenta acordes, formas, arpegios y
+    plantillas de acorde.
+
 - **0.9.2** (roadmap 0.9, B3 y B14 como opciones apagadas, A5 medida primero; 11-12-2026):
   - A5 medida: en la gráfica integrada de un portátil (DirectML) solo se acelera la separación MDX y la canción ahorra
     un 1 % (el pulso tarda lo mismo), y Demucs no funciona ahí; con CUDA (GTX 1050 Ti) Demucs va un 81 % más rápido y

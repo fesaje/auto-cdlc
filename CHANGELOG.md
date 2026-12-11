@@ -7,6 +7,17 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **0.9.3** (unreleased; roadmap 0.9, G0):
+  - G0: **guitar arrangements in the same `.psarc` as the bass**, for testing: `--regenerate "output\…" --guitar test`
+    adds a hand-made guitar test part (Combo arrangement on the Rhythm path, tuned like the bass, clean tone) on the
+    song's own bars: chords repeated inside one hand shape, an arpeggio and a single-note line, with chord templates
+    and fingers; DLC Builder's generator makes its difficulty levels. It stays through other regenerations, and in
+    the no-bass version; `--guitar no` removes it. It is not a transcription of the guitar (that comes with G1 and
+    G2): it is there to check in the game that guitar arrangements load and play.
+  - cdlc-pack: runs DLC Builder's arrangement checks (InstrumentalChecker) before building and prints them as
+    warnings (`AVISO` lines), and its check of the built package counts chords, hand shapes, arpeggios and chord
+    templates.
+
 - **0.9.2** (roadmap 0.9, B3 and B14 as options that are off, A5 measured first; 11-12-2026):
   - A5 measured: on a laptop's integrated GPU (DirectML) only the MDX separation gets faster and a song saves 1 %
     (the beats take as long), and Demucs doesn't run there; with CUDA (GTX 1050 Ti) Demucs is 81 % faster and a song

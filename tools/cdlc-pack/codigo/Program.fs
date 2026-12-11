@@ -13,6 +13,7 @@ open Rocksmith2014.DLCProject
 open Rocksmith2014.DLCProject.PackageBuilder
 open Rocksmith2014.PSARC
 open Rocksmith2014.SNG
+open Rocksmith2014.XML.Processing
 open Rocksmith2014.Common.Manifest
 open System.Text.Json
 
@@ -86,6 +87,22 @@ let compilar (o: Opciones) =
               IdResetConfig = None
               ProgressReporter = None }
 
+        // DLC Builder's arrangement checks (InstrumentalChecker). As in DLC Builder they are warnings: the package
+        // is built anyway. Most matter for guitar arrangements (chord fingerings, anchors inside hand shapes).
+        for arr in proyecto.Arrangements do
+            match arr with
+            | Arrangement.Instrumental inst ->
+                let archivo = Path.GetFileName inst.XmlPath
+                try
+                    let xml = Rocksmith2014.XML.InstrumentalArrangement.Load inst.XmlPath
+                    for aviso in ArrangementChecker.checkInstrumental xml do
+                        match aviso.TimeCode with
+                        | Some t -> printfn "AVISO %s %s %A %.3f" archivo (issueCode aviso.IssueType) aviso.IssueType (float t / 1000.0)
+                        | None -> printfn "AVISO %s %s %A" archivo (issueCode aviso.IssueType) aviso.IssueType
+                with ex ->
+                    printfn "AVISO %s no se pudo comprobar: %s" archivo ex.Message
+            | _ -> ()
+
         printfn "Compilando %s ..." nombre
         let! rutas, _ = buildPackages (WithoutPlatformOrExtension(Path.Combine(carpeta, nombre))) config proyecto
         for r in rutas do
@@ -109,10 +126,20 @@ let compilar (o: Opciones) =
                                 let lvl = sng.Levels[sng.Phrases[pi.PhraseId].MaxDifficulty]
                                 lvl.Notes |> Array.filter (fun n -> n.Time >= pi.StartTime && n.Time < pi.EndTime) |> Array.length)
                         let conHeroe = sng.PhraseIterations |> Array.filter (fun pi -> pi.Difficulty[2] > 0) |> Array.length
-                        printfn "VERIF %s niveles=%d frases=%d secciones=%d notas_max=%d notas_nivel0=%d notas_puntuables=%.0f iteraciones_con_dd=%d/%d afinacion=%A duracion=%.1f"
+                        // chords, hand shapes and arpeggios of the hardest level of each phrase (guitar, roadmap G0)
+                        let delMax (f: Level -> 'a array) (t: 'a -> float32) =
+                            sng.PhraseIterations
+                            |> Array.sumBy (fun pi ->
+                                f sng.Levels[sng.Phrases[pi.PhraseId].MaxDifficulty]
+                                |> Array.filter (fun x -> t x >= pi.StartTime && t x < pi.EndTime) |> Array.length)
+                        let acordes = delMax (fun l -> l.Notes |> Array.filter (fun n -> n.ChordId >= 0)) (fun n -> n.Time)
+                        let formas = delMax (fun l -> l.HandShapes) (fun h -> h.StartTime)
+                        let arpegios = delMax (fun l -> l.Arpeggios) (fun h -> h.StartTime)
+                        printfn "VERIF %s niveles=%d frases=%d secciones=%d notas_max=%d notas_nivel0=%d notas_puntuables=%.0f iteraciones_con_dd=%d/%d afinacion=%A duracion=%.1f acordes=%d formas=%d arpegios=%d plantillas=%d"
                             (Path.GetFileNameWithoutExtension sngName) sng.Levels.Length sng.Phrases.Length
                             sng.Sections.Length notasMax sng.Levels[0].Notes.Length sng.MetaData.MaxNotesAndChords
                             conHeroe sng.PhraseIterations.Length sng.MetaData.Tuning sng.MetaData.SongLength
+                            acordes formas arpegios sng.Chords.Length
             with ex ->
                 printfn "VERIF error=%s" ex.Message
         return rutas

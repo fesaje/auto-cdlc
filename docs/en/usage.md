@@ -332,6 +332,17 @@ and speed can be changed.
 The same options without `--regenerate` apply to a whole batch and skip those questions:
 `process.bat --tone overdrive --pick no --simple bar`. `--send yes|no` too.
 
+### Guitar test part (roadmap G0, for testing)
+
+Since 0.9.3, `--regenerate "output\Artist - Title" --guitar test` adds a guitar arrangement (Combo, for the
+Rhythm path) to the song's `.psarc`, next to the bass, so the game's two-player mode can pick bass and guitar. It
+is **not a transcription** of the song's guitar: it is a hand-made test part laid on the song's own bars, to check
+that guitar arrangements load and play in the game before guitar detection exists (roadmap G1 and G2). Every 4
+bars: a G chord strummed on each beat (one hand shape: the game draws the shape once and then repeats it), the
+same with C, an A minor arpeggio in eighths and an A minor pentatonic line at the 5th fret. The guitar is tuned
+like the bass (E flat stays E flat, Drop D stays Drop D), with a clean tone, and DLC Builder's generator makes its
+difficulty levels. It stays when the song is regenerated with other options; `--guitar no` removes it.
+
 ### The no-bass version
 
 With `no_bass_version = yes` (or `--no-bass-version yes` for one batch), each song also gets a second

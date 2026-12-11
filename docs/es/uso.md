@@ -345,6 +345,18 @@ ellas solo se pueden cambiar tono, púa y velocidad.
 Las mismas opciones sin `--regenerate` valen para toda una tanda y se saltan esas preguntas:
 `process.bat --tone overdrive --pick no --simple bar`. También `--send yes|no`.
 
+### Guitarra de prueba (roadmap G0, para probar)
+
+Desde la 0.9.3, `--regenerate "output\Artista - Título" --guitar test` añade un arreglo de guitarra (Combo, en el
+camino Rhythm) al `.psarc` de la canción, junto al bajo, para que el modo de dos jugadores del juego pueda elegir
+bajo y guitarra. **No es una transcripción** de la guitarra de la canción: es una parte de prueba hecha a mano
+sobre los compases de la propia canción, para comprobar que los arreglos de guitarra cargan y se tocan en el juego
+antes de que exista la detección de guitarra (roadmap G1 y G2). Cada 4 compases: un acorde de Sol rasgueado en cada
+tiempo (una sola forma: el juego dibuja la forma una vez y luego la repite), lo mismo con Do, un arpegio de La
+menor en corcheas y una línea de pentatónica de La menor en el traste 5. La guitarra va afinada como el bajo (Mi
+bemol sigue en Mi bemol, Drop D en Drop D), con un tono limpio, y el generador de DLC Builder hace sus niveles de
+dificultad. Se queda al regenerar la canción con otras opciones; `--guitar no` la quita.
+
 ### La versión sin bajo
 
 Con `no_bass_version = yes` (o `--no-bass-version yes` para una tanda), cada canción trae además un segundo

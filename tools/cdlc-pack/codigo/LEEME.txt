@@ -10,6 +10,9 @@ A mano: copia esta carpeta como samples/CdlcPack dentro de ese repositorio y eje
   dotnet publish samples/CdlcPack -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
                  -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
 
+Antes de compilar pasa las comprobaciones de arreglos de DLC Builder (InstrumentalChecker) y las escribe como
+líneas "AVISO <xml> <código> <problema> [segundo]"; como en DLC Builder, no impiden compilar.
+
 Uso directo:  cdlc-pack.exe proyecto.rs2dlc [--salida CARPETA] [--wwise RUTA\WwiseConsole.exe] [--mac] [--sin-dd]
 Banco de pruebas: cdlc-pack.exe --listar archivo.psarc
                   cdlc-pack.exe --extraer archivo.psarc --salida CARPETA [--clave CLAVE ...]
