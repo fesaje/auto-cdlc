@@ -7,6 +7,23 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **Unreleased** (roadmap 1.0, guitar bench before G1; 11-12-2026). Developer tools only: nothing changes in the
+  program.
+  - **Guitar bench.** The guitar can't be judged by playing it, so it is measured against the official guitar
+    arrangements of the bench songs. cdlc-pack `--extraer` (and `--listar`) also takes out each song's guitar
+    arrangements: lead, rhythm and combo (the main one of each kind, with every difficulty level, chord templates and
+    hand shapes; the others are listed in `guitar.json`); `--solo-guitarra` takes out only those. `preparar.bat` puts
+    them next to the bass in `datos/extracted/<key>/`; on a bench prepared before, running it again adds them and
+    leaves the bass, the audio and the references as they are.
+  - New bench command `guitar` (`guitarra.bat`): a guitar transcription (a Rocksmith guitar XML) against the official
+    arrangements, per beat: chords (root, kind — major, minor, fifth, other — with and without the inversion) and the
+    single notes of the parts without chords (F of the notes, as for the bass). One number per song and a total.
+  - New bench command `chords` (`acordes.bat`): the baseline before G1, with no new transcription code: madmom's chord
+    recognizer on the mix and on Demucs' "other" stem, placed on the beat grid of a bench run and scored with `guitar`.
+    The rule that decides whether G1 starts from it was written in the roadmap before any data.
+  - Synthetic chord case `desarrollo/pruebas/acordes.py` (strummed open chords, distorted power chords, an inversion,
+    sus chords and single notes).
+
 - **0.9.3** (roadmap 0.9, G0; 11-12-2026):
   - G0: **guitar arrangements in the same `.psarc` as the bass**, for testing: `--regenerate "output\…" --guitar test`
     adds a hand-made guitar test part (Combo arrangement on the Rhythm path, tuned like the bass, clean tone) on the

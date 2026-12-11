@@ -7,6 +7,25 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **Sin publicar** (roadmap 1.0, banco de guitarra antes de G1; 11-12-2026). Solo herramientas de desarrollo: el
+  programa no cambia.
+  - **Banco de guitarra.** La guitarra no se puede juzgar tocando, así que se mide frente a los arreglos de guitarra
+    oficiales de las canciones del banco. `--extraer` (y `--listar`) de cdlc-pack saca también los arreglos de guitarra
+    de cada canción: lead, rhythm y combo (el principal de cada tipo, con todos sus niveles de dificultad, plantillas
+    de acorde y formas de mano; los demás quedan apuntados en `guitar.json`); `--solo-guitarra` saca solo esos.
+    `preparar.bat` los deja junto al bajo en `datos/extracted/<clave>/`; en un banco preparado antes, volver a
+    ejecutarlo los añade y deja como están el bajo, el audio y las referencias.
+  - Orden nueva del banco `guitar` (`guitarra.bat`): una transcripción de guitarra (un XML de guitarra de Rocksmith)
+    frente a los arreglos oficiales, por pulso: acordes (fundamental, tipo — mayor, menor, quinta, otros — con y sin la
+    inversión) y las notas sueltas de las partes sin acordes (F de las notas, como en el bajo). Un número por canción y
+    un total.
+  - Orden nueva del banco `chords` (`acordes.bat`): la línea base antes de G1, sin código de transcripción nuevo: el
+    reconocedor de acordes de madmom sobre la mezcla y sobre el stem "other" de Demucs, colocado en la rejilla de pulsos
+    de una medida del banco y puntuado con `guitar`. La regla que decide si G1 empieza por ahí se escribió en el
+    roadmap antes de ver datos.
+  - Caso sintético de acordes `desarrollo/pruebas/acordes.py` (acordes abiertos rasgueados, quintas saturadas, una
+    inversión, acordes sus y notas sueltas).
+
 - **0.9.3** (roadmap 0.9, G0; 11-12-2026):
   - G0: **arreglos de guitarra en el mismo `.psarc` que el bajo**, para probar: `--regenerate "output\…" --guitar test`
     añade una guitarra de prueba hecha a mano (arreglo Combo en el camino Rhythm, afinada como el bajo, tono limpio)

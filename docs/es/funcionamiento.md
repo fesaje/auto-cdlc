@@ -229,10 +229,15 @@ uv run python desarrollo/pruebas/sintetico.py CARPETA        # genera los casos
 uv run python desarrollo/pruebas/evaluar.py CARPETA todo      # los evalúa
 uv run python desarrollo/pruebas/muertas.py all CARPETA      # notas muertas (B3): casos de rock, funk y reggae
 uv run python desarrollo/pruebas/duraciones.py all CARPETA   # duración de las notas (B14): largas, staccato y cortadas
+uv run python desarrollo/pruebas/acordes.py all CARPETA      # acordes de guitarra (G1): rasgueos, quintas, sus y notas sueltas
 ```
 
 Desde la 0.7 está además el **banco de evaluación** de `desarrollo/banco/` (roadmap B1, va en la descarga):
 saca del `songs.psarc` del juego 20 canciones que trae Rocksmith 2014, con su arreglo de bajo oficial y su
 audio, las procesa y puntúa el resultado contra el arreglo oficial (notas, cuerda y traste, técnicas,
 compases), con un número por canción y un total. Todo se queda en tu ordenador. También mide la digitación con
-el conjunto IDMT-SMT-Bass-Single-Track. Mira `desarrollo/banco/README.md`.
+el conjunto IDMT-SMT-Bass-Single-Track. Mira `desarrollo/banco/README.md`. Desde el 11-12-2026 saca también los
+arreglos de guitarra oficiales (lead, rhythm, combo) y puntúa una transcripción de guitarra frente a ellos: acordes
+por pulso (fundamental y tipo, con y sin la inversión) y notas sueltas (`banco.py guitar`), con el reconocedor de
+acordes de madmom como línea base antes de la transcripción de guitarra (`banco.py chords`);
+`desarrollo/pruebas/acordes.py` es su caso sintético.

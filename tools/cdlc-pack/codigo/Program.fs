@@ -1,7 +1,7 @@
 /// cdlc-pack: compila un proyecto de DLC Builder (.rs2dlc) a .psarc sin abrir DLC Builder.
 /// Usa las mismas librerías y los mismos valores por defecto que DLC Builder ("Build Release").
-/// Also lists and extracts the bass arrangements of a .psarc (one song, or many like the game's songs.psarc)
-/// for the evaluation bench: the arrangement as XML and the song audio as .ogg.
+/// Also lists and extracts the arrangements of a .psarc (one song, or many like the game's songs.psarc) for the
+/// evaluation bench: the bass arrangement and the guitar ones (lead, rhythm, combo) as XML and the song audio as .ogg.
 module CdlcPack.Program
 
 open System
@@ -25,14 +25,15 @@ type Opciones =
       GenerarDD: bool
       Autor: string
       Modo: string            // "compilar" | "listar" | "extraer"
-      Claves: string list }   // with --extraer: only these DLC keys (all when empty)
+      Claves: string list     // with --extraer: only these DLC keys (all when empty)
+      SoloGuitarra: bool }    // with --extraer: only the guitar arrangements (what is there stays)
 
 let uso () =
     eprintfn "Uso: cdlc-pack <proyecto.rs2dlc> [--salida CARPETA] [--wwise RUTA\\WwiseConsole.exe]"
     eprintfn "                 [--mac | --solo-mac] [--sin-dd] [--autor NOMBRE]"
     eprintfn "Sin --salida, el .psarc se deja junto al proyecto."
     eprintfn "       cdlc-pack --listar <archivo.psarc>"
-    eprintfn "       cdlc-pack --extraer <archivo.psarc> --salida CARPETA [--clave CLAVE ...]"
+    eprintfn "       cdlc-pack --extraer <archivo.psarc> --salida CARPETA [--clave CLAVE ...] [--solo-guitarra]"
 
 let rec leerArgs (args: string list) (o: Opciones) =
     match args with
@@ -46,6 +47,7 @@ let rec leerArgs (args: string list) (o: Opciones) =
     | "--listar" :: v :: resto -> leerArgs resto { o with Modo = "listar"; Proyecto = v }
     | "--extraer" :: v :: resto -> leerArgs resto { o with Modo = "extraer"; Proyecto = v }
     | "--clave" :: v :: resto -> leerArgs resto { o with Claves = o.Claves @ [ v ] }
+    | "--solo-guitarra" :: resto -> leerArgs resto { o with SoloGuitarra = true }
     | v :: resto when not (v.StartsWith "--") && o.Proyecto = "" -> leerArgs resto { o with Proyecto = v }
     | v :: _ -> Error $"Argumento no reconocido: {v}"
 
@@ -145,13 +147,15 @@ let compilar (o: Opciones) =
         return rutas
     }
 
-// ---------------------------------------------------------------- bass arrangements of a .psarc
-/// A song's bass arrangement as read from its manifest. The manifest is read as plain JSON, so that a field
-/// the library doesn't expect never hides a song; the library's typed attributes (for the XML metadata and
-/// tones) are kept when they can be read. Songs on the game disc have no DLC key: a song is identified by
-/// its manifest's name ("…/policeeverybreath_bass.json" -> "policeeverybreath").
-type Bajo =
+// ---------------------------------------------------------------- arrangements of a .psarc
+/// An instrumental arrangement as read from its manifest (bass, or guitar: lead, rhythm, combo). The manifest is
+/// read as plain JSON, so that a field the library doesn't expect never hides a song; the library's typed
+/// attributes (for the XML metadata and tones) are kept when they can be read. Songs on the game disc have no DLC
+/// key: a song is identified by its bass manifest's name ("…/policeeverybreath_bass.json" -> "policeeverybreath");
+/// its guitar arrangements are the ones whose manifest name starts with that id.
+type Arreglo =
     { Id: string
+      Tipo: string            // "bass" | "lead" | "rhythm" | "combo"
       Manifiesto: string
       Atributos: Attributes option
       Artista: string
@@ -160,15 +164,25 @@ type Bajo =
       Anio: int
       ClaveDlc: string
       Banco: string
-      Principal: bool
+      Principal: bool         // represent = 1 (the arrangement the game shows first for its path)
+      Extra: bool             // bonusArr = 1
       Afinacion: int array
       Cents: float
+      Capo: int
       Duracion: float }
 
 let private idDeManifiesto (ruta: string) =
     let nombre = Path.GetFileNameWithoutExtension(ruta)
     let i = nombre.LastIndexOf("_bass", StringComparison.OrdinalIgnoreCase)
     if i > 0 then nombre.Substring(0, i) else nombre
+
+/// "xxx_lead2" -> "xxx" when nothing better is known (the guitar arrangements are matched to their song by the bass
+/// id, see leerArreglos).
+let private idSinArreglo (ruta: string) =
+    let nombre = Path.GetFileNameWithoutExtension(ruta)
+    let m = Text.RegularExpressions.Regex.Match(nombre, "^(.+?)_(bass|lead|rhythm|combo)\\d*$",
+                                                Text.RegularExpressions.RegexOptions.IgnoreCase)
+    if m.Success then m.Groups[1].Value else nombre
 
 let private leerManifiesto (psarc: PSARC) (ruta: string) =
     async {
@@ -204,51 +218,105 @@ let private leerManifiesto (psarc: PSARC) (ruta: string) =
             | _ -> 0.0
         let props = campo at "ArrangementProperties"
         let prop n = props |> Option.map (fun p -> numero p n) |> Option.defaultValue 0.0
-        let esBajo = texto "ArrangementName" = "Bass" || prop "pathBass" = 1.0
+        let nombreArr = texto "ArrangementName"
+        let tipo =
+            if nombreArr = "Bass" || prop "pathBass" = 1.0 then Some "bass"
+            elif nombreArr = "Combo" then Some "combo"
+            elif nombreArr = "Lead" then Some "lead"
+            elif nombreArr = "Rhythm" then Some "rhythm"
+            elif prop "pathLead" = 1.0 then Some "lead"
+            elif prop "pathRhythm" = 1.0 then Some "rhythm"
+            else None                                   // vocals, showlights...
         let principal = props.IsNone || prop "represent" = 1.0
         let afinacion =
             match campo at "Tuning" with
             | Some t when t.ValueKind = JsonValueKind.Object -> [| for k in 0..5 -> int (numero t $"string%d{k}") |]
             | _ -> Array.zeroCreate 6
-        let bajo =
-            { Id = idDeManifiesto ruta
-              Manifiesto = ruta
-              Atributos = (match tipado with Choice1Of2 a -> Some a | Choice2Of2 _ -> None)
-              Artista = texto "ArtistName"
-              Titulo = texto "SongName"
-              Album = texto "AlbumName"
-              Anio = int (numero at "SongYear")
-              ClaveDlc = texto "DLCKey"
-              Banco = texto "SongBank"
-              Principal = principal
-              Afinacion = afinacion
-              Cents = numero at "CentOffset"
-              Duracion = numero at "SongLength" }
-        return (if esBajo then Some bajo else None), (match tipado with Choice2Of2 e -> Some e.Message | _ -> None)
+        let arreglo =
+            tipo
+            |> Option.map (fun tipo ->
+                { Id = (if tipo = "bass" then idDeManifiesto ruta else idSinArreglo ruta)
+                  Tipo = tipo
+                  Manifiesto = ruta
+                  Atributos = (match tipado with Choice1Of2 a -> Some a | Choice2Of2 _ -> None)
+                  Artista = texto "ArtistName"
+                  Titulo = texto "SongName"
+                  Album = texto "AlbumName"
+                  Anio = int (numero at "SongYear")
+                  ClaveDlc = texto "DLCKey"
+                  Banco = texto "SongBank"
+                  Principal = principal
+                  Extra = prop "bonusArr" = 1.0
+                  Afinacion = afinacion
+                  Cents = numero at "CentOffset"
+                  Capo = int (numero at "CapoFret")
+                  Duracion = numero at "SongLength" })
+        return arreglo, (match tipado with Choice2Of2 e -> Some e.Message | _ -> None)
     }
 
-/// The main bass arrangement of every song in the package. A package from the game (songs.psarc) holds many
-/// songs; a DLC or CDLC, one. Prints "INFO ..." lines on how the manifests were read.
-let leerBajos (psarc: PSARC) =
+/// The arrangement of each kind that the song keeps: represent first, then not a bonus one, then the plain manifest
+/// name ("xxx_lead" before "xxx_lead2").
+let private ordenPrincipal (a: Arreglo) =
+    (not a.Principal, a.Extra, Path.GetFileNameWithoutExtension(a.Manifiesto).Length, a.Manifiesto)
+
+/// Every instrumental arrangement in the package (a package from the game, songs.psarc, holds many songs; a DLC or
+/// CDLC, one), and the main bass arrangement of each song. Guitar arrangements get the id of the song whose bass
+/// id their manifest name starts with (the longest such id), so that both always agree. Prints "INFO ..." lines on
+/// how the manifests were read.
+let leerArreglos (psarc: PSARC) =
     async {
         let jsons = psarc.Manifest |> List.filter (fun f -> f.StartsWith "manifests" && f.EndsWith ".json")
         let! leidos = jsons |> List.map (fun f -> leerManifiesto psarc f |> Async.Catch) |> Async.Sequential
         let errores = leidos |> Array.choose (function Choice2Of2 e -> Some e.Message | _ -> None)
         let sinTipo = leidos |> Array.choose (function Choice1Of2 (_, Some e) -> Some e | _ -> None)
+        let todos = leidos |> Array.choose (function Choice1Of2 (Some a, _) -> Some a | _ -> None)
         let bajos =
-            leidos
-            |> Array.choose (function Choice1Of2 (Some b, _) -> Some b | _ -> None)
+            todos
+            |> Array.filter (fun a -> a.Tipo = "bass")
             |> Array.groupBy (fun b -> b.Id)
             |> Array.map (fun (_, bs) -> bs |> Array.sortByDescending (fun b -> b.Principal) |> Array.head)
-        eprintfn "INFO manifiestos=%d bajos=%d ilegibles=%d sin_atributos=%d" jsons.Length bajos.Length errores.Length sinTipo.Length
+        let idsBajo = bajos |> Array.map (fun b -> b.Id) |> Array.sortByDescending (fun i -> i.Length)
+        let guitarras =
+            todos
+            |> Array.filter (fun a -> a.Tipo <> "bass")
+            |> Array.map (fun g ->
+                let nombre = Path.GetFileNameWithoutExtension(g.Manifiesto)
+                match idsBajo |> Array.tryFind (fun i -> nombre.StartsWith(i + "_", StringComparison.OrdinalIgnoreCase)) with
+                | Some i -> { g with Id = i }
+                | None -> g)
+        eprintfn "INFO manifiestos=%d bajos=%d guitarras=%d ilegibles=%d sin_atributos=%d"
+            jsons.Length bajos.Length guitarras.Length errores.Length sinTipo.Length
         for e in Array.truncate 3 errores do
             eprintfn "INFO ilegible: %s" e
         for e in Array.truncate 3 sinTipo do
             eprintfn "INFO sin atributos: %s" e
-        return bajos
+        return bajos, guitarras
     }
 
-let private datos (b: Bajo) =
+/// The guitar arrangements of one song: the main one of each kind (lead, rhythm, combo) and the others.
+let guitarrasDe (guitarras: Arreglo array) (id: string) =
+    let suyas = guitarras |> Array.filter (fun g -> g.Id = id)
+    let principales =
+        suyas
+        |> Array.groupBy (fun g -> g.Tipo)
+        |> Array.map (fun (_, gs) -> gs |> Array.sortBy ordenPrincipal |> Array.head)
+        |> Array.sortBy (fun g -> match g.Tipo with "lead" -> 0 | "rhythm" -> 1 | _ -> 2)
+    let otras = suyas |> Array.filter (fun g -> not (Array.contains g principales))
+    principales, otras
+
+let private nombreManifiesto (a: Arreglo) = Path.GetFileNameWithoutExtension(a.Manifiesto)
+
+let private datosGuitarra (g: Arreglo) =
+    {| ``type`` = g.Tipo
+       manifest = nombreManifiesto g
+       represent = g.Principal
+       bonus = g.Extra
+       tuning = g.Afinacion
+       cents = g.Cents
+       capo = g.Capo |}
+
+let private datos (b: Arreglo) (guitarras: Arreglo array) =
+    let principales, otras = guitarrasDe guitarras b.Id
     {| key = b.Id
        dlc_key = b.ClaveDlc
        artist = b.Artista
@@ -257,74 +325,112 @@ let private datos (b: Bajo) =
        year = b.Anio
        tuning = b.Afinacion
        cents = b.Cents
-       song_length = b.Duracion |}
+       song_length = b.Duracion
+       guitar = principales |> Array.map datosGuitarra
+       guitar_others = otras |> Array.map datosGuitarra |}
 
-/// One line per song with a bass arrangement: "CANCION {json}".
+/// One line per song with a bass arrangement: "CANCION {json}" (with its guitar arrangements: "guitar" holds the
+/// main one of each kind, "guitar_others" the rest).
 let listar (ruta: string) =
     async {
         use psarc = PSARC.OpenFile(ruta)
-        let! bajos = leerBajos psarc
+        let! bajos, guitarras = leerArreglos psarc
         for b in bajos do
-            printfn "CANCION %s" (JsonSerializer.Serialize(datos b))
+            printfn "CANCION %s" (JsonSerializer.Serialize(datos b guitarras))
         printfn "TOTAL %d" bajos.Length
     }
 
+/// An arrangement converted from its SNG (every difficulty level, chord templates, hand shapes) to XML.
+let private aXml (psarc: PSARC) (plataforma: Platform) (a: Arreglo) (destino: string) =
+    async {
+        let nombre = nombreManifiesto a
+        let sngRuta =
+            psarc.Manifest
+            |> List.find (fun f -> f.EndsWith ".sng" && Path.GetFileNameWithoutExtension(f: string) = nombre)
+        let! sng =
+            async {
+                use! s = psarc.GetEntryStream(sngRuta) |> Async.AwaitTask
+                return! SNG.fromStream s plataforma
+            }
+        let xml = Rocksmith2014.Conversion.ConvertInstrumental.sngToXml a.Atributos sng
+        xml.Save(destino)
+    }
+
+/// The guitar arrangements of a song into its folder: lead_RS2.xml, rhythm_RS2.xml and combo_RS2.xml (the main one
+/// of each kind the song has) and guitar.json (what was taken out and the arrangements left out). Returns the kinds
+/// written.
+let private extraerGuitarras (psarc: PSARC) (plataforma: Platform) (guitarras: Arreglo array) (b: Arreglo) (carpeta: string) =
+    async {
+        let principales, otras = guitarrasDe guitarras b.Id
+        let escritos = ResizeArray()
+        for g in principales do
+            let archivo = $"%s{g.Tipo}_RS2.xml"
+            do! aXml psarc plataforma g (Path.Combine(carpeta, archivo))
+            escritos.Add(g.Tipo)
+        let info =
+            {| key = b.Id
+               arrangements = principales |> Array.map (fun g -> {| datosGuitarra g with file = $"%s{g.Tipo}_RS2.xml" |})
+               others = otras |> Array.map datosGuitarra |}
+        File.WriteAllText(Path.Combine(carpeta, "guitar.json"), JsonSerializer.Serialize(info))
+        return List.ofSeq escritos
+    }
+
 /// For each chosen song (by its key, as --listar gives it), a folder with bass_RS2.xml (the arrangement
-/// converted from the SNG, every difficulty level), audio.ogg (the song audio) and info.json.
-/// "EXTRAIDA <folder>" or "ERROR <key> <message>" per song.
-let extraer (ruta: string) (salida: string) (claves: string list) =
+/// converted from the SNG, every difficulty level), audio.ogg (the song audio), info.json and its guitar
+/// arrangements (see extraerGuitarras). With soloGuitarra, only the guitar files: what is already there is left as
+/// it is. "EXTRAIDA <folder> guitar=lead,rhythm" or "ERROR <key> <message>" per song.
+let extraer (ruta: string) (salida: string) (claves: string list) (soloGuitarra: bool) =
     async {
         let plataforma = Platform.fromPackageFileName ruta
         use psarc = PSARC.OpenFile(ruta)
         let contenido = psarc.Manifest
-        let! bajos = leerBajos psarc
+        let! bajos, guitarras = leerArreglos psarc
         let elegidos = bajos |> Array.filter (fun b -> claves.IsEmpty || List.contains b.Id claves)
         let mutable bien = 0
         for b in elegidos do
             let! resultado =
                 async {
                     let carpeta = Directory.CreateDirectory(Path.Combine(salida, StringValidator.fileName b.Id)).FullName
-                    let nombre = Path.GetFileNameWithoutExtension(b.Manifiesto)
-                    let sngRuta =
-                        contenido |> List.find (fun f -> f.EndsWith ".sng" && Path.GetFileNameWithoutExtension(f: string) = nombre)
-                    let! sng =
-                        async {
-                            use! s = psarc.GetEntryStream(sngRuta) |> Async.AwaitTask
-                            return! SNG.fromStream s plataforma
-                        }
-                    let xml = Rocksmith2014.Conversion.ConvertInstrumental.sngToXml b.Atributos sng
-                    xml.Save(Path.Combine(carpeta, "bass_RS2.xml"))
-                    let banco =
-                        let bancos = contenido |> List.filter (fun f -> f.EndsWith ".bnk" && not (f.Contains "_preview"))
-                        if b.Banco <> "" then
-                            bancos |> List.tryFind (fun f -> f.EndsWith(b.Banco, StringComparison.OrdinalIgnoreCase))
-                        else
-                            None
-                        |> Option.orElse (bancos |> List.tryFind (fun f ->
-                            Path.GetFileNameWithoutExtension(f: string).Equals($"song_%s{b.Id}", StringComparison.OrdinalIgnoreCase)))
-                        |> Option.defaultWith (fun () -> failwith $"no sound bank for %s{b.Id}")
-                    let! idWem =
-                        async {
-                            use! s = psarc.GetEntryStream(banco) |> Async.AwaitTask
-                            return
-                                match SoundBank.readFileId s plataforma with
-                                | Ok id -> id
-                                | Error e -> failwith e
-                        }
-                    let wemRuta =
-                        contenido |> List.find (fun f -> f.EndsWith ".wem" && Path.GetFileNameWithoutExtension(f: string) = string idWem)
-                    let wem = Path.Combine(carpeta, "audio.wem")
-                    do! psarc.InflateFile(wemRuta, wem) |> Async.AwaitTask
-                    Rocksmith2014.Audio.Conversion.wemToOgg wem
-                    File.Delete wem
-                    File.WriteAllText(Path.Combine(carpeta, "info.json"), JsonSerializer.Serialize(datos b))
-                    return carpeta
+                    if not soloGuitarra then
+                        do! aXml psarc plataforma b (Path.Combine(carpeta, "bass_RS2.xml"))
+                        let banco =
+                            let bancos = contenido |> List.filter (fun f -> f.EndsWith ".bnk" && not (f.Contains "_preview"))
+                            if b.Banco <> "" then
+                                bancos |> List.tryFind (fun f -> f.EndsWith(b.Banco, StringComparison.OrdinalIgnoreCase))
+                            else
+                                None
+                            |> Option.orElse (bancos |> List.tryFind (fun f ->
+                                Path.GetFileNameWithoutExtension(f: string).Equals($"song_%s{b.Id}", StringComparison.OrdinalIgnoreCase)))
+                            |> Option.defaultWith (fun () -> failwith $"no sound bank for %s{b.Id}")
+                        let! idWem =
+                            async {
+                                use! s = psarc.GetEntryStream(banco) |> Async.AwaitTask
+                                return
+                                    match SoundBank.readFileId s plataforma with
+                                    | Ok id -> id
+                                    | Error e -> failwith e
+                            }
+                        let wemRuta =
+                            contenido |> List.find (fun f -> f.EndsWith ".wem" && Path.GetFileNameWithoutExtension(f: string) = string idWem)
+                        let wem = Path.Combine(carpeta, "audio.wem")
+                        do! psarc.InflateFile(wemRuta, wem) |> Async.AwaitTask
+                        Rocksmith2014.Audio.Conversion.wemToOgg wem
+                        File.Delete wem
+                        let d = datos b guitarras
+                        // info.json as before (the bench reads it), without the guitar lists (those go in guitar.json)
+                        File.WriteAllText(Path.Combine(carpeta, "info.json"),
+                                          JsonSerializer.Serialize({| key = d.key; dlc_key = d.dlc_key; artist = d.artist
+                                                                      title = d.title; album = d.album; year = d.year
+                                                                      tuning = d.tuning; cents = d.cents
+                                                                      song_length = d.song_length |}))
+                    let! tipos = extraerGuitarras psarc plataforma guitarras b carpeta
+                    return carpeta, tipos
                 }
                 |> Async.Catch
             match resultado with
-            | Choice1Of2 carpeta ->
+            | Choice1Of2 (carpeta, tipos) ->
                 bien <- bien + 1
-                printfn "EXTRAIDA %s" carpeta
+                printfn "EXTRAIDA %s guitar=%s" carpeta (String.Join(",", tipos))
             | Choice2Of2 ex ->
                 printfn "ERROR %s %s" b.Id (ex.Message.Replace('\n', ' '))
         printfn "TOTAL %d de %d" bien elegidos.Length
@@ -336,7 +442,7 @@ let main argv =
     Console.OutputEncoding <- Text.Encoding.UTF8
     let porDefecto =
         { Proyecto = ""; Salida = ""; Wwise = None; Plataformas = [ PC ]; GenerarDD = true; Autor = "cdlc-bajo"
-          Modo = "compilar"; Claves = [] }
+          Modo = "compilar"; Claves = []; SoloGuitarra = false }
     match leerArgs (List.ofArray argv) porDefecto with
     | Error e ->
         eprintfn "%s" e; uso (); 2
@@ -349,7 +455,7 @@ let main argv =
                 0
             elif String.IsNullOrWhiteSpace o.Salida then
                 eprintfn "Falta --salida CARPETA"; 2
-            elif extraer o.Proyecto o.Salida o.Claves |> Async.RunSynchronously then 0
+            elif extraer o.Proyecto o.Salida o.Claves o.SoloGuitarra |> Async.RunSynchronously then 0
             else 1
         with ex ->
             let rec raiz (e: exn) = if isNull e.InnerException then e else raiz e.InnerException

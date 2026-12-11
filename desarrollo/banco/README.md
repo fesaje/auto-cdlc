@@ -15,8 +15,8 @@ nothing is sent anywhere. This folder ships with the program since 0.7.
 ## Use (Windows)
 
 1. Close Rocksmith.
-2. Double-click **`preparar.bat`**. It finds `songs.psarc`, takes out the 20 bench songs (bass arrangement and
-   audio) and writes their references. Once is enough. If it doesn't find the game, drag the `songs.psarc`
+2. Double-click **`preparar.bat`**. It finds `songs.psarc`, takes out the 20 bench songs (bass arrangement, guitar
+   arrangements and audio) and writes their references. Once is enough. If it doesn't find the game, drag the `songs.psarc`
    file (in the game's folder) onto `preparar.bat`. The songs it found are listed in `datos/songs_found.txt`.
 3. Double-click **`medir.bat`**. It processes the 20 songs with the installed version (without building any
    `.psarc` and without sending anything: about 3–4 minutes per song) and prints the score table. The result
@@ -50,6 +50,8 @@ On Linux or macOS, the same from the program's folder: `uv run python desarrollo
 | `durations [OUTPUT] [--only]` (`duraciones.bat`) | B14 in seconds, on any run: the end of our notes against the official ones in the XML as it came out, and in the XML written again from `analisis.json` with `durations` off and on under several thresholds (`VARIANTES_DURACIONES`: cut 9–30 dB under the note, silence 40–50 dB, sustain from ½ or 2 beats, the easy levels' lengthening in the complete version...), no audio processed. The note ends come from each song's `duraciones.json` (every run made with 0.9.2 or later keeps it, whatever `durations` was) or, for a run made before with techniques (`medir_tecnicas.bat`), from its `contorno.npz`; without them only the variants that don't cut notes mean anything. It prints whether the criterion written before the data is met (close B14 without code) and, for `on`, whether the rule to turn it on holds. Needs `datos/extracted`. `--only`: just off and on as they are. Result in `datos/results/durations-<run>.json` |
 | `run --durations on` | The same with the notes cut by the bass loudness; the result is labelled `<version>-durations` |
 | `times OUTPUT [OTHER]` (`tiempos.bat`) | A5, no audio: seconds per phase of each song (MDX separation, Demucs separation, waiting for the beats, transcription, rest) with their mean and median, from a run folder or a result (`datos/results/<label>.json`, or just the label). Runs made with 0.9.2 or later save the phases (`fases_s`); older ones are estimated from their steps (MDX then includes the wait for the beats, and Demucs' transcription is taken to cost what MDX's did; marked `~`). It says how much faster a song could get at most if MDX or Demucs took no time. With a second run, it compares their means (CPU against GPU, say). `evaluate` also prints the TIME PER PHASE line |
+| `guitar OUTPUT [--file PATTERN] [--ref lead\|rhythm\|combo]` (`guitarra.bat`) | G1/G2, no audio: scores a guitar transcription (a Rocksmith guitar XML in each song folder; by default `*_guitar_RS2.xml`, the one auto-cdlc writes) against the official guitar arrangements: chords per beat and single notes (see "Guitar" below). Result in `datos/results/guitar-<folder>.json` |
+| `chords [OUTPUT] [--source mix,other] [--recognizer cnn,deepchroma]` (`acordes.bat`) | The chord baseline before G1, no new transcription code: madmom's chord recognizer (CNN and deep chroma, both with madmom) on the mix and on Demucs' "other" stem of each song, placed on the beat grid of a run (default: the latest) and scored like `guitar`, also at the recognizer's own times (`raw`) to see what the grid costs. Demucs takes 3–4 minutes per song the first time; the stems stay in `datos/stems`. Result in `datos/results/chords-<run>.json` |
 | `run --separation auto` (`medir_auto.bat`) | The same with automatic separation: MDX and Demucs, one kept per song (B8); the result is labelled `<version>-auto`. Takes about twice as long |
 | `evaluate [OUTPUT] [--label NAME]` | Scores an output folder that is already processed (default: the latest run) |
 | `compare A.json B.json` | Song by song, the difference between two results |
@@ -57,8 +59,10 @@ On Linux or macOS, the same from the program's folder: `uv run python desarrollo
 | `synthetic FOLDER` | References from the synthetic cases of `desarrollo/pruebas/sintetico.py` |
 | `idmt FOLDER [--notes]` | Fingering (and transcription) on IDMT-SMT-Bass-Single-Track; gives `fingering_ok` (classic) and `fingering_ok_hand` (B6) |
 
-`prepare` needs a cdlc-pack that can extract songs (0.7 or later). If the installed one can't, it downloads
-the latest build once into `datos/cdlc-pack`.
+`prepare` needs a cdlc-pack that can extract songs with their guitar arrangements (`--solo-guitarra`, since the guitar
+bench of 11-12-2026). If the installed one can't, it downloads the latest build into `datos/cdlc-pack`. Since the
+guitar bench, `prepare` also takes out each song's guitar arrangements (below); on a bench prepared before, running
+`preparar.bat` again adds them and leaves the bass, the audio and the references as they are.
 
 ## The 20 songs
 
@@ -112,6 +116,34 @@ its cent offset. When the tuning differs from the official one, `string_fret` is
 says so. Only the stretch the reference covers counts (from its
 first note to its last, one second either side).
 
+## Guitar (roadmap G1 and G2)
+
+The guitar can't be judged by playing it (the author has no guitar), so it is measured here, against the official
+guitar arrangements of the same songs. `prepare` takes them out next to the bass, in `datos/extracted/<key>/`:
+`lead_RS2.xml`, `rhythm_RS2.xml` and `combo_RS2.xml` (the main one of each kind the song has, with every difficulty
+level, chord templates and hand shapes) and `guitar.json` (what was taken out, and the arrangements left out: a
+song with two of the same kind keeps the main one, `represent`, and lists the rest).
+
+`guitar` and `chords` read the complete arrangement (each phrase's hardest level) of both sides, with each note as
+it sounds (tuning, capo: fret 0 with a capo is the capo's fret, cents), and score per beat of the official grid:
+
+| Column | What it measures |
+|---|---|
+| chord beats (`chord`) | Beats where the official chord arrangement (rhythm, else combo, else lead) holds a chord: a hand shape (its chord template, arpeggios too) or, outside hand shapes, a chord ringing (its sustain or until the next event, at most 2 s). Each beat takes what most of it holds (8 points per beat) |
+| chord label | From the sounding notes: root, kind (major, minor, fifth = root and fifth only, other = sus, octaves, clusters, with the bass note as root) and bass note. Added notes don't change a triad (Am7 is A minor: the triad on the bass note wins) |
+| `ch_root` | Share of the chord beats where ours holds a chord with the same root |
+| `ch_compat` | Same root and not major against minor (a fifth or an "other" takes either) |
+| `ch_type` | Same root and kind, the inversion left aside |
+| `ch_inv` | Same root, kind and bass note (the inversion counts) |
+| `ch_prec` | Of the beats where ours holds a chord, the share where the official holds that chord (root and kind) |
+| `mono_f` | F-measure of the single notes (onset within 50 ms and the same sounding pitch, as `notes_f` of the bass) against the official lead arrangement (else combo, else rhythm), only on the beats where the chord reference holds no chord; `mono_pc` the same with the octave left aside |
+| `score` | 100 × (chord beats × F of `ch_type` and `ch_prec` + single-note beats × `mono_f`) / (both); a part with no official notes (or fewer than 10 single notes) is left out |
+
+The total gives the mean score, the chord columns pooled over every chord beat of the bench, their medians per song
+and, for the 1.0 → 1.x gate, how many songs with chords on 20 % or more of their beats pass 80 % (`ch_type` and
+`ch_compat`). `desarrollo/pruebas/acordes.py all FOLDER` checks it all on a synthetic case with a known answer (the
+official combo against itself gives 100).
+
 ## IDMT-SMT-Bass-Single-Track
 
 [IDMT-SMT-Bass-Single-Track](https://zenodo.org/records/7544099) has 17 bass lines with string and fret
@@ -140,7 +172,7 @@ envía nada a ninguna parte. Esta carpeta viene con el programa desde la 0.7.
 
 1. Cierra Rocksmith.
 2. Haz doble clic en **`preparar.bat`**. Busca el `songs.psarc`, saca las 20 canciones del banco (arreglo de
-   bajo y audio) y escribe sus referencias. Basta con hacerlo una vez. Si no encuentra el juego, arrastra el
+   bajo, arreglos de guitarra y audio) y escribe sus referencias. Basta con hacerlo una vez. Si no encuentra el juego, arrastra el
    archivo `songs.psarc` (está en la carpeta del juego) encima de `preparar.bat`. Las canciones que encontró
    quedan en `datos/songs_found.txt`.
 3. Haz doble clic en **`medir.bat`**. Procesa las 20 canciones con la versión instalada (sin crear ningún
@@ -176,6 +208,8 @@ En Linux o macOS, lo mismo desde la carpeta del programa: `uv run python desarro
 | `durations [SALIDA] [--only]` (`duraciones.bat`) | B14 en segundos, sobre cualquier medida: el final de nuestras notas frente al de las oficiales en el XML tal como salió y en el XML reescrito desde `analisis.json` con `durations` apagado y encendido con varios umbrales (`VARIANTES_DURACIONES`: corte de 9 a 30 dB bajo la nota, silencio de 40 a 50 dB, sustain desde ½ o 2 tiempos, el alargado de los niveles fáciles en la versión completa...), sin procesar audio. Los finales de nota salen del `duraciones.json` de cada canción (toda medida hecha con la 0.9.2 o posterior lo guarda, sea cual sea `durations`) o, en una medida anterior con técnicas (`medir_tecnicas.bat`), de su `contorno.npz`; sin ellos solo valen las variantes que no cortan notas. Dice si se cumple el criterio escrito antes de ver los datos (cerrar B14 sin código) y, para `on`, si se cumple la regla para activarlo. Necesita `datos/extracted`. `--only`: solo off y on tal como están. Resultado en `datos/results/durations-<medida>.json` |
 | `run --durations on` | Lo mismo con las notas cortadas por la energía del bajo; el resultado se llama `<versión>-durations` |
 | `times SALIDA [OTRA]` (`tiempos.bat`) | A5, sin audio: segundos de cada fase de cada canción (separación MDX, separación Demucs, espera del pulso, transcripción, resto) con su media y mediana, de una carpeta de medida o de un resultado (`datos/results/<etiqueta>.json`, o solo la etiqueta). Las medidas hechas con la 0.9.2 o posterior guardan las fases (`fases_s`); las anteriores se estiman con sus pasos (el MDX lleva entonces la espera del pulso, y la transcripción de Demucs se toma igual que la de MDX; salen marcadas con `~`). Dice cuánto más rápida podría ir una canción como mucho si el MDX o Demucs no tardaran nada. Con una segunda medida, compara sus medias (CPU frente a GPU, por ejemplo). `evaluate` también da la línea del tiempo por fase |
+| `guitar SALIDA [--file PATRÓN] [--ref lead\|rhythm\|combo]` (`guitarra.bat`) | G1/G2, sin audio: puntúa una transcripción de guitarra (un XML de guitarra de Rocksmith en la carpeta de cada canción; por defecto `*_guitar_RS2.xml`, el que escribe auto-cdlc) frente a los arreglos de guitarra oficiales: acordes por pulso y notas sueltas (ver "Guitarra" abajo). Resultado en `datos/results/guitar-<carpeta>.json` |
+| `chords [SALIDA] [--source mix,other] [--recognizer cnn,deepchroma]` (`acordes.bat`) | La línea base de acordes antes de G1, sin código de transcripción nuevo: el reconocedor de acordes de madmom (CNN y deep chroma, los dos vienen con madmom) sobre la mezcla y sobre el stem "other" de Demucs de cada canción, colocado en la rejilla de pulsos de una medida (por defecto, la última) y puntuado como `guitar`, también en los tiempos del propio reconocedor (`raw`) para ver cuánto cuesta la rejilla. Demucs tarda 3–4 minutos por canción la primera vez; los stems se guardan en `datos/stems`. Resultado en `datos/results/chords-<medida>.json` |
 | `run --separation auto` (`medir_auto.bat`) | Lo mismo con separación automática: MDX y Demucs, y cada canción se queda con uno (B8); el resultado se llama `<versión>-auto`. Tarda el doble más o menos |
 | `evaluate [SALIDA] [--label NOMBRE]` | Puntúa una carpeta de salida ya procesada (por defecto, la última medida) |
 | `compare A.json B.json` | Canción a canción, la diferencia entre dos resultados |
@@ -183,8 +217,10 @@ En Linux o macOS, lo mismo desde la carpeta del programa: `uv run python desarro
 | `synthetic CARPETA` | Referencias desde los casos sintéticos de `desarrollo/pruebas/sintetico.py` |
 | `idmt CARPETA [--notes]` | Digitación (y transcripción) con IDMT-SMT-Bass-Single-Track; da `fingering_ok` (classic) y `fingering_ok_hand` (B6) |
 
-`prepare` necesita un cdlc-pack que sepa sacar canciones (0.7 o posterior). Si el instalado no sabe, descarga
-una vez la última versión en `datos/cdlc-pack`.
+`prepare` necesita un cdlc-pack que sepa sacar canciones con sus arreglos de guitarra (`--solo-guitarra`, desde el
+banco de guitarra del 11-12-2026). Si el instalado no sabe, descarga la última versión en `datos/cdlc-pack`. Desde el
+banco de guitarra, `prepare` saca también los arreglos de guitarra de cada canción (abajo); en un banco preparado
+antes, volver a ejecutar `preparar.bat` los añade y deja el bajo, el audio y las referencias como están.
 
 ### Las 20 canciones
 
@@ -237,6 +273,35 @@ las dobles cuerdas cuentan como una nota por cuerda. Los tonos se comparan como 
 más su desvío en cents. Cuando la afinación no es la oficial, `string_fret` sale cerca de 0 y la tabla lo
 dice. Solo cuenta el tramo que cubre la referencia (de su
 primera nota a la última, con un segundo de margen).
+
+### Guitarra (roadmap G1 y G2)
+
+La guitarra no se puede juzgar tocando (el autor no tiene guitarra), así que se mide aquí, frente a los arreglos de
+guitarra oficiales de las mismas canciones. `prepare` los saca junto al bajo, en `datos/extracted/<clave>/`:
+`lead_RS2.xml`, `rhythm_RS2.xml` y `combo_RS2.xml` (el principal de cada tipo que tenga la canción, con todos sus
+niveles de dificultad, plantillas de acorde y formas de mano) y `guitar.json` (lo que se sacó y los arreglos que se
+quedaron fuera: una canción con dos del mismo tipo se queda con el principal, `represent`, y apunta los demás).
+
+`guitar` y `chords` leen el arreglo completo (el nivel más difícil de cada frase) de los dos lados, con cada nota como
+suena (afinación, cejilla: el traste 0 con cejilla es el traste de la cejilla, cents), y puntúan por pulso de la
+rejilla oficial:
+
+| Columna | Qué mide |
+|---|---|
+| pulsos de acorde (`chord`) | Pulsos en los que el arreglo de acordes oficial (rhythm; si no hay, combo; si no, lead) tiene un acorde: una forma de mano (su plantilla, también los arpegios) o, fuera de las formas, un acorde que suena (su sustain o hasta el evento siguiente, 2 s como mucho). Cada pulso se queda con lo que suena en la mayor parte (8 puntos por pulso) |
+| etiqueta del acorde | Sale de las notas que suenan: fundamental, tipo (mayor, menor, quinta = solo fundamental y quinta, otros = sus, octavas, racimos, con el bajo como fundamental) y nota del bajo. Las notas añadidas no cambian una tríada (Am7 es La menor: gana la tríada sobre el bajo) |
+| `ch_root` | Parte de los pulsos de acorde en los que el nuestro tiene un acorde con la misma fundamental |
+| `ch_compat` | Misma fundamental y no mayor contra menor (una quinta u "otros" valen con cualquiera) |
+| `ch_type` | Misma fundamental y mismo tipo, sin tener en cuenta la inversión |
+| `ch_inv` | Misma fundamental, tipo y bajo (cuenta la inversión) |
+| `ch_prec` | De los pulsos en los que el nuestro tiene un acorde, la parte en la que el oficial tiene ese acorde (fundamental y tipo) |
+| `mono_f` | F de las notas sueltas (ataque a 50 ms y el mismo tono como suena, como `notes_f` del bajo) frente al arreglo lead oficial (si no hay, combo; si no, rhythm), solo en los pulsos en los que la referencia de acordes no tiene acorde; `mono_pc` lo mismo sin la octava |
+| `score` | 100 × (pulsos de acorde × F de `ch_type` y `ch_prec` + pulsos de notas sueltas × `mono_f`) / (los dos); la parte sin notas oficiales (o con menos de 10 notas sueltas) se deja fuera |
+
+El total da la media del score, las columnas de acordes sumando todos los pulsos de acorde del banco, sus medianas por
+canción y, para la puerta 1.0 → 1.x, cuántas canciones con acordes en el 20 % o más de sus pulsos pasan del 80 %
+(`ch_type` y `ch_compat`). `desarrollo/pruebas/acordes.py all CARPETA` lo comprueba todo con un caso sintético de
+respuesta conocida (el combo oficial frente a sí mismo da 100).
 
 ### IDMT-SMT-Bass-Single-Track
 

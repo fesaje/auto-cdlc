@@ -218,6 +218,7 @@ uv run python desarrollo/pruebas/sintetico.py FOLDER        # generates the case
 uv run python desarrollo/pruebas/evaluar.py FOLDER todo      # evaluates them
 uv run python desarrollo/pruebas/muertas.py all FOLDER       # dead notes (B3): rock, funk and reggae cases
 uv run python desarrollo/pruebas/duraciones.py all FOLDER    # note durations (B14): long, staccato and cut notes
+uv run python desarrollo/pruebas/acordes.py all FOLDER       # guitar chords (G1): strummed, power and sus chords, single notes
 ```
 
 Since 0.7 there is also the **evaluation bench** in `desarrollo/banco/` (roadmap B1, included in the
@@ -225,4 +226,7 @@ download): it takes 20 songs that come with Rocksmith 2014, with their official 
 audio, out of the game's `songs.psarc`, processes them and scores the result against the official
 arrangement (notes, string and fret, techniques, bars), with one number per song and a total. Everything
 stays on your computer. It also measures the fingering on the IDMT-SMT-Bass-Single-Track dataset. See
-`desarrollo/banco/README.md`.
+`desarrollo/banco/README.md`. Since 11-12-2026 it also takes out the official guitar arrangements (lead, rhythm,
+combo) and scores a guitar transcription against them: chords per beat (root and kind, with and without the
+inversion) and single notes (`banco.py guitar`), with madmom's chord recognizer as the baseline before the guitar
+transcription (`banco.py chords`); `desarrollo/pruebas/acordes.py` is its synthetic case.

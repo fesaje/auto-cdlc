@@ -15,4 +15,11 @@ líneas "AVISO <xml> <código> <problema> [segundo]"; como en DLC Builder, no im
 
 Uso directo:  cdlc-pack.exe proyecto.rs2dlc [--salida CARPETA] [--wwise RUTA\WwiseConsole.exe] [--mac] [--sin-dd]
 Banco de pruebas: cdlc-pack.exe --listar archivo.psarc
-                  cdlc-pack.exe --extraer archivo.psarc --salida CARPETA [--clave CLAVE ...]
+                  cdlc-pack.exe --extraer archivo.psarc --salida CARPETA [--clave CLAVE ...] [--solo-guitarra]
+
+--listar da una línea "CANCION {json}" por canción con bajo; desde el banco de guitarra el json lleva también
+"guitar" (el arreglo principal de cada tipo: lead, rhythm, combo) y "guitar_others" (los demás: alternativos o
+extra). --extraer deja en CARPETA\<clave>\ bass_RS2.xml, audio.ogg, info.json y, de guitarra, lead_RS2.xml,
+rhythm_RS2.xml y combo_RS2.xml (los que tenga la canción, con todos sus niveles, plantillas de acorde y formas) y
+guitar.json (lo que se sacó y los arreglos que se quedaron fuera). Con --solo-guitarra solo escribe los archivos
+de guitarra y deja lo demás como está.
