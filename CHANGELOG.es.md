@@ -7,7 +7,10 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **0.9.2** (sin publicar; roadmap 0.9, B3 y B14 como opciones apagadas, A5 medida primero):
+- **0.9.2** (roadmap 0.9, B3 y B14 como opciones apagadas, A5 medida primero; 11-12-2026):
+  - A5 medida: en la gráfica integrada de un portátil (DirectML) solo se acelera la separación MDX y la canción ahorra
+    un 1 % (el pulso tarda lo mismo), y Demucs no funciona ahí; con CUDA (GTX 1050 Ti) Demucs va un 81 % más rápido y
+    la canción un 31 %. Sin opción de GPU por ahora: anotado en el roadmap.
   - A5: **tiempo por fase**. El informe (línea TIEMPO POR FASE) y `diagnostico.json` (`fases_s`) dicen cuánto tardaron
     la separación MDX, la separación Demucs, el pulso (y cuánto de su tiempo suma, porque va a la vez que la
     separación), la transcripción y el resto. El banco da su media y mediana en sus canciones, y un comando `times`

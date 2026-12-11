@@ -7,7 +7,10 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **0.9.2** (unreleased; roadmap 0.9, B3 and B14 as options that are off, A5 measured first):
+- **0.9.2** (roadmap 0.9, B3 and B14 as options that are off, A5 measured first; 11-12-2026):
+  - A5 measured: on a laptop's integrated GPU (DirectML) only the MDX separation gets faster and a song saves 1 %
+    (the beats take as long), and Demucs doesn't run there; with CUDA (GTX 1050 Ti) Demucs is 81 % faster and a song
+    31 %. No GPU option for now: noted in the roadmap.
   - A5: **time per phase**. The report (TIME PER PHASE line) and `diagnostico.json` (`fases_s`) say how long the MDX
     separation, the Demucs separation, the beats (and how much of their time adds up, as they run alongside the
     separation), the transcription and the rest took. The bench prints their mean and median over its songs, and a
