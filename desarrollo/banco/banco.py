@@ -2745,6 +2745,18 @@ def cmd_guitar(a):
 RECONOCEDORES = ("cnn", "deepchroma")
 
 
+def wav_para_madmom(c, audio):
+    """madmom reads .wav by itself but needs ffmpeg in the PATH for anything else (the bench's .ogg, the .flac stems),
+    and on Windows it isn't there: the audio goes through auto-cdlc's own ffmpeg into a 44.1 kHz mono .wav in the temporary
+    folder (one per kind of input, replaced for every song)."""
+    import tempfile
+    destino = Path(tempfile.gettempdir()) / f"auto-cdlc-banco-madmom-{Path(audio).suffix.lstrip('.') or 'x'}.wav"
+    if destino.exists():
+        destino.unlink()
+    c.ffmpeg("-i", str(audio), "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le", str(destino))
+    return destino
+
+
 def acordes_madmom(wav, reconocedor="cnn"):
     """[(start, end, (root, kind, bass) or None)] from madmom's chord recognizer (major/minor and no chord): 'cnn' is
     the CNN features + CRF (Korzeniowski and Widmer, 2016), 'deepchroma' the deep chroma + CRF (Korzeniowski and
@@ -2929,7 +2941,7 @@ def cmd_chords(a):
                 if isinstance(guardado, dict) and guardado.get("fingerprint") == ref.get("fingerprint") and "segments" in guardado:
                     seg = [(x[0], x[1], tuple(x[2]) if x[2] else None) for x in guardado["segments"]]
                 else:
-                    seg = acordes_madmom(wav, rec)
+                    seg = acordes_madmom(wav_para_madmom(c, wav), rec)
                     cache.write_text(json.dumps({"fingerprint": ref.get("fingerprint"), "segments": seg}))
                 for modo, evs in (("grid", eventos_en_rejilla(seg, beats)), ("raw", eventos_crudos(seg, beats))):
                     nombre = f"{fuente}-{rec}-{modo}"
