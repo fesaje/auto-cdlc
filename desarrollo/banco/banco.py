@@ -2972,6 +2972,252 @@ def cmd_chords(a):
     print(f"-> {salida}")
 
 
+# ---------------------------------------------------------------- G1 rules on madmom's chords (no audio processing)
+# The variants and what keeps each rule on were written on 12-12-2026, before seeing any bench data (see G1_PARAMS in
+# auto_cdlc.py and the roadmap, G1). 'madmom' is madmom as it is (the baseline, written with real shapes); 'rule' is
+# the G1 rule as it is in the program (rule 1 + rule 2); the 'fifths ...' variants are rule 1 alone, the 'rule ...'
+# variants change rule 2 on top of rule 1 as it is.
+VARIANTES_G1 = [
+    ("madmom", {"quintas": False, "notas": False}),
+    ("fifths", {"notas": False}),
+    ("rule", {}),
+    ("notes only", {"quintas": False}),
+    ("fifths third<0.25", {"notas": False, "tercera_max": 0.25}),
+    ("fifths third<0.5", {"notas": False, "tercera_max": 0.5}),
+    ("fifths third<0.7", {"notas": False, "tercera_max": 0.7}),
+    ("fifths sat>=-10", {"notas": False, "saturada_db": -10.0}),
+    ("fifths sat>=-18", {"notas": False, "saturada_db": -18.0}),
+    ("fifths no sat", {"notas": False, "saturada_db": None}),
+    ("fifths per beat", {"notas": False, "quinta_por": "pulso"}),
+    ("rule fit<0.35", {"ajuste_min": 0.35}),
+    ("rule fit<0.55", {"ajuste_min": 0.55}),
+    ("rule no fit", {"ajuste_min": None}),
+    ("rule change>0.05", {"cambio_max": 0.05}),
+    ("rule change>0.12", {"cambio_max": 0.12}),
+    ("rule change>0.25", {"cambio_max": 0.25}),
+    ("rule no change", {"cambio_max": None}),
+    ("rule per beat", {"suavizar": "pulso"}),
+    ("rule two bars", {"suavizar": "dos_compases"}),
+]
+PUERTA_G1_QUINTAS = {"tipo_sube": 0.05, "perdidas_mayor_menor": 0.10, "cancion_baja": 0.10}
+PUERTA_G1_NOTAS = {"prec_sube": 0.10, "tipo_baja": 0.03}
+PUERTA_1X = {"mediana": 0.75, "parte_70": 2 / 3, "tipo_sumado": 0.521}
+
+
+def xml_guitarra_banco(ruta, plantillas, acordes, formas, beats, fin, offsets):
+    """A minimal Rocksmith guitar XML (one level) with auto-cdlc's G1 events (eventos_guitarra_acordes), in song
+    time: what the guitar score reads (the program writes the same music into the song's own skeleton)."""
+    L = ['<?xml version="1.0" encoding="UTF-8"?>', '<song version="8">', '  <title>G1 rules</title>',
+         '  <arrangement>Combo</arrangement>', '  <capo>0</capo>',
+         '  <tuning ' + " ".join(f'string{i}="{o}"' for i, o in enumerate(offsets)) + ' />',
+         f'  <songLength>{fin:.3f}</songLength>', f'  <ebeats count="{len(beats)}">']
+    L += [f'    <ebeat time="{t:.3f}" measure="1" />' if m else f'    <ebeat time="{t:.3f}" />' for t, m in beats]
+    L += ['  </ebeats>', '  <phrases count="1">', '    <phrase maxDifficulty="0" name="default" />', '  </phrases>',
+          '  <phraseIterations count="1">', f'    <phraseIteration time="{beats[0][0] if beats else 0:.3f}" phraseId="0" />',
+          '  </phraseIterations>', f'  <chordTemplates count="{len(plantillas)}">']
+    for nombre, _, trastes, dedos in plantillas:
+        L.append(f'    <chordTemplate chordName="{nombre}" displayName="{nombre}" '
+                 + " ".join(f'fret{i}="{x}"' for i, x in enumerate(trastes) if x >= 0) + " "
+                 + " ".join(f'finger{i}="{x}"' for i, x in enumerate(dedos) if x >= 0) + " />")
+    L += ['  </chordTemplates>', '  <levels count="1">', '    <level difficulty="0">', '      <notes count="0" />',
+          f'      <chords count="{len(acordes)}">']
+    L += [f'        <chord time="{t:.3f}" chordId="{cid}" />' for t, cid, _ in acordes]
+    L += ['      </chords>', f'      <handShapes count="{len(formas)}">']
+    L += [f'        <handShape chordId="{cid}" startTime="{a:.3f}" endTime="{b:.3f}" />' for cid, a, b in formas]
+    L += ['      </handShapes>', '    </level>', '  </levels>', '</song>']
+    Path(ruta).write_text("\n".join(L) + "\n", encoding="utf-8")
+
+
+def pulsos_del_bajo(xml, pad):
+    """[(time in song time, starts a bar)] of a bass XML's ebeats."""
+    return [(round(float(b.get("time")) - pad, 4), b.get("measure") is not None)
+            for b in _hijos(ET.parse(xml).getroot(), "ebeats")]
+
+
+def senal_banco(c, audio):
+    """The bench song's audio (the time of madmom's segments) at 22050 Hz mono: soundfile reads .ogg; if it can't,
+    through auto-cdlc's ffmpeg."""
+    import librosa
+    try:
+        y, _ = librosa.load(str(audio), sr=22050, mono=True)
+    except Exception:
+        y, _ = librosa.load(str(wav_para_madmom(c, audio)), sr=22050, mono=True)
+    return y
+
+
+def resumen_g1(filas, puerta):
+    """Pooled columns over the gate songs (official chords on 20 %+ of their beats; the same songs for every variant)."""
+    fs = [f for f in filas if f["song"] in puerta]
+    n = sum(f["chord_beats"] for f in fs)
+    ne = sum(f["est_chord_beats"] for f in fs)
+    pool = lambda k: sum((f.get(k) or 0) * f["chord_beats"] for f in fs) / n if n else 0.0
+    prec = sum((f.get("ch_prec") or 0) * f["est_chord_beats"] for f in fs) / ne if ne else 0.0
+    tipo = pool("ch_type")
+    tipos = [f.get("ch_type") or 0 for f in fs]
+    return {"songs": len(fs), "chord_beats": n, "est_chord_beats": ne, "ch_root": round(pool("ch_root"), 4),
+            "ch_compat": round(pool("ch_compat"), 4), "ch_type": round(tipo, 4), "ch_prec": round(prec, 4),
+            "ch_f": round(2 * tipo * prec / (tipo + prec), 4) if tipo + prec else 0.0,
+            "median_ch_type": round(float(np.median(tipos)), 4) if tipos else None,
+            "type_over_70": sum(1 for x in tipos if x > 0.7),
+            "gate": bool(tipos) and float(np.median(tipos)) >= PUERTA_1X["mediana"]
+            and sum(1 for x in tipos if x > 0.7) >= PUERTA_1X["parte_70"] * len(tipos) and tipo >= PUERTA_1X["tipo_sumado"]}
+
+
+def cmd_chordrules(a):
+    """G1: the guitar chords as auto-cdlc writes them (--guitar chords), rewritten without processing audio on a bench run:
+    madmom's segments saved by 'chords' (datos/guitar/chords-<run>/<song>/<source>-cnn.json) on the run's beat grid, the
+    G1 rules as they are and their variants (VARIANTES_G1), real chord shapes in the run's tuning, scored with the guitar
+    score. The rules' measures (chroma of the mix on each beat, the mix's distortion) are read from the bench audio once
+    and kept next to the segments (<source>-g1.json): seconds per song, no separation and no madmom."""
+    c = auto_cdlc()
+    if not a.output:
+        hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if (DATOS / "guitar" / f"chords-{d.name}").is_dir()),
+                         key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
+        if not hechas_:
+            raise SystemExit("No run with madmom's chords yet: run acordes.bat first (banco.py chords).")
+        a.output = str(hechas_[-1])
+    origen = DATOS / "guitar" / f"chords-{Path(a.output).name}"
+    if not origen.is_dir():
+        raise SystemExit(f"No {origen}: run acordes.bat on {a.output} first (banco.py chords).")
+    destino = DATOS / "guitar" / f"chordrules-{Path(a.output).name}"
+    elegidas = [v for v in VARIANTES_G1 if not a.only or v[0] in ("madmom", "fifths", "rule", "notes only")]
+    pares = {nombre: [] for nombre, _ in elegidas}
+    cuentas = {nombre: {} for nombre, _ in elegidas}
+    for r in sorted((DATOS / "references").glob("*.json")):
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        if not guitarras_oficiales(ref):
+            continue
+        carpeta = buscar_carpeta(ref, a.output)
+        d = origen / nombre_archivo(ref["song"])
+        cache = d / f"{a.source}-cnn.json"
+        audio = DATOS / "audio" / f"{nombre_archivo(ref['song'])}.ogg"
+        if carpeta is None or not cache.exists() or not audio.exists():
+            print(f"  (left out: {ref['song']}: " + ("no song folder in the run" if carpeta is None else
+                  "no madmom segments" if not cache.exists() else "no audio") + ")")
+            continue
+        seg = [(x[0], x[1], tuple(x[2][:2]) if x[2] else None) for x in json.loads(cache.read_text())["segments"]]
+        _, xml, diag = carpeta_cancion(carpeta)
+        pad = silencio_inicial(carpeta, diag)
+        pulsos = [p for p in pulsos_del_bajo(xml, pad) if p[0] >= -0.5]
+        beats = [t for t, _ in pulsos]
+        compas, n = [], -1
+        for _, m in pulsos:
+            n += bool(m)
+            compas.append(max(n, 0))
+        tun = ET.parse(xml).getroot().find("tuning")
+        offsets = c.afinacion_guitarra([int(tun.get(f"string{i}", 0)) for i in range(4)] if tun is not None else [0] * 4)
+        etiquetas = c.acorde_por_pulso(seg, beats)
+        guardado_r = d / f"{a.source}-g1.json"
+        rasgos = None
+        if guardado_r.exists():
+            g = json.loads(guardado_r.read_text())
+            if g.get("beats") == [round(b, 3) for b in beats] and g.get("fingerprint") == ref.get("fingerprint"):
+                rasgos = g["rasgos"]
+        if rasgos is None:
+            fuente = audio if a.source == "mix" else DATOS / "stems" / f"{audio.stem}_other.flac"
+            rasgos = c.rasgos_acordes(senal_banco(c, fuente), 22050, beats, etiquetas)
+            guardado_r.write_text(json.dumps({"fingerprint": ref.get("fingerprint"), "beats": [round(b, 3) for b in beats],
+                                              "rasgos": rasgos}))
+        destino_c = destino / nombre_archivo(ref["song"])
+        destino_c.mkdir(parents=True, exist_ok=True)
+        fin = beats[-1] + 2.0 if beats else 0.0
+        for nombre, params in elegidas:
+            dec, c1 = c.decidir_acordes(etiquetas, rasgos, compas[:-1], params)
+            plantillas, acordes, formas, _, c2 = c.eventos_guitarra_acordes(beats, dec, offsets)
+            ruta = destino_c / f"{nombre.replace(' ', '_').replace('<', 'lt').replace('>', 'gt').replace('=', '')}_RS2.xml"
+            xml_guitarra_banco(ruta, plantillas, acordes, formas, pulsos, fin, offsets)
+            pares[nombre].append((ref, ruta, 0.0))
+            cuentas[nombre][ref["song"]] = {**c1, **c2, "saturacion_db": (rasgos.get("saturacion") or {}).get(
+                "agudos_vs_graves_db")}
+        print(f"  {ref['song']}: mix distortion {(rasgos.get('saturacion') or {}).get('agudos_vs_graves_db')} dB, "
+              f"fifths {cuentas['fifths'][ref['song']]['quintas_pulsos'] if 'fifths' in cuentas else '-'} beats, "
+              f"single-note beats {cuentas['rule'][ref['song']]['notas'] if 'rule' in cuentas else '-'}", flush=True)
+    if not pares["madmom"]:
+        raise SystemExit("No song to score.")
+    # per-beat rows (official and ours) to count the major/minor beats rule 1 loses
+    resultados, por_pulso = {}, {}
+    for nombre, _ in elegidas:
+        filas = []
+        for ref, xml, pad in pares[nombre]:
+            ga, gn, ta, tn = referencias_guitarra(ref, a.ref)
+            m = medir_guitarra(ga, gn, leer_guitarra(xml, pad))
+            por_pulso.setdefault(nombre, {})[ref["song"]] = (m.pop("_ref"), m.pop("_est"))
+            filas.append({"song": ref["song"], "refs": ta if ta == tn else f"{ta[:3]}+{tn[:3]}", **m,
+                          "counts": cuentas[nombre].get(ref["song"])})
+        resultados[nombre] = filas
+    base = resultados["madmom"]
+    puerta = {f["song"] for f in base if f["chord_beats"] and f["chord_beats"] >= 0.2 * f["beats"]}
+    resumen = {n: resumen_g1(f, puerta) for n, f in resultados.items()}
+
+    def perdidas_mm(nombre):
+        """Share of the official major/minor beats that madmom got right (root and kind) and the variant gets wrong."""
+        bien = mal = 0
+        for cancion in puerta:
+            ref_, est0 = por_pulso["madmom"][cancion]
+            _, est1 = por_pulso[nombre][cancion]
+            for r, e0, e1 in zip(ref_, est0, est1):
+                if _es_acorde(r) and r[1] in ("maj", "min") and _es_acorde(e0) and e0[:2] == r[:2]:
+                    bien += 1
+                    mal += not (_es_acorde(e1) and e1[:2] == r[:2])
+        return mal / bien if bien else 0.0
+
+    tipo_de = lambda nombre: {f["song"]: f.get("ch_type") or 0 for f in resultados[nombre]}
+    tabla_guitarra([f for f in resultados["rule"] if True], totales_guitarra(resultados["rule"]),
+                   "G1 rule as it is (--guitar chords) against the official arrangements")
+    print(f"\nPer song (songs of the gate marked *): ch_type madmom -> fifths -> rule, chord beats ours/official, "
+          f"fifth beats written / right")
+    t0, t1, t2 = tipo_de("madmom"), tipo_de("fifths"), tipo_de("rule")
+    for f in resultados["rule"]:
+        s = f["song"]
+        ref_, est = por_pulso["fifths"][s]
+        q = sum(1 for e in est if _es_acorde(e) and e[1] == "5")
+        qb = sum(1 for r, e in zip(ref_, est) if _es_acorde(e) and e[1] == "5" and _es_acorde(r) and r[:2] == e[:2])
+        cnt = cuentas["rule"][s]
+        print(f"  {'*' if s in puerta else ' '} {s[:42]:42} {t0[s]:.3f} -> {t1[s]:.3f} -> {t2[s]:.3f}   "
+              f"{f['est_chord_beats']:>4}/{f['chord_beats']:<4}  fifths {q:>4}/{qb:<4}  distortion "
+              f"{cnt['saturacion_db']} dB")
+    print(f"\nPooled over the {len(puerta)} gate songs (official chords on 20 %+ of their beats; "
+          f"{resumen['madmom']['chord_beats']} chord beats):")
+    print(f"{'variant':22} {'root':>6} {'compat':>6} {'type':>6} {'prec':>6} {'F':>6} {'med.type':>8} {'>70%':>5} "
+          f"{'d.type':>7} {'d.prec':>7} {'lost m/m':>8} {'ours':>6} gate")
+    for nombre, _ in elegidas:
+        r = resumen[nombre]
+        print(f"{nombre:22} {r['ch_root']:6.3f} {r['ch_compat']:6.3f} {r['ch_type']:6.3f} {r['ch_prec']:6.3f} "
+              f"{r['ch_f']:6.3f} {r['median_ch_type']:8.3f} {r['type_over_70']:>2}/{r['songs']:<2} "
+              f"{100 * (r['ch_type'] - resumen['madmom']['ch_type']):+7.1f} "
+              f"{100 * (r['ch_prec'] - resumen['madmom']['ch_prec']):+7.1f} {100 * perdidas_mm(nombre):7.1f}% "
+              f"{r['est_chord_beats']:>6} {'yes' if r['gate'] else 'no'}")
+    print(f"\nGate 1.0 -> 1.x (accepted 12-12-2026): median ch_type >= {PUERTA_1X['mediana']:.0%}, 2 of every 3 songs "
+          f"over 70 %, pooled ch_type >= {PUERTA_1X['tipo_sumado']:.1%} (madmom baseline 42.1 % + 10).")
+    # the two decisions, as written before the data
+    q, m = resumen["fifths"], resumen["madmom"]
+    baja = [s for s in puerta if t0[s] - t1[s] > PUERTA_G1_QUINTAS["cancion_baja"]]
+    ok1 = (q["ch_type"] - m["ch_type"] >= PUERTA_G1_QUINTAS["tipo_sube"]
+           and perdidas_mm("fifths") <= PUERTA_G1_QUINTAS["perdidas_mayor_menor"] and not baja)
+    print(f"\nRule 1 (fifth against triad), written before the data: ch_type +{PUERTA_G1_QUINTAS['tipo_sube']:.0%} or more "
+          f"over madmom ({100 * (q['ch_type'] - m['ch_type']):+.1f}), major/minor beats lost <= "
+          f"{PUERTA_G1_QUINTAS['perdidas_mayor_menor']:.0%} ({100 * perdidas_mm('fifths'):.1f} %), no gate song down "
+          f"more than {PUERTA_G1_QUINTAS['cancion_baja']:.0%} ({', '.join(baja) or 'none'}) -> "
+          + ("STAYS ON" if ok1 else "GOES OFF"))
+    b1 = q if ok1 else m
+    sin1 = "rule" if ok1 else "notes only"
+    r2 = resumen[sin1]
+    ok2 = (r2["ch_prec"] - b1["ch_prec"] >= PUERTA_G1_NOTAS["prec_sube"]
+           and b1["ch_type"] - r2["ch_type"] <= PUERTA_G1_NOTAS["tipo_baja"] and r2["ch_f"] > b1["ch_f"])
+    print(f"Rule 2 (chord or single notes), on top of rule 1 as decided ({'on' if ok1 else 'off'}): ch_prec "
+          f"+{PUERTA_G1_NOTAS['prec_sube']:.0%} or more ({100 * (r2['ch_prec'] - b1['ch_prec']):+.1f}), ch_type down "
+          f"<= {PUERTA_G1_NOTAS['tipo_baja']:.0%} ({100 * (b1['ch_type'] - r2['ch_type']):+.1f}), F up "
+          f"({b1['ch_f']:.3f} -> {r2['ch_f']:.3f}) -> " + ("STAYS ON" if ok2 else "GOES OFF"))
+    print("Only the variants as they are decide (a variant that passes is a ceiling fitted to these songs).")
+    salida = DATOS / "results" / f"{a.label or 'chordrules-' + Path(a.output).name}.json"
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({"output": str(a.output), "source": a.source,
+        "params": c.G1_PARAMS, "gate_songs": sorted(puerta), "summary": resumen,
+        "rule1_on": ok1, "rule2_on": ok2, "variants": {n: f for n, f in resultados.items()}},
+        ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    print(f"-> {salida}")
+
+
 def main():
     ap = argparse.ArgumentParser(description="auto-cdlc evaluation bench (roadmap B1)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -3032,6 +3278,14 @@ def main():
     s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
     s.add_argument("--quiet", action="store_true", help="only the per-song table of the grid variants")
     s.add_argument("--label", help="name of the result (default: chords-<run>)")
+    s = sub.add_parser("chordrules", help="G1: the guitar chords as auto-cdlc writes them (--guitar chords), with the G1 "
+                                          "rules and variants, from the madmom segments 'chords' saved (no separation, no madmom)")
+    s.add_argument("output", nargs="?", help="the bench run whose grid 'chords' used (default: the latest with chords)")
+    s.add_argument("--source", default="mix", choices=["mix", "other"], help="madmom's segments on the mix (default) "
+                   "or on Demucs' 'other' stem")
+    s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
+    s.add_argument("--only", action="store_true", help="only madmom, fifths, notes only and the rule (no variants)")
+    s.add_argument("--label", help="name of the result (default: chordrules-<run>)")
     s = sub.add_parser("idmt", help="fingering (and with --notes, transcription) on IDMT-SMT-Bass-Single-Track")
     s.add_argument("folder")
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")
@@ -3072,7 +3326,8 @@ def main():
     {"reference": cmd_reference, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
      "idmt": cmd_idmt, "fingering": cmd_fingering, "prepare": cmd_prepare, "run": cmd_run,
      "techniques": cmd_techniques, "sections": cmd_sections, "dd": cmd_dd, "mutes": cmd_mutes,
-     "durations": cmd_durations, "times": cmd_times, "guitar": cmd_guitar, "chords": cmd_chords}[a.cmd](a)
+     "durations": cmd_durations, "times": cmd_times, "guitar": cmd_guitar, "chords": cmd_chords,
+     "chordrules": cmd_chordrules}[a.cmd](a)
 
 
 if __name__ == "__main__":

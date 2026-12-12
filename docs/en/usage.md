@@ -343,6 +343,25 @@ same with C, an A minor arpeggio in eighths and an A minor pentatonic line at th
 like the bass (E flat stays E flat, Drop D stays Drop D), with a clean tone, and DLC Builder's generator makes its
 difficulty levels. It stays when the song is regenerated with other options; `--guitar no` removes it.
 
+### Guitar chords (roadmap G1, experimental)
+
+`--regenerate "output\Artist - Title" --guitar chords` puts the **chords of the song's guitar** in that same Combo
+arrangement instead of the test part. It is the first step of the guitar transcription and it is experimental: it is
+measured against the official guitar arrangements of the bench, not checked by ear, and guitarists' opinions are
+welcome.
+
+- madmom's chord recognizer listens to the whole mix (about a minute the first time; it is kept in `acordes.json`, so
+  later regenerations take seconds) and every beat of the song gets the chord that covers most of it.
+- madmom only knows major and minor chords. When the mix sounds distorted and a chord's third is weak, it is written
+  as a **fifth** (power chord).
+- Beats where the guitar seems to play single notes rather than chords (the chord's notes are a small part of what
+  sounds, or the notes keep changing inside the beat) are **left empty**: the single-note parts come later (roadmap G2).
+- Each chord gets a real shape in the song's tuning — open, barre on the 6th string or on the 5th — with its fingers,
+  chosen so the hand moves little, and one hand shape for each run of the same chord. One strum (down) on each beat.
+
+`--guitar test` goes back to the test part and `--guitar no` removes the guitar. The guitar stays through other
+regenerations (`--tone`, `--dd`…).
+
 ### The no-bass version
 
 With `no_bass_version = yes` (or `--no-bass-version yes` for one batch), each song also gets a second

@@ -213,6 +213,27 @@ iminashi (licencia MIT):
 2. empaqueta el `.psarc` con los mismos ajustes que el *Build Release* de DLC Builder;
 3. reabre el paquete para verificar lo que ha quedado dentro (niveles, frases, notas, letra).
 
+### Acordes de la guitarra (`--guitar chords`, experimental, roadmap G1)
+
+Con `--regenerate … --guitar chords` va un arreglo de guitarra Combo en el mismo `.psarc`, montado sobre los pulsos,
+compases y frases del XML del bajo:
+
+1. El reconocedor de acordes de madmom (rasgos CNN y un CRF; mayor, menor o sin acorde) sobre la mezcla de la canción,
+   una vez por canción (`acordes.json`); cada pulso se queda con el acorde que ocupa la mayor parte de él.
+2. **Quinta o tríada.** La saturación de la mezcla se mide como la del tono del bajo (`rasgos_saturacion`: agudos frente
+   a graves en toda la mezcla). Si está saturada, cada tramo del mismo acorde cuya tercera es débil en el croma del
+   registro de la guitarra (Do3–Do7) pasa a quinta.
+3. **Acorde o notas sueltas.** En cada pulso, cuánto de ese croma cae en las notas del acorde y cuánto cambia dentro
+   del pulso, cada cosa como la mediana del compás: poco ajuste o mucho cambio es notas sueltas, y el pulso se deja
+   vacío (las notas sueltas llegan con G2).
+4. **Formas.** Para cada acorde, las formas que lo hacen sonar en la afinación de la canción (formas abiertas, cejillas
+   con forma de Mi y de La, quintas en la 6.ª o en la 5.ª; comprobadas leyendo las notas que suenan), con sus dedos;
+   un Viterbi sobre los tramos de acordes las elige para que la mano quede abajo y se mueva poco. Una forma de mano y
+   un ancla por tramo, un rasgueo hacia abajo en cada pulso. El generador de DLC Builder hace los niveles.
+
+Los umbrales y lo que deja activada cada regla se escribieron antes de mirar el banco (`G1_PARAMS`); `banco.py
+chordrules` los mide frente a los arreglos de guitarra oficiales.
+
 ## Banco de pruebas
 
 En `desarrollo/pruebas/` (en el repositorio, no en el paquete de descarga) hay un generador de canciones sintéticas con la solución conocida y un evaluador. El

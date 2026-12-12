@@ -202,6 +202,27 @@ licence):
 2. it packages the `.psarc` with the same settings as DLC Builder's *Build Release*;
 3. it reopens the package to check what ended up inside (levels, phrases, notes, lyrics).
 
+### Guitar chords (`--guitar chords`, experimental, roadmap G1)
+
+With `--regenerate … --guitar chords` a Combo guitar arrangement goes into the same `.psarc`, built on the bass XML's
+beats, bars and phrases:
+
+1. madmom's chord recognizer (CNN features and a CRF; major, minor or no chord) on the song's mix, once per song
+   (`acordes.json`); each beat gets the chord that covers most of it.
+2. **Fifth or triad.** The mix's distortion is measured like the bass tone's (`rasgos_saturacion`: highs against lows
+   over the whole mix). If it is distorted, each run of the same chord whose third is weak in the chroma of the guitar
+   register (C3–C7) becomes a fifth.
+3. **Chord or single notes.** For each beat, how much of that chroma falls on the chord's notes and how much it
+   changes inside the beat, each as the median of the bar: little fit or a lot of change means single notes, and the
+   beat is left empty (single notes come with G2).
+4. **Shapes.** For each chord, the shapes that sound it in the song's tuning (open shapes, E- and A-shape barres, power
+   chords on the 6th or 5th string; checked by reading back the notes they sound), with fingers; a Viterbi over the
+   runs of chords picks them so that the hand stays low and moves little. One hand shape and one anchor per run, a
+   down strum on each beat. DLC Builder's generator makes the difficulty levels.
+
+The thresholds and what keeps each rule on were written before looking at the bench (`G1_PARAMS`); `banco.py
+chordrules` measures them against the official guitar arrangements.
+
 ## Test bench
 
 `desarrollo/pruebas/` (in the repository, not in the download package) contains a generator of synthetic songs with a known answer, and an evaluator. The generator

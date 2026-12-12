@@ -357,6 +357,28 @@ menor en corcheas y una línea de pentatónica de La menor en el traste 5. La gu
 bemol sigue en Mi bemol, Drop D en Drop D), con un tono limpio, y el generador de DLC Builder hace sus niveles de
 dificultad. Se queda al regenerar la canción con otras opciones; `--guitar no` la quita.
 
+### Acordes de la guitarra (roadmap G1, experimental)
+
+`--regenerate "output\Artista - Título" --guitar chords` pone en ese mismo arreglo Combo los **acordes de la guitarra de
+la canción** en vez de la parte de prueba. Es el primer paso de la transcripción de guitarra y es experimental: se mide
+frente a los arreglos de guitarra oficiales del banco, no se ha comprobado de oído, y las opiniones de guitarristas son
+bienvenidas.
+
+- El reconocedor de acordes de madmom escucha la mezcla entera (alrededor de un minuto la primera vez; se guarda en
+  `acordes.json`, así que las regeneraciones siguientes tardan segundos) y cada pulso de la canción se queda con el
+  acorde que ocupa la mayor parte de él.
+- madmom solo conoce acordes mayores y menores. Cuando la mezcla suena saturada y la tercera del acorde es débil, se
+  escribe como **quinta** (power chord).
+- Los pulsos en los que la guitarra parece tocar notas sueltas en vez de acordes (las notas del acorde son poca parte
+  de lo que suena, o las notas cambian dentro del pulso) se **dejan vacíos**: las partes de notas sueltas llegan más
+  adelante (roadmap G2).
+- Cada acorde lleva una forma de verdad en la afinación de la canción —abierta, con cejilla en la 6.ª o en la 5.ª—,
+  con sus dedos, elegida para que la mano se mueva poco, y una forma de mano por cada tramo del mismo acorde. Un
+  rasgueo (hacia abajo) en cada pulso.
+
+`--guitar test` vuelve a la parte de prueba y `--guitar no` quita la guitarra. La guitarra se queda al regenerar con
+otras opciones (`--tone`, `--dd`…).
+
 ### La versión sin bajo
 
 Con `no_bass_version = yes` (o `--no-bass-version yes` para una tanda), cada canción trae además un segundo

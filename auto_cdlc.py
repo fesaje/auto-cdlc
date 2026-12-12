@@ -2904,11 +2904,14 @@ def tono_oficial(artista=None, titulo=None, nombre=None):
     return json.loads(d), T("oficial", "official") + f" {tipo}: {ar} - {ti} ({nom})"
 
 
-def rasgos_saturacion(bajo_wav):
+def rasgos_saturacion(bajo_wav=None, y=None):
     """Medidas del stem de bajo para estimar si va saturado. EXPERIMENTAL: el separador se queda con poco
-    de los armónicos de la distorsión, así que solo se apuntan en el diagnóstico (para calibrar)."""
+    de los armónicos de la distorsión, así que solo se apuntan en el diagnóstico (para calibrar). G1 las usa sobre
+    la mezcla entera (y: la señal ya cargada a 22050 Hz)."""
     import librosa
-    y, sr = librosa.load(str(bajo_wav), sr=22050, mono=True)
+    sr = 22050
+    if y is None:
+        y, sr = librosa.load(str(bajo_wav), sr=22050, mono=True)
     S = np.abs(librosa.stft(y, n_fft=4096, hop_length=512)) ** 2
     f = librosa.fft_frequencies(sr=sr, n_fft=4096)
     rdb = 10 * np.log10(S.sum(0) + 1e-12)
@@ -4393,10 +4396,12 @@ def eventos_guitarra_prueba(compases_t):
     return acordes, notas, formas, anclas
 
 
-def escribir_xml_guitarra_prueba(xml_bajo, ruta):
-    """Writes the guitar test arrangement (Combo) from the song's bass XML: the same beats, bars, sections, phrases
-    and events, so it lines up with the bass. One difficulty level: cdlc-pack (DLC Builder) generates the levels.
-    Returns the number of chords, notes and hand shapes written."""
+def base_xml_guitarra(xml_bajo):
+    """The guitar arrangement's skeleton from the song's bass XML: the same beats, bars, sections, phrases and events, so
+    it lines up with the bass; Combo, tuned like the bass (afinacion_guitarra), one difficulty level (cdlc-pack, with
+    DLC Builder's generator, makes the levels) and no hero levels. Returns (tree, root, bars, beats, offsets): bars
+    [(start, end, beats in the bar)] from the first phrase after COUNT to the END phrase, beats [(time, starts a bar)]
+    inside that span."""
     import xml.etree.ElementTree as ET
     arbol = ET.parse(xml_bajo)
     raiz = arbol.getroot()
@@ -4410,7 +4415,6 @@ def escribir_xml_guitarra_prueba(xml_bajo, ruta):
         props.set(k, "0")
     props.set("represent", "1")
     props.set("standardTuning", str(int(all(o == 0 for o in offsets))))
-    props.set("openChords", "1")
     props.set("pathRhythm", "1")
     # phrases with one level (the levels come from DLC Builder's generator) and no hero levels
     for ph in raiz.find("phrases"):
@@ -4431,19 +4435,26 @@ def escribir_xml_guitarra_prueba(xml_bajo, ruta):
         t0, t1 = beats[a][0], beats[b][0]
         if t0 >= t_musica - 1e-3 and t1 <= t_end + 1e-3:
             compases_t.append((t0, t1, b - a))
-    acordes, notas, formas, anclas = eventos_guitarra_prueba(compases_t)
-    # chord templates
+    dentro = [(t, m) for t, m in beats if t_musica - 1e-3 <= t <= t_end + 1e-3]
+    return arbol, raiz, compases_t, dentro, offsets
+
+
+def rellenar_xml_guitarra(arbol, raiz, ruta, plantillas, acordes, notas, formas, anclas):
+    """Writes the guitar music into the skeleton of base_xml_guitarra and saves it. plantillas [(chordName,
+    displayName, frets[6], fingers[6])] (-1 = not played / no finger), acordes [(time, template, first in its hand
+    shape?)], notas [(time, string, fret)], formas [(template, start, end)], anclas [(time, fret)]."""
+    import xml.etree.ElementTree as ET
     ct = raiz.find("chordTemplates")
     for c in list(ct):
         ct.remove(c)
-    for nombre, mostrar, trastes, dedos in ACORDES_PRUEBA:
+    for nombre, mostrar, trastes, dedos in plantillas:
         e = ET.SubElement(ct, "chordTemplate", chordName=nombre, displayName=mostrar)
         for i in range(6):
             if dedos[i] >= 0:
                 e.set(f"finger{i}", str(dedos[i]))
             if trastes[i] >= 0:
                 e.set(f"fret{i}", str(trastes[i]))
-    ct.set("count", str(len(ACORDES_PRUEBA)))
+    ct.set("count", str(len(plantillas)))
     niveles = raiz.find("levels")
     for nv in list(niveles):
         niveles.remove(nv)
@@ -4456,7 +4467,7 @@ def escribir_xml_guitarra_prueba(xml_bajo, ruta):
     for t, cid, primero in acordes:
         c = ET.SubElement(ec, "chord", time=f"{t:.3f}", chordId=str(cid), strum="down")
         if primero:          # the shape is drawn whole the first time; the repeats inside it are "high density"
-            for i, f in enumerate(ACORDES_PRUEBA[cid][2]):
+            for i, f in enumerate(plantillas[cid][2]):
                 if f >= 0:
                     ET.SubElement(c, "chordNote", time=f"{t:.3f}", string=str(i), fret=str(f))
         else:
@@ -4470,6 +4481,15 @@ def escribir_xml_guitarra_prueba(xml_bajo, ruta):
         ET.SubElement(eh, "handShape", chordId=str(cid), startTime=f"{t0:.3f}", endTime=f"{t1:.3f}")
     ET.indent(arbol, "  ")
     arbol.write(ruta, encoding="UTF-8", xml_declaration=True)
+
+
+def escribir_xml_guitarra_prueba(xml_bajo, ruta):
+    """Writes the guitar test arrangement (Combo, G0) from the song's bass XML. Returns the number of chords, notes
+    and hand shapes written."""
+    arbol, raiz, compases_t, _, _ = base_xml_guitarra(xml_bajo)
+    raiz.find("arrangementProperties").set("openChords", "1")
+    acordes, notas, formas, anclas = eventos_guitarra_prueba(compases_t)
+    rellenar_xml_guitarra(arbol, raiz, ruta, ACORDES_PRUEBA, acordes, notas, formas, anclas)
     return {"acordes": len(acordes), "notas": len(notas), "formas": len(formas), "compases": len(compases_t)}
 
 
@@ -4481,10 +4501,11 @@ def arreglo_guitarra(proyecto):
     return None
 
 
-def poner_guitarra(proyecto_path, quitar=False):
-    """Adds the guitar test arrangement to a processed song's project (rewriting its XML from the bass XML) or,
-    with quitar, removes it. Called again by every regeneration while the song has a guitar XML, since the bass
-    project is written from scratch. Returns the counts of the written XML, or None."""
+def poner_guitarra(proyecto_path, quitar=False, modo="test"):
+    """Adds the guitar arrangement to a processed song's project (rewriting its XML from the bass XML) or, with
+    quitar, removes it. modo: "test", the hand-made test part (G0), or "chords", madmom's chords with the G1 rules.
+    Called again by every regeneration while the song has a guitar XML, since the bass project is written from
+    scratch. Returns the counts of the written XML, or None."""
     import json, zlib
     proyecto_path = Path(proyecto_path)
     carpeta, nombre = proyecto_path.parent, proyecto_path.stem
@@ -4497,9 +4518,16 @@ def poner_guitarra(proyecto_path, quitar=False):
     if quitar:
         if xml_g.exists():
             xml_g.unlink()
+        if (carpeta / SUFIJO_ACORDES).exists():
+            _anotar_modo_guitarra(carpeta, None)
     else:
         bajo = next(a["Fields"][0] for a in pr["Arrangements"] if a["Case"] == "Instrumental")
-        cuenta = escribir_xml_guitarra_prueba(carpeta / bajo["XML"], xml_g)
+        if modo == "chords":
+            cuenta = escribir_xml_guitarra_acordes(carpeta / bajo["XML"], xml_g, carpeta, nombre)
+        else:
+            cuenta = escribir_xml_guitarra_prueba(carpeta / bajo["XML"], xml_g)
+        if modo == "chords" or (carpeta / SUFIJO_ACORDES).exists():
+            _anotar_modo_guitarra(carpeta, modo)
         s = zlib.crc32((pr["DLCKey"] + "guitarra").encode())
         _, pid = _ids(pr["DLCKey"] + "guitarra")
         guitarra = {**bajo, "XML": xml_g.name, "Name": 1, "RouteMask": 2, "Priority": 0, "BassPicked": False,
@@ -4542,6 +4570,469 @@ def comprobar_guitarra(proyecto_path):
     if any(float(e.get("time")) >= fin for e in list(nivel.find("notes")) + list(nivel.find("chords"))):
         problemas.append(T("guitarra: notas más allá del final", "guitar: notes after the end"))
     return problemas
+
+
+# ---------------- guitar chords (roadmap G1, step 1) ----------------
+# --regenerate "output\..." --guitar chords: madmom's chord recognizer (CNN features + CRF, major/minor, already a
+# dependency) on the song's mix, put on the song's beat grid (the bass XML's beats: one chord per beat, the one that
+# covers most of it), then two rules on top (G1_PARAMS) and real chord shapes, written as the Combo arrangement in the
+# same .psarc. Experimental and off by default: only with --regenerate. The single-note parts (riffs, melodies, solos)
+# are G2: the beats this step gives to single notes get nothing yet.
+#
+# The two rules and the results that keep them on were written on 12-12-2026, BEFORE any bench data (roadmap, G1):
+#  1. Fifth against triad. madmom only knows major and minor, and 49 % of the official chord beats are fifths or
+#     "other". A run of the same chord (consecutive beats) becomes a fifth (root and fifth, power chord) when the song
+#     is distorted (rasgos_saturacion on the whole mix: highs 800-5000 Hz against lows 40-300 Hz, 'agudos_vs_graves_db'
+#     >= saturada_db) and the run's third is weak: in the chroma of the guitar register (C3-C7) averaged over the run,
+#     max(minor third, major third) / max(root, fifth) < tercera_max. A distorted power chord makes its own major third
+#     (the root's 5th harmonic), so the threshold is not 0.
+#     Stays on if, on the bench (songs with chords on 20 %+ of their beats), the pooled ch_type gains >= 5 points over
+#     madmom as it is on the same grid, at most 10 % of the major/minor beats madmom got right are lost, and no such song
+#     loses more than 10 points of ch_type.
+#  2. Chord or single notes per beat. Two measures from the same chroma, for each beat: 'ajuste', the share of the
+#     beat's chroma on the chord's tones (root, the chord's third, fifth; random notes give about 25 %), and 'cambio',
+#     the mean change of the chroma between frames 4 apart (~93 ms) inside the beat (1 - cosine; a held chord changes
+#     little, a line of notes changes with every note). Both are smoothed as the median of the beat's bar. The beat is
+#     single notes (no chord written) when ajuste < ajuste_min or cambio > cambio_max. cambio_max was first 0.25; the
+#     synthetic case (desarrollo/pruebas/acordes.py, before any bench data) showed the measure's scale is smaller (held
+#     chords 0.03-0.06, a line of eighths 0.04-0.17, median 0.13), so it went to 0.08; 0.25 stays as a bench variant.
+#     Stays on if, on top of rule 1 (as decided), the pooled ch_prec gains >= 10 points, the pooled ch_type loses at
+#     most 3 points, and the F of the two (pooled) goes up.
+G1_PARAMS = {"saturada_db": -14.0, "tercera_max": 0.35, "quinta_por": "tramo", "quintas": True,
+             "ajuste_min": 0.45, "cambio_max": 0.08, "suavizar": "compas", "notas": True}
+G1_FMIN = 130.81            # C3: the chroma of the guitar register leaves most of the bass's fundamentals out
+G1_OCTAVAS = 4
+G1_HOP = 512                # at 22050 Hz: 23 ms
+G1_SALTO = 4                # frames apart for 'cambio' (~93 ms)
+SUFIJO_ACORDES = "acordes.json"
+NOMBRES_NOTA_G = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
+
+def acordes_madmom_cnn(audio):
+    """[(start, end, (root, 'maj'|'min') or None)] from madmom's CNN chord recognizer (the best variant of the bench's
+    baseline, 12-12-2026). madmom reads .wav by itself but needs ffmpeg in the PATH for anything else, so the audio goes
+    through our ffmpeg to a 44.1 kHz mono .wav first."""
+    from madmom.features.chords import CNNChordFeatureProcessor, CRFChordRecognitionProcessor
+    tmp = Path(tempfile.mkdtemp(prefix="auto-cdlc-acordes-"))
+    try:
+        wav = tmp / "mezcla.wav"
+        ffmpeg("-i", str(audio), "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le", str(wav))
+        seg = CRFChordRecognitionProcessor()(CNNChordFeatureProcessor()(str(wav)))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    out = []
+    for ini, fin, lab in seg:
+        e = None
+        if lab not in ("N", "X") and ":" in lab:
+            raiz, q = lab.split(":")
+            raiz = {"Db": "C#", "Eb": "D#", "Gb": "F#", "Ab": "G#", "Bb": "A#"}.get(raiz, raiz)
+            e = (NOMBRES_NOTA_G.index(raiz), "min" if q.startswith("min") else "maj")
+        out.append((round(float(ini), 4), round(float(fin), 4), e))
+    return out
+
+
+def acorde_por_pulso(segmentos, beats):
+    """The chord of each beat [beats[i], beats[i+1]): the segment that covers most of it (None: no chord)."""
+    out = []
+    for a, b in zip(beats[:-1], beats[1:]):
+        votos = {}
+        for ini, fin, e in segmentos:
+            solape = min(b, fin) - max(a, ini)
+            if solape > 0:
+                votos[e] = votos.get(e, 0) + solape
+        out.append(max(votos.items(), key=lambda kv: kv[1])[0] if votos else None)
+    return out
+
+
+def croma_guitarra(y, sr):
+    """Chroma (magnitudes, not normalized) of the guitar register, G1_OCTAVAS octaves from G1_FMIN, one frame every
+    G1_HOP samples. Returns (chroma 12 x frames, frame times)."""
+    import librosa
+    C = np.abs(librosa.cqt(y, sr=sr, hop_length=G1_HOP, fmin=G1_FMIN, n_bins=12 * 3 * G1_OCTAVAS, bins_per_octave=36))
+    # fold the 3 bins per semitone and the octaves into 12 pitch classes, starting at C
+    C = C.reshape(G1_OCTAVAS * 12, 3, -1).sum(1)
+    croma = C.reshape(G1_OCTAVAS, 12, -1).sum(0)
+    return croma, librosa.frames_to_time(np.arange(croma.shape[1]), sr=sr, hop_length=G1_HOP)
+
+
+def rasgos_acordes(y, sr, beats, etiquetas):
+    """What the G1 rules look at, for each beat [beats[i], beats[i+1]) with the chord etiquetas[i] (or None):
+    'croma' (12 values, the beat's mean chroma), 'ajuste' and 'cambio' (see the block comment), and for the song
+    'saturacion' (rasgos_saturacion's measures on the whole mix)."""
+    croma, tt = croma_guitarra(y, sr)
+    por_pulso = []
+    for (a, b), e in zip(zip(beats[:-1], beats[1:]), etiquetas):
+        i0, i1 = np.searchsorted(tt, a), np.searchsorted(tt, b)
+        bloque = croma[:, i0:max(i1, i0 + 1)]
+        media = bloque.mean(1) if bloque.size else np.zeros(12)
+        ajuste = None
+        if e is not None and media.sum() > 0:
+            r = e[0]
+            tonos = {r, (r + (3 if e[1] == "min" else 4)) % 12, (r + 7) % 12}
+            ajuste = float(sum(media[k] for k in tonos) / media.sum())
+        cambio = None
+        if bloque.shape[1] > G1_SALTO:
+            n = bloque / (np.linalg.norm(bloque, axis=0, keepdims=True) + 1e-12)
+            cambio = float(np.mean(1 - (n[:, G1_SALTO:] * n[:, :-G1_SALTO]).sum(0)))
+        por_pulso.append({"croma": [round(float(x), 5) for x in media],
+                          "ajuste": None if ajuste is None else round(ajuste, 4),
+                          "cambio": None if cambio is None else round(cambio, 4)})
+    return {"pulsos": por_pulso, "saturacion": rasgos_saturacion_senal(y, sr)}
+
+
+def rasgos_saturacion_senal(y, sr):
+    """rasgos_saturacion on a signal already loaded (the whole mix, for the guitar)."""
+    if sr != 22050:
+        import librosa
+        y = librosa.resample(y, orig_sr=sr, target_sr=22050)
+    return rasgos_saturacion(y=y)
+
+
+def tercera_relativa(croma):
+    """max(minor third, major third) / max(root, fifth) of a chroma for each possible root (12 values)."""
+    c = np.asarray(croma, dtype=float)
+    return [float(max(c[(r + 3) % 12], c[(r + 4) % 12]) / (max(c[r], c[(r + 7) % 12]) + 1e-12)) for r in range(12)]
+
+
+def decidir_acordes(etiquetas, rasgos, compas_de_pulso, params=None):
+    """The G1 rules on madmom's chord per beat. etiquetas [(root, 'maj'|'min') or None] per beat, rasgos from
+    rasgos_acordes, compas_de_pulso [bar number of each beat]. Returns (labels per beat: (root, 'maj'|'min'|'5') or
+    None, counts)."""
+    p = {**G1_PARAMS, **(params or {})}
+    n = len(etiquetas)
+    out = list(etiquetas)
+    cuenta = {"pulsos": n, "madmom": sum(e is not None for e in etiquetas), "quintas_pulsos": 0, "notas": 0}
+    pulsos = rasgos["pulsos"]
+    # 1. fifth against triad, per run of the same chord (quinta_por = "tramo") or per beat ("pulso")
+    sat = (rasgos.get("saturacion") or {}).get("agudos_vs_graves_db")
+    saturada = p["saturada_db"] is None or (sat is not None and sat >= p["saturada_db"])
+    if p["quintas"] and saturada:
+        i = 0
+        while i < n:
+            j = i
+            while p["quinta_por"] == "tramo" and j + 1 < n and etiquetas[j + 1] == etiquetas[i]:
+                j += 1
+            e = etiquetas[i]
+            if e is not None:
+                c = np.mean([pulsos[k]["croma"] for k in range(i, j + 1)], axis=0)
+                if tercera_relativa(c)[e[0]] < p["tercera_max"]:
+                    for k in range(i, j + 1):
+                        out[k] = (e[0], "5")
+                    cuenta["quintas_pulsos"] += j - i + 1
+            i = j + 1
+    # 2. chord or single notes per beat, smoothed over the beat's bar (or not, or over two bars)
+    if p["notas"]:
+        def suave(clave):
+            v = [pulsos[k][clave] for k in range(n)]
+            if p["suavizar"] in (None, "pulso"):
+                return v
+            ancho = 2 if p["suavizar"] == "dos_compases" else 1
+            grupos = {}
+            for k in range(n):
+                if v[k] is not None:
+                    grupos.setdefault(compas_de_pulso[k] // ancho, []).append(v[k])
+            return [float(np.median(grupos[compas_de_pulso[k] // ancho])) if compas_de_pulso[k] // ancho in grupos
+                    else None for k in range(n)]
+        aj, ca = suave("ajuste"), suave("cambio")
+        for k in range(n):
+            if out[k] is None:
+                continue
+            if (p["ajuste_min"] is not None and aj[k] is not None and aj[k] < p["ajuste_min"]) or \
+                    (p["cambio_max"] is not None and ca[k] is not None and ca[k] > p["cambio_max"]):
+                out[k] = None
+                cuenta["notas"] += 1
+    cuenta["pulsos_acorde"] = sum(e is not None for e in out)
+    return out, cuenta
+
+
+# ---- chord shapes (G1, step 4): open, barre on the 6th string or on the 5th, in the song's tuning
+GUITARRA_ABIERTAS = [40, 45, 50, 55, 59, 64]      # E2 A2 D3 G3 B3 E4
+# movable shapes: (kind, name, root string, interval from the root on each string or None, fingers in E standard)
+FORMAS_MOVILES = [
+    ("maj", "cejilla6", 0, [0, 7, 12, 16, 19, 24], [1, 3, 4, 2, 1, 1]),
+    ("min", "cejilla6", 0, [0, 7, 12, 15, 19, 24], [1, 3, 4, 1, 1, 1]),
+    ("maj", "cejilla5", 1, [None, 0, 7, 12, 16, 19], [-1, 1, 3, 3, 3, 1]),
+    ("min", "cejilla5", 1, [None, 0, 7, 12, 15, 19], [-1, 1, 3, 4, 2, 1]),
+    ("5", "quinta6", 0, [0, 7, 12, None, None, None], [1, 3, 4, -1, -1, -1]),
+    ("5", "quinta5", 1, [None, 0, 7, 12, None, None], [-1, 1, 3, 4, -1, -1]),
+]
+# open shapes: frets and fingers in E standard; in another tuning they sound what they sound (checked by etiqueta)
+FORMAS_ABIERTAS = [
+    ([0, 2, 2, 1, 0, 0], [-1, 2, 3, 1, -1, -1]), ([-1, 0, 2, 2, 2, 0], [-1, -1, 1, 2, 3, -1]),
+    ([-1, -1, 0, 2, 3, 2], [-1, -1, -1, 1, 3, 2]), ([3, 2, 0, 0, 0, 3], [2, 1, -1, -1, -1, 3]),
+    ([-1, 3, 2, 0, 1, 0], [-1, 3, 2, -1, 1, -1]),                                          # E A D G C
+    ([0, 2, 2, 0, 0, 0], [-1, 2, 3, -1, -1, -1]), ([-1, 0, 2, 2, 1, 0], [-1, -1, 2, 3, 1, -1]),
+    ([-1, -1, 0, 2, 3, 1], [-1, -1, -1, 2, 3, 1]),                                         # Em Am Dm
+    ([0, 2, 2, -1, -1, -1], [-1, 1, 2, -1, -1, -1]), ([-1, 0, 2, 2, -1, -1], [-1, -1, 1, 2, -1, -1]),
+    ([-1, -1, 0, 2, 3, -1], [-1, -1, -1, 1, 3, -1]), ([0, 0, 0, -1, -1, -1], [-1, -1, -1, -1, -1, -1]),  # E5 A5 D5, drop
+]
+INTERVALOS_G = {"maj": (0, 4, 7), "min": (0, 3, 7)}
+
+
+def etiqueta_acorde(alturas):
+    """(root, kind, bass) of sounding MIDI pitches as pitch classes: kind 'maj', 'min', '5' (root and fifth only) or
+    'other'. The same reading as the guitar bench (banco.py etiqueta_acorde), so what we write reads back as meant."""
+    if not alturas:
+        return None
+    bajo = min(alturas) % 12
+    pcs = {p % 12 for p in alturas}
+    if len(pcs) == 2:
+        a, b = sorted(pcs, key=lambda x: (x - bajo) % 12)
+        iv = (b - a) % 12
+        if iv in (5, 7):
+            return (a if iv == 7 else b, "5", bajo)
+        if a == bajo and iv in (3, 4):
+            return (a, "min" if iv == 3 else "maj", bajo)
+    cand = [(r, q) for r in range(12) for q, ivs in INTERVALOS_G.items() if all((r + i) % 12 in pcs for i in ivs)]
+    if cand:
+        cand.sort(key=lambda rq: (rq[0] != bajo, len(pcs) - 3, rq[0], rq[1]))
+        return (cand[0][0], cand[0][1], bajo)
+    return (bajo, "other", bajo)
+
+
+def dedos_genericos(trastes):
+    """Fingers for frets that don't keep a template's E-standard layout (drop tunings): the lowest fret with the index
+    (a barre if it holds several strings), then the next fingers by fret; None if more than 4 fingers are needed or
+    a finger would be more than one fret behind its place."""
+    pisadas = sorted((f, s) for s, f in enumerate(trastes) if f > 0)
+    dedos = [-1] * 6
+    if not pisadas:
+        return dedos
+    m = pisadas[0][0]
+    siguiente = 2
+    for f, s in pisadas:
+        if f == m:
+            dedos[s] = 1
+            continue
+        mismos = [x for x in pisadas if x[0] == f]
+        if len(mismos) >= 3:                       # a small barre with one finger
+            d = max(siguiente, f - m + 1)
+            for _, s2 in mismos:
+                dedos[s2] = d
+            siguiente = d + 1
+            if d > 4:
+                return None
+            continue
+        if dedos[s] >= 0:
+            continue
+        d = max(siguiente, f - m + 1)
+        if d > 4:
+            return None
+        dedos[s] = d
+        siguiente = d + 1
+    return dedos
+
+
+def formas_posibles(raiz, tipo, offsets):
+    """Shapes that sound (root, kind) on a guitar with these 6 tuning offsets: [(frets, fingers, shape name, base
+    fret)], open shapes first. A movable shape is tried with its root on the 6th or 5th string at frets 0-14; it needs
+    all frets >= 0 and the fretted ones within 4 frets."""
+    abiertas = [b + o for b, o in zip(GUITARRA_ABIERTAS, offsets)]
+    out, vistas = [], set()
+    for trastes, dedos in FORMAS_ABIERTAS:
+        alturas = [abiertas[s] + f for s, f in enumerate(trastes) if f >= 0]
+        e = etiqueta_acorde(alturas)
+        if e and e[0] == raiz and e[1] == tipo and e[2] == raiz and tuple(trastes) not in vistas:
+            if not any(f > 0 for f in trastes) and tipo != "5":
+                continue
+            vistas.add(tuple(trastes))
+            out.append((list(trastes), list(dedos), "abierta", 0))
+    for q, nombre, cuerda, ivs, dedos_std in FORMAS_MOVILES:
+        if q != tipo:
+            continue
+        f0 = (raiz - abiertas[cuerda]) % 12
+        for f_raiz in (f0, f0 + 12):
+            if f_raiz > 14:
+                continue
+            base = abiertas[cuerda] + f_raiz
+            trastes = [-1 if iv is None else base + iv - abiertas[s] for s, iv in enumerate(ivs)]
+            if any(iv is not None and f < 0 for iv, f in zip(ivs, trastes)):
+                continue
+            pisadas = [f for f in trastes if f > 0]
+            if pisadas and max(pisadas) - min(pisadas) > 3:
+                continue
+            if tuple(trastes) in vistas:
+                continue
+            # the template's fingers if the shape keeps its E-standard layout; else work them out
+            std = [-1 if iv is None else GUITARRA_ABIERTAS[cuerda] + ((raiz - GUITARRA_ABIERTAS[cuerda]) % 12)
+                   + iv - GUITARRA_ABIERTAS[s] for s, iv in enumerate(ivs)]
+            rel = lambda tt: [None if f < 0 else f - min(x for x in tt if x >= 0) for f in tt]
+            dedos = list(dedos_std) if rel(std) == rel(trastes) and min(pisadas or [0]) > 0 else dedos_genericos(trastes)
+            if dedos is None:
+                continue
+            dedos = [-1 if f <= 0 else d for f, d in zip(trastes, dedos)]
+            e = etiqueta_acorde([abiertas[s] + f for s, f in enumerate(trastes) if f >= 0])
+            if not e or e[:2] != (raiz, tipo):
+                continue
+            vistas.add(tuple(trastes))
+            out.append((trastes, dedos, nombre if pisadas else "abierta", min(pisadas) if pisadas else 0))
+    return out
+
+
+def coste_forma(forma):
+    trastes, _, nombre, base = forma
+    return 0.08 * base + {"abierta": 0.0, "quinta6": 0.1, "quinta5": 0.1}.get(nombre, 0.4)
+
+
+def elegir_formas(tramos, offsets):
+    """One shape for each run of the same chord [(root, kind)], with a Viterbi over the runs: the shape's own cost
+    (higher frets and barres cost more, open shapes nothing) and moving the hand between runs (0.15 per fret)."""
+    cands = [formas_posibles(r, q, offsets) or [None] for r, q in tramos]
+    if not tramos:
+        return []
+    costes = [[0.0 if f is None else coste_forma(f) for f in cands[0]]]
+    atras = [[None] * len(cands[0])]
+    for k in range(1, len(tramos)):
+        fila, at = [], []
+        for f in cands[k]:
+            base = 0 if f is None else f[3]
+            mejor = min(range(len(cands[k - 1])), key=lambda j: costes[-1][j] + 0.15 * abs(
+                base - (0 if cands[k - 1][j] is None else cands[k - 1][j][3])))
+            prev = cands[k - 1][mejor]
+            fila.append(costes[-1][mejor] + 0.15 * abs(base - (0 if prev is None else prev[3]))
+                        + (0.0 if f is None else coste_forma(f)))
+            at.append(mejor)
+        costes.append(fila)
+        atras.append(at)
+    j = min(range(len(costes[-1])), key=lambda x: costes[-1][x])
+    elegidas = []
+    for k in range(len(tramos) - 1, -1, -1):
+        elegidas.append(cands[k][j])
+        j = atras[k][j] if atras[k][j] is not None else 0
+    return elegidas[::-1]
+
+
+def nombre_acorde_g(raiz, tipo):
+    return NOMBRES_NOTA_G[raiz] + {"maj": "", "min": "m", "5": "5"}[tipo]
+
+
+def eventos_guitarra_acordes(pulsos, etiquetas, offsets):
+    """Chords, hand shapes and anchors from one label per beat (None: nothing). pulsos: the beat times, one more than
+    etiquetas (the end of the last beat). A strum (down) on every beat with a chord; one hand shape per run of the same
+    chord, with its shape (elegir_formas); an anchor at the start of every hand shape. Returns (templates, chords,
+    shapes, anchors, counts)."""
+    tramos = []
+    for k, e in enumerate(etiquetas):
+        if e is None:
+            continue
+        if tramos and tramos[-1][2] == k - 1 and tramos[-1][0] == e:
+            tramos[-1][2] = k
+        else:
+            tramos.append([e, k, k])
+    elegidas = elegir_formas([t[0] for t in tramos], offsets)
+    plantillas, ids = [], {}
+    acordes, formas, anclas = [], [], []
+    cuenta = {"tramos": len(tramos), "sin_forma": 0, "abiertas": 0, "cejillas": 0, "quintas": 0}
+    for (e, k0, k1), forma in zip(tramos, elegidas):
+        if forma is None:
+            cuenta["sin_forma"] += 1
+            continue
+        trastes, dedos, nombre, base = forma
+        clave = (e, tuple(trastes))
+        if clave not in ids:
+            ids[clave] = len(plantillas)
+            plantillas.append((nombre_acorde_g(*e), nombre_acorde_g(*e), trastes, dedos))
+        cid = ids[clave]
+        cuenta["quintas" if e[1] == "5" else "abiertas" if nombre == "abierta" else "cejillas"] += 1
+        t0, t1 = pulsos[k0], pulsos[k1 + 1]
+        paso = (pulsos[k1 + 1] - pulsos[k1])
+        for k in range(k0, k1 + 1):
+            acordes.append((pulsos[k], cid, k == k0))
+        formas.append((cid, t0, t1 - min(0.05, paso / 4)))
+        anclas.append((t0, max(1, base)))
+    cuenta["acordes"] = len(acordes)
+    cuenta["plantillas"] = len(plantillas)
+    return plantillas, acordes, formas, anclas, cuenta
+
+
+def analizar_acordes(carpeta, nombre, beats):
+    """madmom's segments for the song's mix (<name>.ogg, in the arrangement's time) and the G1 measures on the beats,
+    kept in acordes.json (madmom runs once per song: about a minute; the measures, a few seconds, are made again when
+    the beats change). Returns (segments, rasgos)."""
+    import json, librosa
+    ogg = carpeta / f"{nombre}.ogg"
+    ruta = carpeta / SUFIJO_ACORDES
+    guardado = {}
+    if ruta.exists():
+        try:
+            guardado = json.loads(ruta.read_text(encoding="utf-8"))
+        except Exception:
+            guardado = {}
+    huella = [ogg.stat().st_size, int(ogg.stat().st_mtime)]
+    if guardado.get("huella") == huella and guardado.get("segmentos") is not None:
+        seg = [(a, b, tuple(e) if e else None) for a, b, e in guardado["segmentos"]]
+    else:
+        log(T("  Acordes de la guitarra (madmom, alrededor de un minuto)...",
+              "  Guitar chords (madmom, about a minute)..."))
+        seg = acordes_madmom_cnn(ogg)
+        guardado = {"huella": huella, "segmentos": seg}
+    clave_beats = [round(b, 3) for b in beats]
+    if guardado.get("beats") == clave_beats and guardado.get("rasgos"):
+        rasgos = guardado["rasgos"]
+    else:
+        y, sr = librosa.load(str(ogg), sr=22050, mono=True)
+        rasgos = rasgos_acordes(y, sr, beats, acorde_por_pulso(seg, beats))
+        guardado.update(beats=clave_beats, rasgos=rasgos)
+    guardado.setdefault("modo", "chords")
+    ruta.write_text(json.dumps(guardado, ensure_ascii=False), encoding="utf-8")
+    return seg, rasgos
+
+
+def escribir_xml_guitarra_acordes(xml_bajo, ruta, carpeta, nombre, params=None):
+    """G1: writes the guitar chords (Combo) from the song's bass XML and its mix. Returns the counts."""
+    arbol, raiz, compases_t, dentro, offsets = base_xml_guitarra(xml_bajo)
+    beats = [t for t, _ in dentro]
+    compas = []
+    n = -1
+    for _, m in dentro:
+        n += bool(m)
+        compas.append(max(n, 0))
+    seg, rasgos = analizar_acordes(carpeta, nombre, beats)
+    etiquetas = acorde_por_pulso(seg, beats)
+    decididas, c1 = decidir_acordes(etiquetas, rasgos, compas[:-1], params)
+    plantillas, acordes, formas, anclas, c2 = eventos_guitarra_acordes(beats, decididas, offsets)
+    props = raiz.find("arrangementProperties")
+    props.set("powerChords", str(int(c2["quintas"] > 0)))
+    props.set("barreChords", str(int(c2["cejillas"] > 0)))
+    props.set("openChords", str(int(any(0 in p[2] for p in plantillas))))
+    rellenar_xml_guitarra(arbol, raiz, ruta, plantillas, acordes, [], formas, anclas)
+    sat = (rasgos.get("saturacion") or {}).get("agudos_vs_graves_db")
+    return {**c1, **c2, "formas": len(formas), "compases": len(compases_t), "saturacion_db": sat}
+
+
+def texto_guitarra_acordes(c):
+    """One line for the report and the regeneration log."""
+    sat = c.get("saturacion_db")
+    return T(f"guitarra (acordes, experimental): {c['acordes']} acordes en {c['tramos']} formas ({c['abiertas']} "
+             f"tríadas abiertas, {c['cejillas']} con cejilla, {c['quintas']} quintas); de {c['madmom']} pulsos con acorde de "
+             f"madmom, {c['quintas_pulsos']} pasan a quinta y {c['notas']} quedan para notas sueltas (sin escribir); "
+             f"saturación de la mezcla {sat} dB",
+             f"guitar (chords, experimental): {c['acordes']} chords in {c['tramos']} shapes ({c['abiertas']} open "
+             f"triads, {c['cejillas']} barre, {c['quintas']} fifths); of {c['madmom']} beats with a madmom chord, "
+             f"{c['quintas_pulsos']} become fifths and {c['notas']} are left to single notes (not written); mix "
+             f"distortion {sat} dB")
+
+
+def modo_guitarra(carpeta, nombre):
+    """'test', 'chords' or None: what guitar the song has (the guitar XML is the state; acordes.json says which)."""
+    import json
+    if not (carpeta / f"{nombre}{SUFIJO_GUITARRA}").exists():
+        return None
+    try:
+        return json.loads((carpeta / SUFIJO_ACORDES).read_text(encoding="utf-8")).get("modo") or "test"
+    except Exception:
+        return "test"
+
+
+def _anotar_modo_guitarra(carpeta, modo):
+    import json
+    ruta = carpeta / SUFIJO_ACORDES
+    try:
+        d = json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else {}
+    except Exception:
+        d = {}
+    d["modo"] = modo
+    ruta.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
 
 
 # ---------------- no-bass version (roadmap A1) ----------------
@@ -6838,9 +7329,10 @@ def main():
                    help="note durations: each note up to the next (off) or cut where the bass loudness falls (on; see "
                         "durations in config.txt). With --regenerate it changes them without analysing again (songs "
                         "processed with 0.9.2 or later)")
-    g.add_argument("--guitar", choices=["test", "no"],
-                   help="with --regenerate: add a hand-made guitar test part (Combo) to the song's .psarc, on the "
-                        "song's own bars, to check guitar arrangements in the game (roadmap G0), or remove it")
+    g.add_argument("--guitar", choices=["chords", "test", "no"],
+                   help="with --regenerate: add a guitar part (Combo) to the song's .psarc: 'chords', the chords of the "
+                        "mix (madmom, with fifths and the beats left to single notes; experimental, roadmap G1), "
+                        "'test', a hand-made test part on the song's own bars (roadmap G0), or 'no' to remove it")
     g.add_argument("--sections", choices=["auto", "fixed", "named"],
                    help="named sections (intro, verse, chorus...) and the preview at the chorus (see sections in config.txt)")
     g.add_argument("--dd", choices=["auto", "notes", "hand", "riff"],
@@ -7238,7 +7730,8 @@ def leer_cancion(carpeta):
             "tono": (analisis or {}).get("origen_tono") or (diag.get("tono") or {}).get("elegido"),
             "completo": analisis is not None,
             "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists(),
-            "guitarra": (carpeta / f"{pr.stem}{SUFIJO_GUITARRA}").exists()}
+            "guitarra": (carpeta / f"{pr.stem}{SUFIJO_GUITARRA}").exists(),
+            "guitarra_modo": modo_guitarra(carpeta, pr.stem)}
 
 
 # ---------------- corrections from the tab viewer (roadmap A2+A3) ----------------
@@ -7445,8 +7938,9 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                                                                 [needs analisis.json and duraciones.json]
       sin_bajo:   True / False: add or remove the no-bass version (adding it separates the song again
                   when it has no _nobass.ogg). None: keep it as it is (and rebuild it along with the song)
-      guitarra:   "test": add the hand-made guitar test part (G0) to the song's .psarc; "no": remove it; None: keep
-                  it as it is (it is rewritten from the bass XML, so it follows the song's bars)
+      guitarra:   "chords": add the guitar chords (G1: madmom on the mix, fifths, beats left to single notes; madmom
+                  runs once and is kept in acordes.json); "test": the hand-made test part (G0); "no": remove it;
+                  None: keep it as it is (it is rewritten from the bass XML, so it follows the song's bars)
       correcciones: the tab viewer's corrections (see aplicar_correcciones), saved in analisis.json; {} removes
                   them. Saved corrections not applied yet are applied by any regeneration  [needs analisis.json]
     Returns (psarc_paths, error, changes)."""
@@ -7613,12 +8107,20 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                 an["velocidad"] = velocidad
             an["pua"] = pua
             guardar_analisis(carpeta, an)
-    # G0: the guitar test part, rewritten after the bass (the bass project may have been written from scratch)
-    tiene_guitarra = (carpeta / f"{nombre}{SUFIJO_GUITARRA}").exists()
-    if guitarra == "no" and tiene_guitarra:
+    # G0 / G1: the guitar, rewritten after the bass (the bass project may have been written from scratch)
+    modo_g = modo_guitarra(carpeta, nombre)
+    if guitarra == "no" and modo_g:
         poner_guitarra(info["proyecto"], quitar=True)
-        cambios.append(T("guitarra de prueba quitada", "guitar test part removed"))
-    elif guitarra == "test" or (tiene_guitarra and guitarra != "no"):
+        cambios.append(T("guitarra quitada", "guitar removed"))
+    elif guitarra == "chords" or (modo_g == "chords" and guitarra != "no" and guitarra != "test"):
+        try:
+            cuenta = poner_guitarra(info["proyecto"], modo="chords")
+        except Exception as ex:
+            return [], T(f"no se pudieron sacar los acordes de la guitarra: {ex}",
+                         f"couldn't get the guitar chords: {ex}"), cambios
+        if guitarra == "chords":
+            cambios.append(texto_guitarra_acordes(cuenta))
+    elif guitarra == "test" or (modo_g == "test" and guitarra != "no"):
         cuenta = poner_guitarra(info["proyecto"])
         if guitarra == "test":
             cambios.append(T(f"guitarra de prueba: {cuenta['acordes']} acordes, {cuenta['notas']} notas y "

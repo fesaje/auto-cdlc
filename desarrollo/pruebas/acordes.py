@@ -15,8 +15,8 @@ lead part would play it) and four bars with two chords per bar. Writes:
   uv run python desarrollo/pruebas/acordes.py all CARPETA [--fast]
 
 'all' makes the case, a bench around it (CARPETA/banco: references, extracted, audio) and a run with its beat grid,
-scores the official rhythm against itself (it must give 100), and runs the madmom baseline ('banco.py chords') on the
-mix and on Demucs' 'other' stem. Without --fast the run is auto-cdlc processing the mix (its own beat grid, a few
+scores the official rhythm against itself (it must give 100), runs the madmom baseline ('banco.py chords') on the
+mix and on Demucs' 'other' stem (with --fast, only the CNN on the mix) and the G1 rules on it ('banco.py chordrules'). Without --fast the run is auto-cdlc processing the mix (its own beat grid, a few
 minutes); with --fast the grid is the true beats moved by up to 20 ms."""
 import argparse
 import json
@@ -243,8 +243,12 @@ def todo(dest, rapido=False):
     (ok / nombre / "diagnostico.json").write_text(json.dumps({"huella": ref["fingerprint"]}))
     b.cmd_guitar(argparse.Namespace(output=str(ok), file="*_guitar_RS2.xml", ref=None, label="synthetic-official"))
     # 2. the madmom baseline on the run's grid
-    b.cmd_chords(argparse.Namespace(output=str(salida), source="mix,other", recognizer="cnn,deepchroma", ref=None,
-                                    quiet=True, label="synthetic-chords"))
+    b.cmd_chords(argparse.Namespace(output=str(salida), source="mix" if rapido else "mix,other",
+                                    recognizer="cnn" if rapido else "cnn,deepchroma", ref=None, quiet=True,
+                                    label="synthetic-chords"))
+    # 3. G1: the rules on madmom's chords, as auto-cdlc writes them (--guitar chords), and their variants
+    b.cmd_chordrules(argparse.Namespace(output=str(salida), source="mix", ref=None, only=False,
+                                        label="synthetic-chordrules"))
 
 
 def main():
