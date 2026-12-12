@@ -2975,29 +2975,30 @@ def cmd_chords(a):
 # ---------------------------------------------------------------- G1 rules on madmom's chords (no audio processing)
 # The variants and what keeps each rule on were written on 12-12-2026, before seeing any bench data (see G1_PARAMS in
 # auto_cdlc.py and the roadmap, G1). 'madmom' is madmom as it is (the baseline, written with real shapes); 'rule' is
-# the G1 rule as it is in the program (rule 1 + rule 2); the 'fifths ...' variants are rule 1 alone, the 'rule ...'
-# variants change rule 2 on top of rule 1 as it is.
+# the two G1 rules as they were written (rule 1 + rule 2; since the measure of 12-12-2026 both are off in the program,
+# G1_PARAMS); the 'fifths ...' variants are rule 1 alone, the 'rule ...' variants change rule 2 on top of rule 1 as it
+# was written. Every variant names both switches, so it doesn't depend on G1_PARAMS' defaults.
 VARIANTES_G1 = [
     ("madmom", {"quintas": False, "notas": False}),
-    ("fifths", {"notas": False}),
-    ("rule", {}),
-    ("notes only", {"quintas": False}),
-    ("fifths third<0.25", {"notas": False, "tercera_max": 0.25}),
-    ("fifths third<0.5", {"notas": False, "tercera_max": 0.5}),
-    ("fifths third<0.7", {"notas": False, "tercera_max": 0.7}),
-    ("fifths sat>=-10", {"notas": False, "saturada_db": -10.0}),
-    ("fifths sat>=-18", {"notas": False, "saturada_db": -18.0}),
-    ("fifths no sat", {"notas": False, "saturada_db": None}),
-    ("fifths per beat", {"notas": False, "quinta_por": "pulso"}),
-    ("rule fit<0.35", {"ajuste_min": 0.35}),
-    ("rule fit<0.55", {"ajuste_min": 0.55}),
-    ("rule no fit", {"ajuste_min": None}),
-    ("rule change>0.05", {"cambio_max": 0.05}),
-    ("rule change>0.12", {"cambio_max": 0.12}),
-    ("rule change>0.25", {"cambio_max": 0.25}),
-    ("rule no change", {"cambio_max": None}),
-    ("rule per beat", {"suavizar": "pulso"}),
-    ("rule two bars", {"suavizar": "dos_compases"}),
+    ("fifths", {"quintas": True, "notas": False}),
+    ("rule", {"quintas": True, "notas": True}),
+    ("notes only", {"quintas": False, "notas": True}),
+    ("fifths third<0.25", {"quintas": True, "notas": False, "tercera_max": 0.25}),
+    ("fifths third<0.5", {"quintas": True, "notas": False, "tercera_max": 0.5}),
+    ("fifths third<0.7", {"quintas": True, "notas": False, "tercera_max": 0.7}),
+    ("fifths sat>=-10", {"quintas": True, "notas": False, "saturada_db": -10.0}),
+    ("fifths sat>=-18", {"quintas": True, "notas": False, "saturada_db": -18.0}),
+    ("fifths no sat", {"quintas": True, "notas": False, "saturada_db": None}),
+    ("fifths per beat", {"quintas": True, "notas": False, "quinta_por": "pulso"}),
+    ("rule fit<0.35", {"quintas": True, "notas": True, "ajuste_min": 0.35}),
+    ("rule fit<0.55", {"quintas": True, "notas": True, "ajuste_min": 0.55}),
+    ("rule no fit", {"quintas": True, "notas": True, "ajuste_min": None}),
+    ("rule change>0.05", {"quintas": True, "notas": True, "cambio_max": 0.05}),
+    ("rule change>0.12", {"quintas": True, "notas": True, "cambio_max": 0.12}),
+    ("rule change>0.25", {"quintas": True, "notas": True, "cambio_max": 0.25}),
+    ("rule no change", {"quintas": True, "notas": True, "cambio_max": None}),
+    ("rule per beat", {"quintas": True, "notas": True, "suavizar": "pulso"}),
+    ("rule two bars", {"quintas": True, "notas": True, "suavizar": "dos_compases"}),
 ]
 PUERTA_G1_QUINTAS = {"tipo_sube": 0.05, "perdidas_mayor_menor": 0.10, "cancion_baja": 0.10}
 PUERTA_G1_NOTAS = {"prec_sube": 0.10, "tipo_baja": 0.03}
@@ -3082,6 +3083,10 @@ def cmd_chordrules(a):
     destino = DATOS / "guitar" / f"chordrules-{Path(a.output).name}"
     elegidas = [v for v in VARIANTES_G1 if not a.only or v[0] in ("madmom", "fifths", "rule", "notes only")]
     pares = {nombre: [] for nombre, _ in elegidas}
+    diag_g1 = {"tercera_5": [], "tercera_triada": [], "ajuste_acorde": [], "ajuste_notas": [], "cambio_acorde": [],
+               "cambio_notas": [], "ajuste_c_acorde": [], "ajuste_c_notas": [], "cambio_c_acorde": [],
+               "cambio_c_notas": []}
+    quintas_oficiales = {}
     cuentas = {nombre: {} for nombre, _ in elegidas}
     for r in sorted((DATOS / "references").glob("*.json")):
         ref = json.loads(r.read_text(encoding="utf-8"))
@@ -3129,6 +3134,30 @@ def cmd_chordrules(a):
             pares[nombre].append((ref, ruta, 0.0))
             cuentas[nombre][ref["song"]] = {**c1, **c2, "saturacion_db": (rasgos.get("saturacion") or {}).get(
                 "agudos_vs_graves_db")}
+        # diagnostic (decides nothing): the measures on our beats against what the official arrangement holds there
+        oficial = etiquetas_por_pulso(referencias_guitarra(ref, a.ref)[0], beats)
+        suaves = {}
+        for clave in ("ajuste", "cambio"):
+            grupos = {}
+            for k, pp in enumerate(rasgos["pulsos"]):
+                if pp[clave] is not None:
+                    grupos.setdefault(compas[k], []).append(pp[clave])
+            suaves[clave] = [float(np.median(grupos[compas[k]])) if compas[k] in grupos else None
+                             for k in range(len(rasgos["pulsos"]))]
+        for k, (e, o, pp) in enumerate(zip(etiquetas, oficial, rasgos["pulsos"])):
+            if e is None:
+                continue
+            if _es_acorde(o) and o[0] == e[0] and o[1] in ("5", "maj", "min"):
+                diag_g1["tercera_5" if o[1] == "5" else "tercera_triada"].append(c.tercera_relativa(pp["croma"])[e[0]])
+            lado = "acorde" if _es_acorde(o) else "notas"     # no chord in the chord reference: single notes or rests
+            if lado:
+                for clave in ("ajuste", "cambio"):
+                    if pp[clave] is not None:
+                        diag_g1[f"{clave}_{lado}"].append(pp[clave])
+                    if suaves[clave][k] is not None:
+                        diag_g1[f"{clave}_c_{lado}"].append(suaves[clave][k])
+        n_ac = sum(1 for o in oficial if _es_acorde(o))
+        quintas_oficiales[ref["song"]] = sum(1 for o in oficial if _es_acorde(o) and o[1] == "5") / n_ac if n_ac else None
         print(f"  {ref['song']}: mix distortion {(rasgos.get('saturacion') or {}).get('agudos_vs_graves_db')} dB, "
               f"fifths {cuentas['fifths'][ref['song']]['quintas_pulsos'] if 'fifths' in cuentas else '-'} beats, "
               f"single-note beats {cuentas['rule'][ref['song']]['notas'] if 'rule' in cuentas else '-'}", flush=True)
@@ -3163,7 +3192,7 @@ def cmd_chordrules(a):
 
     tipo_de = lambda nombre: {f["song"]: f.get("ch_type") or 0 for f in resultados[nombre]}
     tabla_guitarra([f for f in resultados["rule"] if True], totales_guitarra(resultados["rule"]),
-                   "G1 rule as it is (--guitar chords) against the official arrangements")
+                   "The two G1 rules as written (variant rule) against the official arrangements")
     print(f"\nPer song (songs of the gate marked *): ch_type madmom -> fifths -> rule, chord beats ours/official, "
           f"fifth beats written / right")
     t0, t1, t2 = tipo_de("madmom"), tipo_de("fifths"), tipo_de("rule")
@@ -3209,11 +3238,54 @@ def cmd_chordrules(a):
           f"<= {PUERTA_G1_NOTAS['tipo_baja']:.0%} ({100 * (b1['ch_type'] - r2['ch_type']):+.1f}), F up "
           f"({b1['ch_f']:.3f} -> {r2['ch_f']:.3f}) -> " + ("STAYS ON" if ok2 else "GOES OFF"))
     print("Only the variants as they are decide (a variant that passes is a ceiling fitted to these songs).")
+    # does each measure separate what it should, on our beats where madmom gives a chord? (decides nothing)
+    def auc(pos, neg):
+        """Chance that a 'pos' value is higher than a 'neg' one (0.5: no separation; ties count half)."""
+        if not pos or not neg:
+            return None
+        todos = sorted([(v, 1) for v in pos] + [(v, 0) for v in neg])
+        rangos, i = {}, 0
+        while i < len(todos):
+            j = i
+            while j + 1 < len(todos) and todos[j + 1][0] == todos[i][0]:
+                j += 1
+            for k in range(i, j + 1):
+                rangos[k] = (i + j) / 2 + 1
+            i = j + 1
+        suma = sum(rangos[k] for k, (_, et) in enumerate(todos) if et == 1)
+        return (suma - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg))
+    q = lambda xs: "-" if not xs else " / ".join(f"{np.percentile(xs, p):.3f}" for p in (25, 50, 75))
+    print(f"\nDiagnostic ({a.source}; decides nothing): the rules' measures on our beats with a madmom chord, against what "
+          f"the official arrangement holds on that beat. AUC 0.5 = no separation, 1.0 or 0.0 = perfect. Quartiles 25/50/75.")
+    filas_d = [("third / max(root, fifth), madmom's root right", "official fifth", "tercera_5", "official triad",
+                "tercera_triada"),
+               ("ajuste (fit) per beat", "official chord", "ajuste_acorde", "official no chord", "ajuste_notas"),
+               ("ajuste, median of the bar", "official chord", "ajuste_c_acorde", "official no chord", "ajuste_c_notas"),
+               ("cambio (change) per beat", "official chord", "cambio_acorde", "official no chord", "cambio_notas"),
+               ("cambio, median of the bar", "official chord", "cambio_c_acorde", "official no chord",
+                "cambio_c_notas")]
+    resumen_d = {}
+    for titulo, n1, k1, n2, k2 in filas_d:
+        x = auc(diag_g1[k1], diag_g1[k2])
+        resumen_d[titulo] = {"auc": None if x is None else round(x, 3), k1: q(diag_g1[k1]), k2: q(diag_g1[k2]),
+                             "n": [len(diag_g1[k1]), len(diag_g1[k2])]}
+        print(f"  {titulo:46} {n1} {q(diag_g1[k1])} (n {len(diag_g1[k1])}) | {n2} {q(diag_g1[k2])} "
+              f"(n {len(diag_g1[k2])}) | AUC {'-' if x is None else f'{x:.3f}'}")
+    sat = [(cuentas["madmom"][s_]["saturacion_db"], quintas_oficiales[s_]) for s_ in quintas_oficiales
+           if quintas_oficiales[s_] is not None and cuentas["madmom"][s_]["saturacion_db"] is not None]
+    if sat:
+        conq = [x for x, f in sat if f >= 0.3]
+        sinq = [x for x, f in sat if f < 0.3]
+        xa = auc(conq, sinq)
+        print(f"  {'mix distortion (dB) per song':46} songs with 30 %+ official fifths {q(conq)} (n {len(conq)}) | "
+              f"the rest {q(sinq)} (n {len(sinq)}) | AUC {'-' if xa is None else f'{xa:.3f}'}")
+        resumen_d["saturacion"] = {"auc": None if xa is None else round(xa, 3), "con_quintas": conq, "sin": sinq}
     salida = DATOS / "results" / f"{a.label or 'chordrules-' + Path(a.output).name}.json"
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps({"output": str(a.output), "source": a.source,
         "params": c.G1_PARAMS, "gate_songs": sorted(puerta), "summary": resumen,
-        "rule1_on": ok1, "rule2_on": ok2, "variants": {n: f for n, f in resultados.items()}},
+        "rule1_on": ok1, "rule2_on": ok2, "diagnostic": resumen_d,
+        "variants": {n: f for n, f in resultados.items()}},
         ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     print(f"-> {salida}")
 

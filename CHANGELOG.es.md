@@ -11,16 +11,16 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - G1: **acordes de la guitarra**, experimental y solo si se pide: `--regenerate "output\…" --guitar chords` escribe los
     acordes de la guitarra de la canción como el arreglo Combo del mismo `.psarc` (en vez de la parte de prueba de G0).
     El reconocedor de acordes de madmom sobre la mezcla (guardado en `acordes.json`), un acorde por pulso de la rejilla
-    de la canción; un acorde pasa a **quinta** cuando la mezcla suena saturada y su tercera es débil; los pulsos en los
-    que la guitarra parece tocar **notas sueltas** se dejan vacíos (las notas llegan con G2); **formas de acorde** de
-    verdad en la afinación de la canción (abierta, cejilla en la 6.ª o en la 5.ª, quintas) con sus dedos, elegidas con
+    de la canción, con **formas de acorde** de verdad en la afinación de la canción (abierta, cejilla en la 6.ª o en la 5.ª, quintas) con sus dedos, elegidas con
     un Viterbi sobre los tramos de acordes, una forma de mano por tramo. cdlc-pack la compila sin avisos del comprobador
-    de DLC Builder. Las dos reglas y los resultados del banco que las dejan activadas se escribieron antes de ver datos
-    del banco (roadmap, G1).
+    de DLC Builder. Dos reglas encima (**quinta** cuando la mezcla suena saturada y la tercera es débil; dejar vacíos los
+    pulsos que suenan a **notas sueltas**) se escribieron con sus criterios antes de ver datos del banco, se midieron y
+    están **apagadas**: las dos empeoraban los acordes.
   - Orden nueva del banco `chordrules` (`reglas_acordes.bat`): los acordes tal como los escribe `--guitar chords`,
     reescritos sin procesar audio a partir de los segmentos de madmom que guardó `chords`, con las reglas tal cual y 19
-    variantes, puntuados con `guitar` frente a madmom tal cual y frente a la puerta 1.0 → 1.x, y con las dos decisiones
-    (se queda o se apaga) calculadas.
+    variantes, puntuados con `guitar` frente a madmom tal cual y frente a la puerta 1.0 → 1.x, con las dos decisiones
+    (se queda o se apaga) calculadas y un diagnóstico de si cada medida separa lo que tiene que separar (AUC; no decide
+    nada).
   - `desarrollo/pruebas/acordes.py all --fast` también pasa las reglas (`chordrules`).
 
 - **Sin publicar** (roadmap 1.0, banco de guitarra antes de G1; 11-12-2026). Solo herramientas de desarrollo: el

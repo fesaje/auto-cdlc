@@ -352,10 +352,10 @@ welcome.
 
 - madmom's chord recognizer listens to the whole mix (about a minute the first time; it is kept in `acordes.json`, so
   later regenerations take seconds) and every beat of the song gets the chord that covers most of it.
-- madmom only knows major and minor chords. When the mix sounds distorted and a chord's third is weak, it is written
-  as a **fifth** (power chord).
-- Beats where the guitar seems to play single notes rather than chords (the chord's notes are a small part of what
-  sounds, or the notes keep changing inside the beat) are **left empty**: the single-note parts come later (roadmap G2).
+- madmom only knows major and minor chords, and it puts a chord on almost every beat, also where the guitar plays a
+  riff of single notes. Two rules to fix that (power chords when the mix is distorted and the third is weak; leaving
+  empty the beats that sound like single notes) were measured on the bench on 12-12-2026, made things worse, and are
+  **off**: for now you get madmom's chords as they are. Single-note parts come later (roadmap G2).
 - Each chord gets a real shape in the song's tuning — open, barre on the 6th string or on the 5th — with its fingers,
   chosen so the hand moves little, and one hand shape for each run of the same chord. One strum (down) on each beat.
 

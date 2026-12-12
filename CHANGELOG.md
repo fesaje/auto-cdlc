@@ -10,16 +10,16 @@ files: code, configuration, README and installers.
 - **Unreleased** (roadmap 1.0, G1 step 1: chords; 12-12-2026):
   - G1: **guitar chords**, experimental and only on request: `--regenerate "output\…" --guitar chords` writes the
     chords of the song's guitar as the Combo arrangement in the same `.psarc` (instead of the G0 test part). madmom's
-    chord recognizer on the mix (kept in `acordes.json`), one chord per beat of the song's grid; a chord becomes a
-    **fifth** when the mix is distorted and its third is weak; beats where the guitar seems to play **single notes**
-    are left empty (single notes come with G2); real **chord shapes** in the song's tuning (open, barre on the 6th or
+    chord recognizer on the mix (kept in `acordes.json`), one chord per beat of the song's grid, with real **chord
+    shapes** in the song's tuning (open, barre on the 6th or
     5th string, power chords) with fingers, chosen with a Viterbi over the chord runs, one hand shape per run. cdlc-pack
-    builds it without warnings from DLC Builder's checks. The two rules and the bench results that keep them on were
-    written before any bench data (roadmap, G1).
+    builds it without warnings from DLC Builder's checks. Two rules on top (a **fifth** when the mix is distorted and
+    the third is weak; beats that sound like **single notes** left empty) were written with their criteria before any
+    bench data, measured on the bench and are **off**: both made the chords worse.
   - New bench command `chordrules` (`reglas_acordes.bat`): the chords as `--guitar chords` writes them, rewritten
     without processing audio from the madmom segments `chords` saved, with the rules as they are and 19 variants,
-    scored with `guitar` against madmom as it is and against the 1.0 → 1.x gate, and the two keep-or-drop decisions
-    worked out.
+    scored with `guitar` against madmom as it is and against the 1.0 → 1.x gate, the two keep-or-drop decisions
+    worked out, and a diagnostic of whether each measure separates what it should (AUC; decides nothing).
   - `desarrollo/pruebas/acordes.py all --fast` also runs the rules (`chordrules`).
 
 - **Unreleased** (roadmap 1.0, guitar bench before G1; 11-12-2026). Developer tools only: nothing changes in the

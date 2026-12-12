@@ -220,6 +220,9 @@ compases y frases del XML del bajo:
 
 1. El reconocedor de acordes de madmom (rasgos CNN y un CRF; mayor, menor o sin acorde) sobre la mezcla de la canción,
    una vez por canción (`acordes.json`); cada pulso se queda con el acorde que ocupa la mayor parte de él.
+Los pasos 2 y 3 están en el código pero **apagados** desde la medida del banco del 12-12-2026 (los dos empeoraban los
+acordes; ver el roadmap, G1):
+
 2. **Quinta o tríada.** La saturación de la mezcla se mide como la del tono del bajo (`rasgos_saturacion`: agudos frente
    a graves en toda la mezcla). Si está saturada, cada tramo del mismo acorde cuya tercera es débil en el croma del
    registro de la guitarra (Do3–Do7) pasa a quinta.
@@ -232,7 +235,8 @@ compases y frases del XML del bajo:
    un ancla por tramo, un rasgueo hacia abajo en cada pulso. El generador de DLC Builder hace los niveles.
 
 Los umbrales y lo que deja activada cada regla se escribieron antes de mirar el banco (`G1_PARAMS`); `banco.py
-chordrules` los mide frente a los arreglos de guitarra oficiales.
+chordrules` los mide frente a los arreglos de guitarra oficiales y dice además si cada medida separa lo que tiene que
+separar (un diagnóstico que no decide nada).
 
 ## Banco de pruebas
 

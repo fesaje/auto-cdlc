@@ -4598,8 +4598,12 @@ def comprobar_guitarra(proyecto_path):
 #     chords 0.03-0.06, a line of eighths 0.04-0.17, median 0.13), so it went to 0.08; 0.25 stays as a bench variant.
 #     Stays on if, on top of rule 1 (as decided), the pooled ch_prec gains >= 10 points, the pooled ch_type loses at
 #     most 3 points, and the F of the two (pooled) goes up.
-G1_PARAMS = {"saturada_db": -14.0, "tercera_max": 0.35, "quinta_por": "tramo", "quintas": True,
-             "ajuste_min": 0.45, "cambio_max": 0.08, "suavizar": "compas", "notas": True}
+# Measured on 12-12-2026 (banco.py chordrules on the 0.9.2-b3 run, 17 gate songs): both rules fail their criteria and
+# are OFF ("quintas" and "notas" False; their thresholds stay for the bench). Rule 1: ch_type 42.2 -> 41.2 (-0.9), 6.7 %
+# of madmom's right major/minor beats lost, Ramones -10.8; the mix's 'agudos_vs_graves_db' is -11.4 to +0.5 dB in all 20
+# songs (every master counts as distorted). Rule 2: ch_prec +18.4 but ch_type -38.4 (it took 7,355 of 7,778 chords).
+G1_PARAMS = {"saturada_db": -14.0, "tercera_max": 0.35, "quinta_por": "tramo", "quintas": False,
+             "ajuste_min": 0.45, "cambio_max": 0.08, "suavizar": "compas", "notas": False}
 G1_FMIN = 130.81            # C3: the chroma of the guitar register leaves most of the bass's fundamentals out
 G1_OCTAVAS = 4
 G1_HOP = 512                # at 22050 Hz: 23 ms

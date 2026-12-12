@@ -367,11 +367,11 @@ bienvenidas.
 - El reconocedor de acordes de madmom escucha la mezcla entera (alrededor de un minuto la primera vez; se guarda en
   `acordes.json`, así que las regeneraciones siguientes tardan segundos) y cada pulso de la canción se queda con el
   acorde que ocupa la mayor parte de él.
-- madmom solo conoce acordes mayores y menores. Cuando la mezcla suena saturada y la tercera del acorde es débil, se
-  escribe como **quinta** (power chord).
-- Los pulsos en los que la guitarra parece tocar notas sueltas en vez de acordes (las notas del acorde son poca parte
-  de lo que suena, o las notas cambian dentro del pulso) se **dejan vacíos**: las partes de notas sueltas llegan más
-  adelante (roadmap G2).
+- madmom solo conoce acordes mayores y menores, y pone acorde en casi todos los pulsos, también donde la guitarra toca
+  un riff de notas sueltas. Dos reglas para arreglarlo (quintas cuando la mezcla suena saturada y la tercera es débil;
+  dejar vacíos los pulsos que suenan a notas sueltas) se midieron en el banco el 12-12-2026, empeoraban el resultado y
+  están **apagadas**: de momento salen los acordes de madmom tal cual. Las partes de notas sueltas llegan más adelante
+  (roadmap G2).
 - Cada acorde lleva una forma de verdad en la afinación de la canción —abierta, con cejilla en la 6.ª o en la 5.ª—,
   con sus dedos, elegida para que la mano se mueva poco, y una forma de mano por cada tramo del mismo acorde. Un
   rasgueo (hacia abajo) en cada pulso.

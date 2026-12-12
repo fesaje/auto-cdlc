@@ -209,6 +209,9 @@ beats, bars and phrases:
 
 1. madmom's chord recognizer (CNN features and a CRF; major, minor or no chord) on the song's mix, once per song
    (`acordes.json`); each beat gets the chord that covers most of it.
+Steps 2 and 3 are in the code but **off** since the bench measure of 12-12-2026 (both made the chords worse; see the
+roadmap, G1):
+
 2. **Fifth or triad.** The mix's distortion is measured like the bass tone's (`rasgos_saturacion`: highs against lows
    over the whole mix). If it is distorted, each run of the same chord whose third is weak in the chroma of the guitar
    register (C3–C7) becomes a fifth.
@@ -221,7 +224,8 @@ beats, bars and phrases:
    down strum on each beat. DLC Builder's generator makes the difficulty levels.
 
 The thresholds and what keeps each rule on were written before looking at the bench (`G1_PARAMS`); `banco.py
-chordrules` measures them against the official guitar arrangements.
+chordrules` measures them against the official guitar arrangements, and also says whether each measure separates what
+it should at all (a diagnostic that decides nothing).
 
 ## Test bench
 
