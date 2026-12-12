@@ -1,0 +1,373 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<song version="7">
+<!-- auto-cdlc 0.9.3 -->
+  <title>Synthetic test</title>
+  <arrangement>Bass</arrangement>
+  <part>1</part>
+  <offset>0.000</offset>
+  <centOffset>0</centOffset>
+  <songLength>33.974</songLength>
+  <lastConversionDateTime>12-12-26 14:36</lastConversionDateTime>
+  <startBeat>0.500</startBeat>
+  <averageTempo>117.647</averageTempo>
+  <tuning string0="0" string1="0" string2="0" string3="0" string4="0" string5="0" />
+  <capo>0</capo>
+  <artistName>auto-cdlc</artistName>
+  <artistNameSort>auto-cdlc</artistNameSort>
+  <albumName></albumName>
+  <albumYear>2026</albumYear>
+  <crowdSpeed>1</crowdSpeed>
+  <arrangementProperties represent="0" bonusArr="0" standardTuning="1" nonStandardChords="0" barreChords="0" powerChords="0" dropDPower="0" openChords="0" fingerPicking="0" pickDirection="0" doubleStops="0" palmMutes="0" harmonics="0" pinchHarmonics="0" hopo="0" tremolo="0" slides="0" unpitchedSlides="0" bends="0" tapping="0" vibrato="0" fretHandMutes="0" slapPop="0" twoFingerPicking="0" fifthsAndOctaves="0" syncopation="0" bassPick="0" sustain="1" pathLead="0" pathRhythm="0" pathBass="1" />
+  <phrases count="6">
+    <phrase name="COUNT" maxDifficulty="0" />
+    <phrase name="p1" maxDifficulty="4" />
+    <phrase name="p2" maxDifficulty="5" />
+    <phrase name="p3" maxDifficulty="6" />
+    <phrase name="p4" maxDifficulty="2" />
+    <phrase name="END" maxDifficulty="0" />
+  </phrases>
+  <phraseIterations count="6">
+    <phraseIteration time="0.500" phraseId="0"/>
+    <phraseIteration time="2.530" phraseId="1">
+      <heroLevels count="3">
+        <heroLevel hero="1" difficulty="1"/>
+        <heroLevel hero="2" difficulty="2"/>
+        <heroLevel hero="3" difficulty="4"/>
+      </heroLevels>
+    </phraseIteration>
+    <phraseIteration time="10.660" phraseId="2">
+      <heroLevels count="3">
+        <heroLevel hero="1" difficulty="1"/>
+        <heroLevel hero="2" difficulty="3"/>
+        <heroLevel hero="3" difficulty="5"/>
+      </heroLevels>
+    </phraseIteration>
+    <phraseIteration time="18.790" phraseId="3">
+      <heroLevels count="3">
+        <heroLevel hero="1" difficulty="2"/>
+        <heroLevel hero="2" difficulty="3"/>
+        <heroLevel hero="3" difficulty="6"/>
+      </heroLevels>
+    </phraseIteration>
+    <phraseIteration time="26.930" phraseId="4">
+      <heroLevels count="3">
+        <heroLevel hero="1" difficulty="1"/>
+        <heroLevel hero="2" difficulty="1"/>
+        <heroLevel hero="3" difficulty="2"/>
+      </heroLevels>
+    </phraseIteration>
+    <phraseIteration time="28.970" phraseId="5"/>
+  </phraseIterations>
+  <newLinkedDiffs count="0"/>
+  <linkedDiffs count="0"/>
+  <phraseProperties count="0"/>
+  <chordTemplates count="0"/>
+  <fretHandMuteTemplates count="0"/>
+  <ebeats count="61">
+    <ebeat time="0.500" measure="1" />
+    <ebeat time="1.007" />
+    <ebeat time="1.515" />
+    <ebeat time="2.022" />
+    <ebeat time="2.530" measure="2" />
+    <ebeat time="3.040" />
+    <ebeat time="3.550" />
+    <ebeat time="4.060" />
+    <ebeat time="4.560" measure="3" />
+    <ebeat time="5.070" />
+    <ebeat time="5.580" />
+    <ebeat time="6.090" />
+    <ebeat time="6.600" measure="4" />
+    <ebeat time="7.100" />
+    <ebeat time="7.610" />
+    <ebeat time="8.120" />
+    <ebeat time="8.630" measure="5" />
+    <ebeat time="9.140" />
+    <ebeat time="9.640" />
+    <ebeat time="10.150" />
+    <ebeat time="10.660" measure="6" />
+    <ebeat time="11.170" />
+    <ebeat time="11.670" />
+    <ebeat time="12.180" />
+    <ebeat time="12.690" measure="7" />
+    <ebeat time="13.200" />
+    <ebeat time="13.700" />
+    <ebeat time="14.210" />
+    <ebeat time="14.720" measure="8" />
+    <ebeat time="15.230" />
+    <ebeat time="15.740" />
+    <ebeat time="16.250" />
+    <ebeat time="16.760" measure="9" />
+    <ebeat time="17.270" />
+    <ebeat time="17.770" />
+    <ebeat time="18.280" />
+    <ebeat time="18.790" measure="10" />
+    <ebeat time="19.300" />
+    <ebeat time="19.810" />
+    <ebeat time="20.310" />
+    <ebeat time="20.820" measure="11" />
+    <ebeat time="21.330" />
+    <ebeat time="21.840" />
+    <ebeat time="22.350" />
+    <ebeat time="22.860" measure="12" />
+    <ebeat time="23.370" />
+    <ebeat time="23.870" />
+    <ebeat time="24.380" />
+    <ebeat time="24.890" measure="13" />
+    <ebeat time="25.400" />
+    <ebeat time="25.910" />
+    <ebeat time="26.420" />
+    <ebeat time="26.930" measure="14" />
+    <ebeat time="27.440" />
+    <ebeat time="27.950" />
+    <ebeat time="28.460" />
+    <ebeat time="28.970" measure="15" />
+    <ebeat time="29.510" />
+    <ebeat time="30.010" />
+    <ebeat time="30.550" />
+    <ebeat time="31.060" measure="16" />
+  </ebeats>
+  <sections count="2">
+    <section name="riff" number="1" startTime="2.530"/>
+    <section name="riff" number="2" startTime="18.790"/>
+  </sections>
+  <events count="1">
+    <event time="0.500" code="TS:4/4"/>
+  </events>
+  <transcriptionTrack difficulty="-1">
+      <notes count="0"/>
+      <chords count="0"/>
+      <anchors count="0"/>
+      <handShapes count="0"/>
+  </transcriptionTrack>
+  <levels count="7">
+    <level difficulty="0">
+      <notes count="6">
+        <note time="4.435" string="3" fret="9" sustain="1.000" />
+        <note time="6.600" string="1" fret="7" sustain="1.020" />
+        <note time="10.660" string="1" fret="5" sustain="1.020" />
+        <note time="14.720" string="1" fret="7" sustain="1.020" />
+        <note time="22.860" string="0" fret="12" sustain="1.020" />
+        <note time="26.930" string="1" fret="5" />
+      </notes>
+      <chords count="0"/>
+      <fretHandMutes count="0"/>
+      <anchors count="3">
+        <anchor time="4.435" fret="5" width="5.000"/>
+        <anchor time="22.860" fret="9" width="4.000"/>
+        <anchor time="26.930" fret="5" width="4.000"/>
+      </anchors>
+      <handShapes count="0"/>
+    </level>
+    <level difficulty="1">
+      <notes count="11">
+        <note time="4.435" string="3" fret="9" />
+        <note time="4.560" string="1" fret="7" sustain="1.000" />
+        <note time="6.600" string="1" fret="7" sustain="1.020" />
+        <note time="8.630" string="2" fret="5" sustain="1.020" />
+        <note time="10.660" string="1" fret="5" sustain="1.020" />
+        <note time="12.690" string="1" fret="7" sustain="1.020" />
+        <note time="14.720" string="1" fret="7" sustain="1.020" />
+        <note time="22.860" string="0" fret="12" sustain="1.020" />
+        <note time="24.890" string="0" fret="3" sustain="1.020" />
+        <note time="26.930" string="1" fret="5" sustain="0.920" />
+        <note time="27.950" string="1" fret="5" />
+      </notes>
+      <chords count="0"/>
+      <fretHandMutes count="0"/>
+      <anchors count="3">
+        <anchor time="4.435" fret="5" width="5.000"/>
+        <anchor time="22.860" fret="9" width="4.000"/>
+        <anchor time="24.890" fret="3" width="4.000"/>
+      </anchors>
+      <handShapes count="0"/>
+    </level>
+    <level difficulty="2">
+      <notes count="15">
+        <note time="4.435" string="3" fret="9" />
+        <note time="4.560" string="1" fret="7" />
+        <note time="5.580" string="1" fret="7" sustain="0.638" />
+        <note time="6.600" string="1" fret="7" sustain="0.882" />
+        <note time="8.630" string="2" fret="5" sustain="1.010" />
+        <note time="10.660" string="1" fret="5" />
+        <note time="11.670" string="1" fret="5" />
+        <note time="12.690" string="1" fret="7" />
+        <note time="14.720" string="1" fret="7" />
+        <note time="22.860" string="0" fret="12" sustain="0.885" />
+        <note time="23.870" string="1" fret="12" sustain="0.510" />
+        <note time="24.890" string="0" fret="3" sustain="0.638" />
+        <note time="26.930" string="1" fret="5" />
+        <note time="27.440" string="1" fret="5" />
+        <note time="27.950" string="1" fret="5" />
+      </notes>
+      <chords count="0"/>
+      <fretHandMutes count="0"/>
+      <anchors count="3">
+        <anchor time="4.435" fret="5" width="5.000"/>
+        <anchor time="22.860" fret="9" width="4.000"/>
+        <anchor time="24.890" fret="3" width="4.000"/>
+      </anchors>
+      <handShapes count="0"/>
+    </level>
+    <level difficulty="3">
+      <notes count="19">
+        <note time="4.435" string="3" fret="9" />
+        <note time="4.560" string="1" fret="7" />
+        <note time="5.580" string="1" fret="7" sustain="0.638" />
+        <note time="6.600" string="1" fret="7" sustain="0.882" />
+        <note time="7.610" string="2" fret="19" sustain="0.510" />
+        <note time="8.120" string="3" fret="18" sustain="0.510" />
+        <note time="8.630" string="2" fret="5" sustain="1.010" />
+        <note time="10.660" string="1" fret="5" />
+        <note time="11.670" string="1" fret="5" />
+        <note time="12.690" string="1" fret="7" />
+        <note time="13.700" string="1" fret="7" sustain="0.637" />
+        <note time="14.720" string="1" fret="7" />
+        <note time="22.860" string="0" fret="12" sustain="0.885" />
+        <note time="23.870" string="1" fret="12" sustain="0.510" />
+        <note time="24.890" string="0" fret="3" sustain="0.638" />
+        <note time="25.910" string="3" fret="7" />
+        <note time="26.930" string="1" fret="5" />
+        <note time="27.440" string="1" fret="5" />
+        <note time="27.950" string="1" fret="5" />
+      </notes>
+      <chords count="0"/>
+      <fretHandMutes count="0"/>
+      <anchors count="5">
+        <anchor time="4.435" fret="7" width="4.000"/>
+        <anchor time="7.610" fret="16" width="4.000"/>
+        <anchor time="8.630" fret="5" width="4.000"/>
+        <anchor time="22.860" fret="9" width="4.000"/>
+        <anchor time="24.890" fret="3" width="5.000"/>
+      </anchors>
+      <handShapes count="0"/>
+    </level>
+    <level difficulty="4">
+      <notes count="26">
+        <note time="4.435" string="3" fret="9" />
+        <note time="4.560" string="1" fret="7" />
+        <note time="5.070" string="1" fret="7" />
+        <note time="5.580" string="1" fret="7" sustain="0.638" />
+        <note time="6.345" string="1" fret="7" />
+        <note time="6.600" string="1" fret="7" sustain="0.882" />
+        <note time="7.610" string="2" fret="19" sustain="0.510" />
+        <note time="8.120" string="3" fret="18" sustain="0.510" />
+        <note time="8.630" string="2" fret="5" sustain="1.010" />
+        <note time="10.405" string="2" fret="6" />
+        <note time="10.660" string="1" fret="5" />
+        <note time="11.170" string="1" fret="5" />
+        <note time="11.670" string="1" fret="5" />
+        <note time="12.180" string="1" fret="5" />
+        <note time="12.690" string="1" fret="7" />
+        <note time="13.700" string="1" fret="7" sustain="0.637" />
+        <note time="14.720" string="1" fret="7" />
+        <note time="15.230" string="3" fret="14" sustain="1.020" />
+        <note time="22.860" string="0" fret="12" sustain="0.885" />
+        <note time="23.870" string="1" fret="12" sustain="0.510" />
+        <note time="24.380" string="3" fret="11" sustain="0.510" />
+        <note time="24.890" string="0" fret="3" sustain="0.638" />
+        <note time="25.910" string="3" fret="7" />
+        <note time="26.930" string="1" fret="5" />
+        <note time="27.440" string="1" fret="5" />
+        <note time="27.950" string="1" fret="5" />
+      </notes>
+      <chords count="0"/>
+      <fretHandMutes count="0"/>
+      <anchors count="5">
+        <anchor time="4.435" fret="6" width="4.000"/>
+        <anchor time="7.610" fret="16" width="4.000"/>
+        <anchor time="8.630" fret="5" width="4.000"/>
+        <anchor time="15.230" fret="11" width="4.000"/>
+        <anchor time="24.890" fret="3" width="5.000"/>
+      </anchors>
+      <handShapes count="0"/>
+    </level>
+    <level difficulty="5">
+      <notes count="29">
+        <note time="4.435" string="3" fret="9" />
+        <note time="4.560" string="1" fret="7" />
+        <note time="5.070" string="1" fret="7" />
+        <note time="5.580" string="1" fret="7" sustain="0.638" />
+        <note time="6.345" string="1" fret="7" />
+        <note time="6.600" string="1" fret="7" sustain="0.882" />
+        <note time="7.610" string="2" fret="19" sustain="0.510" />
+        <note time="8.120" string="3" fret="18" sustain="0.510" />
+        <note time="8.630" string="2" fret="5" sustain="1.010" />
+        <note time="10.405" string="2" fret="6" />
+        <note time="10.660" string="1" fret="5" />
+        <note time="11.170" string="1" fret="5" />
+        <note time="11.670" string="1" fret="5" />
+        <note time="12.180" string="1" fret="5" />
+        <note time="12.690" string="1" fret="7" />
+        <note time="13.200" string="1" fret="7" />
+        <note time="13.700" string="1" fret="7" sustain="0.637" />
+        <note time="14.465" string="1" fret="7" />
+        <note time="14.720" string="1" fret="7" />
+        <note time="15.230" string="3" fret="14" sustain="1.020" />
+        <note time="22.860" string="0" fret="12" sustain="0.885" />
+        <note time="23.870" string="1" fret="12" sustain="0.510" />
+        <note time="24.380" string="3" fret="11" sustain="0.510" />
+        <note time="24.890" string="0" fret="3" sustain="0.638" />
+        <note time="25.655" string="1" fret="3" />
+        <note time="25.910" string="3" fret="7" />
+        <note time="26.930" string="1" fret="5" />
+        <note time="27.440" string="1" fret="5" />
+        <note time="27.950" string="1" fret="5" />
+      </notes>
+      <chords count="0"/>
+      <fretHandMutes count="0"/>
+      <anchors count="5">
+        <anchor time="4.435" fret="6" width="4.000"/>
+        <anchor time="7.610" fret="16" width="4.000"/>
+        <anchor time="8.630" fret="4" width="4.000"/>
+        <anchor time="15.230" fret="11" width="4.000"/>
+        <anchor time="24.890" fret="3" width="5.000"/>
+      </anchors>
+      <handShapes count="0"/>
+    </level>
+    <level difficulty="6">
+      <notes count="30">
+        <note time="4.435" string="3" fret="9" />
+        <note time="4.560" string="1" fret="7" />
+        <note time="5.070" string="1" fret="7" />
+        <note time="5.580" string="1" fret="7" sustain="0.638" />
+        <note time="6.345" string="1" fret="7" />
+        <note time="6.600" string="1" fret="7" sustain="0.882" />
+        <note time="7.610" string="2" fret="19" sustain="0.510" />
+        <note time="8.120" string="3" fret="18" sustain="0.510" />
+        <note time="8.630" string="2" fret="5" sustain="1.010" />
+        <note time="10.405" string="2" fret="6" />
+        <note time="10.660" string="1" fret="5" />
+        <note time="11.170" string="1" fret="5" />
+        <note time="11.670" string="1" fret="5" />
+        <note time="12.180" string="1" fret="5" />
+        <note time="12.690" string="1" fret="7" />
+        <note time="13.200" string="1" fret="7" />
+        <note time="13.700" string="1" fret="7" sustain="0.637" />
+        <note time="14.465" string="1" fret="7" />
+        <note time="14.720" string="1" fret="7" />
+        <note time="15.230" string="3" fret="14" sustain="1.020" />
+        <note time="22.860" string="0" fret="12" sustain="0.885" />
+        <note time="23.870" string="1" fret="12" sustain="0.510" />
+        <note time="24.380" string="3" fret="11" sustain="0.510" />
+        <note time="24.890" string="0" fret="3" sustain="0.638" />
+        <note time="25.655" string="1" fret="3" />
+        <note time="25.910" string="3" fret="7" />
+        <note time="26.420" string="2" fret="8" sustain="0.510" />
+        <note time="26.930" string="1" fret="5" />
+        <note time="27.440" string="1" fret="5" />
+        <note time="27.950" string="1" fret="5" />
+      </notes>
+      <chords count="0"/>
+      <fretHandMutes count="0"/>
+      <anchors count="6">
+        <anchor time="4.435" fret="6" width="4.000"/>
+        <anchor time="7.610" fret="16" width="4.000"/>
+        <anchor time="8.630" fret="4" width="4.000"/>
+        <anchor time="15.230" fret="11" width="4.000"/>
+        <anchor time="24.890" fret="3" width="4.000"/>
+        <anchor time="25.910" fret="5" width="4.000"/>
+      </anchors>
+      <handShapes count="0"/>
+    </level>
+  </levels>
+</song>

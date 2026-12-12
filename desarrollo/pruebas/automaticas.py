@@ -1,0 +1,298 @@
+"""Automatic checks (roadmap A2): light tests that need no separation, no models and no game data, run by the GitHub Action
+on every push to main (.github/workflows/pruebas.yml) and by hand:
+
+    uv run --frozen python desarrollo/pruebas/automaticas.py            # everything that can run here
+    uv run --frozen python desarrollo/pruebas/automaticas.py chords dd  # only the tests whose name has one of those words
+
+They need only numpy, scipy, soundfile, pyloudnorm, mutagen and PyGuitarPro (no torch, no librosa). The cdlc-pack test runs
+when the environment variable CDLC_PACK points to a cdlc-pack (the Action downloads it) or tools/cdlc-pack has one; otherwise
+it is skipped. Fixture: desarrollo/pruebas/datos/sintetico, a synthetic song (sintetico.py, case 0 at 118 BPM) processed with
+auto-cdlc on 12-12-2026: its analisis.json, its bass XMLs as they came out and the G0 test guitar written from them.
+
+When a change to the program is meant to change the bass XML or the test guitar, write the fixture again with
+`automaticas.py --update` (and say so in the commit)."""
+import argparse
+import contextlib
+import io
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+RAIZ = AQUI.parents[1]
+FIXTURE = AQUI / "datos" / "sintetico"
+NOMBRE = "auto-cdlc - Synthetic test"
+sys.path.insert(0, str(RAIZ))
+sys.path.insert(0, str(RAIZ / "desarrollo" / "banco"))
+_argv, sys.argv = sys.argv, ["auto_cdlc.py"]
+import auto_cdlc as c        # noqa: E402
+import banco as b            # noqa: E402
+sys.argv = _argv
+c.IDIOMA = "en"
+ACTUALIZAR = False
+
+
+class Saltada(Exception):
+    """A test that can't run here (and says why)."""
+
+
+def lineas_xml(ruta):
+    """An arrangement XML's lines without the conversion date (and with any line ending)."""
+    return [l for l in Path(ruta).read_text(encoding="utf-8").splitlines() if "lastConversionDateTime" not in l]
+
+
+def cancion_de_prueba():
+    """A copy of the fixture song in a temporary folder, with an .ogg and a preview of the song's length (generated: the
+    audio isn't in the repository; only its length matters for the XML)."""
+    import numpy as np
+    import soundfile as sf
+    d = Path(tempfile.mkdtemp(prefix="auto-cdlc-pruebas-")) / NOMBRE
+    d.mkdir(parents=True)
+    for f in FIXTURE.iterdir():
+        if f.name not in ("guitar_test_RS2.xml", "verdad.json"):
+            shutil.copy(f, d / f.name)
+    an = json.loads((d / "analisis.json").read_text(encoding="utf-8"))
+    sr = 44100
+    t = np.arange(int(float(an["duracion_ogg"]) * sr)) / sr
+    y = (0.2 * np.sin(2 * np.pi * 55 * t))[:, None].repeat(2, axis=1)
+    sf.write(str(d / f"{NOMBRE}.ogg"), y, sr, format="OGG", subtype="VORBIS")
+    sf.write(str(d / f"{NOMBRE}_preview.ogg"), y[: 30 * sr], sr, format="OGG", subtype="VORBIS")
+    return d
+
+
+def regenerar(d, **cambios):
+    with contextlib.redirect_stdout(io.StringIO()):
+        psarcs, error, hechos = c.regenerar(d, compilar=False, **cambios)
+    assert error is None, error
+    return hechos
+
+
+# ---------------------------------------------------------------- the tests
+def prueba_xml_bajo_sin_cambios():
+    """The bass XML (and the Alt. Bass) written again from analisis.json, with every option off as the song had them,
+    is the same as the one in the fixture (lastConversionDateTime aside)."""
+    d = cancion_de_prueba()
+    regenerar(d, correcciones={})          # 'no corrections' rewrites the XMLs from the saved analysis
+    for suf in ("_bass_RS2.xml", "_bass2_RS2.xml"):
+        nuevo, viejo = d / f"{NOMBRE}{suf}", FIXTURE / f"{NOMBRE}{suf}"
+        if ACTUALIZAR:
+            shutil.copy(nuevo, viejo)
+        a, n = lineas_xml(viejo), lineas_xml(nuevo)
+        if a != n:
+            k = next(i for i, (x, y) in enumerate(zip(a + [""], n + [""])) if x != y)
+            raise AssertionError(f"{suf} changed at line {k + 1}:\n  before: {a[k] if k < len(a) else '(end)'}\n"
+                                 f"  now:    {n[k] if k < len(n) else '(end)'}")
+
+
+def prueba_guitarra_g0_identica():
+    """--guitar test (G0) writes the same test guitar as the one in the fixture."""
+    d = cancion_de_prueba()
+    regenerar(d, guitarra="test")
+    nuevo = d / f"{NOMBRE}_guitar_RS2.xml"
+    if ACTUALIZAR:
+        shutil.copy(nuevo, FIXTURE / "guitar_test_RS2.xml")
+    assert lineas_xml(nuevo) == lineas_xml(FIXTURE / "guitar_test_RS2.xml"), "the G0 test guitar changed"
+
+
+def prueba_banco_guitarra_contra_si_misma():
+    """The guitar bench gives 100 to an official arrangement scored against itself (here the G0 test guitar), and less to
+    a different one."""
+    g = b.leer_guitarra(FIXTURE / "guitar_test_RS2.xml", 0.0)
+    m = b.medir_guitarra(g, g, g)
+    assert m["score"] == 100.0, m
+    for k in ("ch_root", "ch_compat", "ch_type", "ch_prec"):
+        assert m[k] == 1.0, (k, m[k])
+    # the same part one beat late is not 100
+    raiz = ET.parse(FIXTURE / "guitar_test_RS2.xml").getroot()
+    for e in raiz.iter():
+        for k in ("time", "startTime", "endTime"):
+            if e.get(k) is not None and e.tag not in ("ebeat",):
+                e.set(k, f"{float(e.get(k)) + 0.5:.3f}")
+    tmp = Path(tempfile.mkdtemp()) / "late_RS2.xml"
+    ET.ElementTree(raiz).write(tmp, encoding="utf-8")
+    m2 = b.medir_guitarra(g, g, b.leer_guitarra(tmp, 0.0))
+    assert m2["score"] < 95.0, m2["score"]
+
+
+AFINACIONES = {"E": [0, 0, 0, 0], "Eb": [-1, -1, -1, -1], "Drop D": [-2, 0, 0, 0], "D": [-2, -2, -2, -2],
+               "Drop C#": [-3, -1, -1, -1], "C#": [-3, -3, -3, -3], "Drop C": [-4, -2, -2, -2]}
+
+
+def prueba_formas_se_leen_como_se_quiere():
+    """etiqueta_acorde / formas_posibles: in several tunings, every shape auto-cdlc offers for a chord (12 roots; major,
+    minor and fifth) reads back, with the guitar bench's own reading, as that chord; and every chord has a shape."""
+    sin_forma, mal = [], []
+    for nombre, bajo in AFINACIONES.items():
+        offsets = c.afinacion_guitarra(bajo)
+        abiertas = [e + o for e, o in zip(b.GUITARRA_ESTANDAR, offsets)]
+        for raiz in range(12):
+            for tipo in ("maj", "min", "5"):
+                formas = c.formas_posibles(raiz, tipo, offsets)
+                if not formas:
+                    sin_forma.append(f"{nombre} {b.NOMBRES_NOTA[raiz]}{tipo}")
+                for trastes, dedos, forma, base in formas:
+                    alturas = [abiertas[s] + f for s, f in enumerate(trastes) if f >= 0]
+                    e = b.etiqueta_acorde(alturas)
+                    if e is None or e[0] != raiz or e[1] != tipo:
+                        mal.append(f"{nombre} {b.NOMBRES_NOTA[raiz]}{tipo} {forma} {trastes} reads as {e}")
+                    assert len(trastes) == 6 and len(dedos) == 6, (trastes, dedos)
+    assert not sin_forma, "chords without a shape: " + ", ".join(sin_forma)
+    assert not mal, "\n".join(mal[:10])
+
+
+def prueba_etiqueta_acorde_igual_en_programa_y_banco():
+    """The program's etiqueta_acorde and the bench's read 3000 random sets of pitches the same way."""
+    rng = random.Random(7)
+    for _ in range(3000):
+        alturas = rng.sample(range(40, 80), rng.randint(1, 6))
+        assert c.etiqueta_acorde(alturas) == b.etiqueta_acorde(alturas), alturas
+
+
+def niveles_por_frase(ruta):
+    """{phrase iteration: [set of note times of level 0, 1, ... up to the phrase's maxDifficulty]} of an arrangement."""
+    raiz = ET.parse(ruta).getroot()
+    frases = [int(p.get("maxDifficulty")) for p in raiz.find("phrases")]
+    its = [(float(p.get("time")), int(p.get("phraseId"))) for p in raiz.find("phraseIterations")]
+    niveles = {int(lv.get("difficulty")): lv for lv in raiz.find("levels")}
+    out = {}
+    for k, (t0, pid) in enumerate(its):
+        t1 = its[k + 1][0] if k + 1 < len(its) else 1e9
+        out[k] = []
+        for d in range(frases[pid] + 1):
+            lv = niveles.get(d)
+            tiempos = set()
+            if lv is not None:
+                for n in lv.find("notes") if lv.find("notes") is not None else []:
+                    t = float(n.get("time"))
+                    tiempos.add((round(t, 3), int(n.get("string"))) if t0 <= t < t1 else None)
+                for ch in lv.find("chords") if lv.find("chords") is not None else []:
+                    t = float(ch.get("time"))
+                    tiempos.add((round(t, 3), -1) if t0 <= t < t1 else None)
+            tiempos.discard(None)
+            out[k].append(tiempos)
+    return out
+
+
+def prueba_niveles_dd_anidados():
+    """niveles_dd: with the levels graded by the beat (notes), by the hand (hand, the default) and by the riff, every
+    phrase's levels are nested (each note of a level is in the next one) and its hardest level has every note."""
+    for grado in ("notes", "hand", "riff"):
+        d = cancion_de_prueba()
+        an = json.loads((d / "analisis.json").read_text(encoding="utf-8"))
+        if (an.get("dd_grado") or "notes") == grado:
+            regenerar(d, correcciones={})
+        else:
+            regenerar(d, dd=grado)
+        frases = niveles_por_frase(d / f"{NOMBRE}_bass_RS2.xml")
+        total = 0
+        for k, nv in frases.items():
+            for i in range(len(nv) - 1):
+                faltan = {t for t, _ in nv[i]} - {t for t, _ in nv[i + 1]}
+                assert not faltan, f"{grado}: phrase {k}, level {i} has notes level {i + 1} hasn't: {sorted(faltan)[:3]}"
+            total += len(nv[-1]) if nv else 0
+        assert total == len(an["tab"]), f"{grado}: {total} notes in the hardest levels, {len(an['tab'])} in the tab"
+
+
+def prueba_semilla_demucs():
+    """The Demucs seed (A2): on by default, AUTO_CDLC_DEMUCS_SEED overrides it, and con_semilla gives the same random
+    numbers every time and puts Python's random state back."""
+    viejo = os.environ.pop("AUTO_CDLC_DEMUCS_SEED", None)
+    try:
+        assert c.semilla_demucs() == c.DEMUCS_SEMILLA is not None
+        os.environ["AUTO_CDLC_DEMUCS_SEED"] = "off"
+        assert c.semilla_demucs() is None
+        os.environ["AUTO_CDLC_DEMUCS_SEED"] = "7"
+        assert c.semilla_demucs() == 7
+        os.environ.pop("AUTO_CDLC_DEMUCS_SEED")
+        random.seed(123)
+        antes = random.random()
+        random.seed(123)
+        with c.con_semilla():
+            x = [random.randint(0, 22050) for _ in range(4)]
+        with c.con_semilla():
+            y = [random.randint(0, 22050) for _ in range(4)]
+        assert x == y, (x, y)
+        assert random.random() == antes, "con_semilla didn't put the random state back"
+    finally:
+        if viejo is not None:
+            os.environ["AUTO_CDLC_DEMUCS_SEED"] = viejo
+
+
+def prueba_banco_validacion_solo_totales():
+    """Banco 2 (rule 6): a validation result loses everything song by song, and the screen filter leaves out the lines that
+    name a validation song."""
+    res = {"label": "x", "total": {"score": 70.0}, "songs": [{"song": "A - B", "score": 1}],
+           "variants": [{"variant": "v", "total": {"score": 1}, "songs": [{"song": "A - B"}]}],
+           "classic_songs": {"A - B": 0.5}, "gate_songs": ["A - B"]}
+    limpio = b.sin_canciones(res)
+    assert "A - B" not in json.dumps(limpio), limpio
+    assert limpio["total"] == {"score": 70.0} and limpio["variants"][0]["total"] == {"score": 1}
+    salida = io.StringIO()
+    f = b.SoloTotales(salida, ["Muse - Hysteria"])
+    f.write("TOTAL score 70\n  Muse - Hysteria   71.2\nlast")
+    f.write(" line\n")
+    assert salida.getvalue() == "TOTAL score 70\nlast line\n" and f.quitadas == 1, salida.getvalue()
+
+
+def prueba_cdlc_pack_compila():
+    """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
+    is given as .wem already), with no ERROR line."""
+    exe = os.environ.get("CDLC_PACK") or str(c.ruta_cdlc_pack())
+    if not Path(exe).exists():
+        raise Saltada("no cdlc-pack here (CDLC_PACK, or tools/cdlc-pack)")
+    d = cancion_de_prueba()
+    regenerar(d, guitarra="test")
+    for ogg in (d / f"{NOMBRE}.ogg", d / f"{NOMBRE}_preview.ogg"):
+        shutil.copy(ogg, ogg.with_suffix(".wem"))
+    destino = d.parent / "psarc"
+    destino.mkdir()
+    t0 = time.time()
+    r = subprocess.run([exe, str(d / f"{NOMBRE}.rs2dlc"), "--salida", str(destino)], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=600)
+    texto = (r.stdout or "") + (r.stderr or "")
+    errores = [l for l in texto.splitlines() if l.startswith("ERROR")]
+    psarcs = list(destino.glob("*.psarc"))
+    assert r.returncode == 0 and psarcs and not errores, f"code {r.returncode}, {psarcs}\n{texto[-1500:]}"
+    avisos = [l for l in texto.splitlines() if l.startswith("AVISO")]
+    assert not avisos, "DLC Builder's checker: " + " | ".join(avisos[:5])
+    print(f"    {psarcs[0].name}: {psarcs[0].stat().st_size // 1024} KB in {time.time() - t0:.0f} s")
+
+
+def main():
+    global ACTUALIZAR
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("palabras", nargs="*", help="only the tests whose name has one of these words")
+    ap.add_argument("--update", action="store_true", help="write the fixture's bass XMLs and test guitar again")
+    a = ap.parse_args()
+    ACTUALIZAR = a.update
+    pruebas = [(n[7:], f) for n, f in globals().items() if n.startswith("prueba_") and callable(f)]
+    if a.palabras:
+        pruebas = [(n, f) for n, f in pruebas if any(p in n for p in a.palabras)]
+    fallos = saltadas = 0
+    t_total = time.time()
+    for nombre, f in pruebas:
+        t0 = time.time()
+        try:
+            f()
+            print(f"ok      {nombre} ({time.time() - t0:.1f} s)", flush=True)
+        except Saltada as ex:
+            saltadas += 1
+            print(f"skipped {nombre}: {ex}", flush=True)
+        except Exception:
+            fallos += 1
+            print(f"FAILED  {nombre} ({time.time() - t0:.1f} s)\n" + "\n".join(
+                "    " + l for l in traceback.format_exc().splitlines()), flush=True)
+    print(f"\n{len(pruebas) - fallos - saltadas} ok, {fallos} failed, {saltadas} skipped in {time.time() - t_total:.0f} s")
+    sys.exit(1 if fallos else 0)
+
+
+if __name__ == "__main__":
+    main()

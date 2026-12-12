@@ -7,6 +7,33 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **Sin publicar** (roadmap 1.0, fase A: A2 semilla de Demucs y pruebas automáticas, A3 Banco 2; 12-12-2026):
+  - **Demucs da siempre el mismo resultado.** Demucs mueve la canción al azar antes de cada una de sus dos pasadas, así
+    que procesar la misma canción dos veces daba un bajo algo distinto (notas F 0,77–0,79 entre dos pasadas). Ahora usa
+    una semilla fija (`DEMUCS_SEMILLA`, 2014): medido en la sesión, dos pasadas de la misma canción dan stems idénticos y
+    las mismas notas (sin la semilla, un fragmento de 20 s ya difería en −27 dB y F 0,95). El informe lo dice en su línea
+    nueva SEPARACIÓN DEL BAJO (qué separador se quedó la canción y si Demucs usó la semilla). La variable de entorno
+    `AUTO_CDLC_DEMUCS_SEED` (un número u `off`) la cambia, para medir.
+  - Opción nueva `--keep-stems`: guarda cada stem de cada separación (bajo y sin bajo del MDX; bajo, batería, otros y voz
+    de Demucs) en Ogg Vorbis en la carpeta `stems` de la canción (unos 30 MB por canción). La usa el banco.
+  - **Pruebas automáticas** en cada subida a main (Action `pruebas` de GitHub, un minuto, sin bajar modelos):
+    `desarrollo/pruebas/automaticas.py` comprueba que el XML de bajo reescrito desde el análisis de una canción
+    sintética no cambia con las opciones apagadas, que la guitarra de prueba de G0 sale idéntica, que el banco de guitarra
+    da 100 a un arreglo contra sí mismo, que cada forma de acorde que se ofrece en siete afinaciones se lee como el acorde
+    que se quería, que los niveles de dificultad están anidados con `notes`, `hand` y `riff`, que la semilla de Demucs se
+    repite, que el conjunto de validación solo enseña totales y que cdlc-pack compila la canción (bajo, Alt. Bass y
+    guitarra) sin Wwise.
+  - **Banco 2, el conjunto de validación** (regla 6 del comité). `preparar.bat` saca también todas las demás canciones
+    con bajo del `songs.psarc` del juego (unas 50, con sus guitarras) a `datos/validation`, sin tocar las 20 de
+    desarrollo. `medir.bat --set dev|validation|both` mide uno de los dos o los dos en la misma carpeta de medida, guarda
+    los stems de cada canción (`--no-stems` para no guardarlos) y puede seguir una medida que se cortó (`--resume`).
+    `evaluate` da el total de validación y su diferencia con desarrollo, con la franja de diferencias normales escrita
+    antes de ver datos. Los comandos que prueban variantes (`dd`, `durations`, `mutes`, `chordrules`, `chords`,
+    `techniques`, `sections`, `fingering`, `guitar`) aceptan también `--set` y enseñan la validación solo en totales, en
+    pantalla y en sus archivos de resultados, salvo con `--show-validation`. `chords` y `chordrules --source other` usan
+    los stems que guardó la medida en vez de volver a separar. Comando nuevo `same`: compara dos pasadas de las mismas
+    canciones (stems y notas).
+
 - **Sin publicar** (roadmap 1.0, G1 paso 1: acordes; 12-12-2026):
   - G1: **acordes de la guitarra**, experimental y solo si se pide: `--regenerate "output\…" --guitar chords` escribe los
     acordes de la guitarra de la canción como el arreglo Combo del mismo `.psarc` (en vez de la parte de prueba de G0).

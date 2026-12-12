@@ -7,6 +7,31 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **Unreleased** (roadmap 1.0, phase A: A2 Demucs seed and automatic checks, A3 Banco 2; 12-12-2026):
+  - **Demucs gives the same result every time.** Demucs moves the song by a random amount before each of its two passes,
+    so processing the same song twice gave a slightly different bass (notes F 0.77–0.79 between two runs). It now runs
+    with a fixed seed (`DEMUCS_SEMILLA`, 2014): measured in the session, two runs of the same song give identical stems
+    and identical notes (without the seed, a 20 s clip already differed by −27 dB and F 0.95). The report says so on its
+    new line BASS SEPARATION (which separator the song kept and whether Demucs used the seed). The environment variable
+    `AUTO_CDLC_DEMUCS_SEED` (a number, or `off`) changes it, to measure.
+  - New option `--keep-stems`: every stem of every separation (MDX's bass and no-bass, Demucs' bass, drums, other and
+    vocals) is kept as Ogg Vorbis in the song's `stems` folder (about 30 MB a song). The bench uses it.
+  - **Automatic checks** on every push to main (GitHub Action `pruebas`, about a minute, no models downloaded):
+    `desarrollo/pruebas/automaticas.py` checks that the bass XML written again from a synthetic song's analysis is
+    unchanged with the options off, that the G0 test guitar is identical, that the guitar bench gives 100 to an
+    arrangement against itself, that every chord shape offered in seven tunings reads back as the chord it was meant to
+    be, that the difficulty levels are nested with `notes`, `hand` and `riff`, that the Demucs seed repeats, that the
+    validation set only shows totals, and that cdlc-pack builds the song (bass, Alt. Bass and guitar) without Wwise.
+  - **Banco 2, the validation set** (committee rule 6). `preparar.bat` now also takes out every other song with bass of
+    the game's `songs.psarc` (about 50, with their guitars) into `datos/validation`, without touching the 20
+    development songs. `medir.bat --set dev|validation|both` measures either set or both into the same run folder,
+    keeps each song's stems (`--no-stems` to skip) and can go on with a run that stopped (`--resume`). `evaluate` gives
+    the validation total and its difference with development, with the band of normal differences written before any
+    data. The commands that try variants (`dd`, `durations`, `mutes`, `chordrules`, `chords`, `techniques`,
+    `sections`, `fingering`, `guitar`) take `--set` too and show the validation set only as totals, on screen and in
+    their result files, unless `--show-validation`. `chords` and `chordrules --source other` use the stems the run kept
+    instead of separating again. New command `same` compares two runs of the same songs (stems and notes).
+
 - **Unreleased** (roadmap 1.0, G1 step 1: chords; 12-12-2026):
   - G1: **guitar chords**, experimental and only on request: `--regenerate "output\…" --guitar chords` writes the
     chords of the song's guitar as the Combo arrangement in the same `.psarc` (instead of the G0 test part). madmom's

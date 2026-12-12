@@ -1,0 +1,291 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<song version="7">
+  <title>Synthetic test</title>
+  <arrangement>Combo</arrangement>
+  <part>1</part>
+  <offset>0.000</offset>
+  <centOffset>0</centOffset>
+  <songLength>33.974</songLength>
+  <lastConversionDateTime>12-12-26 14:36</lastConversionDateTime>
+  <startBeat>0.500</startBeat>
+  <averageTempo>117.647</averageTempo>
+  <tuning string0="0" string1="0" string2="0" string3="0" string4="0" string5="0" />
+  <capo>0</capo>
+  <artistName>auto-cdlc</artistName>
+  <artistNameSort>auto-cdlc</artistNameSort>
+  <albumName />
+  <albumYear>2026</albumYear>
+  <crowdSpeed>1</crowdSpeed>
+  <arrangementProperties represent="1" bonusArr="0" standardTuning="1" nonStandardChords="0" barreChords="0" powerChords="0" dropDPower="0" openChords="1" fingerPicking="0" pickDirection="0" doubleStops="0" palmMutes="0" harmonics="0" pinchHarmonics="0" hopo="0" tremolo="0" slides="0" unpitchedSlides="0" bends="0" tapping="0" vibrato="0" fretHandMutes="0" slapPop="0" twoFingerPicking="0" fifthsAndOctaves="0" syncopation="0" bassPick="0" sustain="0" pathLead="0" pathRhythm="1" pathBass="0" />
+  <phrases count="6">
+    <phrase name="COUNT" maxDifficulty="0" />
+    <phrase name="p1" maxDifficulty="0" />
+    <phrase name="p2" maxDifficulty="0" />
+    <phrase name="p3" maxDifficulty="0" />
+    <phrase name="p4" maxDifficulty="0" />
+    <phrase name="END" maxDifficulty="0" />
+  </phrases>
+  <phraseIterations count="6">
+    <phraseIteration time="0.500" phraseId="0" />
+    <phraseIteration time="2.530" phraseId="1" />
+    <phraseIteration time="10.660" phraseId="2" />
+    <phraseIteration time="18.790" phraseId="3" />
+    <phraseIteration time="26.930" phraseId="4" />
+    <phraseIteration time="31.060" phraseId="5" />
+  </phraseIterations>
+  <newLinkedDiffs count="0" />
+  <linkedDiffs count="0" />
+  <phraseProperties count="0" />
+  <chordTemplates count="3">
+    <chordTemplate chordName="G" displayName="G" finger0="2" fret0="3" finger1="1" fret1="2" fret2="0" fret3="0" fret4="0" finger5="3" fret5="3" />
+    <chordTemplate chordName="C" displayName="C" finger1="3" fret1="3" finger2="2" fret2="2" fret3="0" finger4="1" fret4="1" fret5="0" />
+    <chordTemplate chordName="Am" displayName="Am-arp" fret1="0" finger2="2" fret2="2" finger3="3" fret3="2" finger4="1" fret4="1" fret5="0" />
+  </chordTemplates>
+  <fretHandMuteTemplates count="0" />
+  <ebeats count="61">
+    <ebeat time="0.500" measure="1" />
+    <ebeat time="1.007" />
+    <ebeat time="1.515" />
+    <ebeat time="2.022" />
+    <ebeat time="2.530" measure="2" />
+    <ebeat time="3.040" />
+    <ebeat time="3.550" />
+    <ebeat time="4.060" />
+    <ebeat time="4.560" measure="3" />
+    <ebeat time="5.070" />
+    <ebeat time="5.580" />
+    <ebeat time="6.090" />
+    <ebeat time="6.600" measure="4" />
+    <ebeat time="7.100" />
+    <ebeat time="7.610" />
+    <ebeat time="8.120" />
+    <ebeat time="8.630" measure="5" />
+    <ebeat time="9.140" />
+    <ebeat time="9.640" />
+    <ebeat time="10.150" />
+    <ebeat time="10.660" measure="6" />
+    <ebeat time="11.170" />
+    <ebeat time="11.670" />
+    <ebeat time="12.180" />
+    <ebeat time="12.690" measure="7" />
+    <ebeat time="13.200" />
+    <ebeat time="13.700" />
+    <ebeat time="14.210" />
+    <ebeat time="14.720" measure="8" />
+    <ebeat time="15.230" />
+    <ebeat time="15.740" />
+    <ebeat time="16.250" />
+    <ebeat time="16.760" measure="9" />
+    <ebeat time="17.270" />
+    <ebeat time="17.770" />
+    <ebeat time="18.280" />
+    <ebeat time="18.790" measure="10" />
+    <ebeat time="19.300" />
+    <ebeat time="19.810" />
+    <ebeat time="20.310" />
+    <ebeat time="20.820" measure="11" />
+    <ebeat time="21.330" />
+    <ebeat time="21.840" />
+    <ebeat time="22.350" />
+    <ebeat time="22.860" measure="12" />
+    <ebeat time="23.370" />
+    <ebeat time="23.870" />
+    <ebeat time="24.380" />
+    <ebeat time="24.890" measure="13" />
+    <ebeat time="25.400" />
+    <ebeat time="25.910" />
+    <ebeat time="26.420" />
+    <ebeat time="26.930" measure="14" />
+    <ebeat time="27.440" />
+    <ebeat time="27.950" />
+    <ebeat time="28.460" />
+    <ebeat time="28.970" measure="15" />
+    <ebeat time="29.510" />
+    <ebeat time="30.010" />
+    <ebeat time="30.550" />
+    <ebeat time="31.060" measure="16" />
+  </ebeats>
+  <sections count="2">
+    <section name="riff" number="1" startTime="2.530" />
+    <section name="riff" number="2" startTime="18.790" />
+  </sections>
+  <events count="1">
+    <event time="0.500" code="TS:4/4" />
+  </events>
+  <transcriptionTrack difficulty="-1">
+    <notes count="0" />
+    <chords count="0" />
+    <anchors count="0" />
+    <handShapes count="0" />
+  </transcriptionTrack>
+  <levels count="1">
+    <level difficulty="0">
+      <notes count="48">
+        <note time="6.600" string="1" fret="0" />
+        <note time="6.854" string="2" fret="2" />
+        <note time="7.107" string="3" fret="2" />
+        <note time="7.361" string="4" fret="1" />
+        <note time="7.615" string="5" fret="0" />
+        <note time="7.869" string="4" fret="1" />
+        <note time="8.123" string="3" fret="2" />
+        <note time="8.376" string="2" fret="2" />
+        <note time="8.630" string="0" fret="5" />
+        <note time="8.884" string="0" fret="8" />
+        <note time="9.138" string="1" fret="5" />
+        <note time="9.391" string="1" fret="7" />
+        <note time="9.645" string="2" fret="5" />
+        <note time="9.899" string="2" fret="7" />
+        <note time="10.152" string="3" fret="5" />
+        <note time="10.406" string="3" fret="7" />
+        <note time="14.720" string="1" fret="0" />
+        <note time="14.975" string="2" fret="2" />
+        <note time="15.230" string="3" fret="2" />
+        <note time="15.485" string="4" fret="1" />
+        <note time="15.740" string="5" fret="0" />
+        <note time="15.995" string="4" fret="1" />
+        <note time="16.250" string="3" fret="2" />
+        <note time="16.505" string="2" fret="2" />
+        <note time="16.760" string="0" fret="5" />
+        <note time="17.014" string="0" fret="8" />
+        <note time="17.268" string="1" fret="5" />
+        <note time="17.521" string="1" fret="7" />
+        <note time="17.775" string="2" fret="5" />
+        <note time="18.029" string="2" fret="7" />
+        <note time="18.282" string="3" fret="5" />
+        <note time="18.536" string="3" fret="7" />
+        <note time="22.860" string="1" fret="0" />
+        <note time="23.114" string="2" fret="2" />
+        <note time="23.367" string="3" fret="2" />
+        <note time="23.621" string="4" fret="1" />
+        <note time="23.875" string="5" fret="0" />
+        <note time="24.129" string="4" fret="1" />
+        <note time="24.383" string="3" fret="2" />
+        <note time="24.636" string="2" fret="2" />
+        <note time="24.890" string="0" fret="5" />
+        <note time="25.145" string="0" fret="8" />
+        <note time="25.400" string="1" fret="5" />
+        <note time="25.655" string="1" fret="7" />
+        <note time="25.910" string="2" fret="5" />
+        <note time="26.165" string="2" fret="7" />
+        <note time="26.420" string="3" fret="5" />
+        <note time="26.675" string="3" fret="7" />
+      </notes>
+      <chords count="32">
+        <chord time="2.530" chordId="0" strum="down">
+          <chordNote time="2.530" string="0" fret="3" />
+          <chordNote time="2.530" string="1" fret="2" />
+          <chordNote time="2.530" string="2" fret="0" />
+          <chordNote time="2.530" string="3" fret="0" />
+          <chordNote time="2.530" string="4" fret="0" />
+          <chordNote time="2.530" string="5" fret="3" />
+        </chord>
+        <chord time="3.037" chordId="0" strum="down" highDensity="1" />
+        <chord time="3.545" chordId="0" strum="down" highDensity="1" />
+        <chord time="4.053" chordId="0" strum="down" highDensity="1" />
+        <chord time="4.560" chordId="1" strum="down">
+          <chordNote time="4.560" string="1" fret="3" />
+          <chordNote time="4.560" string="2" fret="2" />
+          <chordNote time="4.560" string="3" fret="0" />
+          <chordNote time="4.560" string="4" fret="1" />
+          <chordNote time="4.560" string="5" fret="0" />
+        </chord>
+        <chord time="5.070" chordId="1" strum="down" highDensity="1" />
+        <chord time="5.580" chordId="1" strum="down" highDensity="1" />
+        <chord time="6.090" chordId="1" strum="down" highDensity="1" />
+        <chord time="10.660" chordId="0" strum="down">
+          <chordNote time="10.660" string="0" fret="3" />
+          <chordNote time="10.660" string="1" fret="2" />
+          <chordNote time="10.660" string="2" fret="0" />
+          <chordNote time="10.660" string="3" fret="0" />
+          <chordNote time="10.660" string="4" fret="0" />
+          <chordNote time="10.660" string="5" fret="3" />
+        </chord>
+        <chord time="11.168" chordId="0" strum="down" highDensity="1" />
+        <chord time="11.675" chordId="0" strum="down" highDensity="1" />
+        <chord time="12.182" chordId="0" strum="down" highDensity="1" />
+        <chord time="12.690" chordId="1" strum="down">
+          <chordNote time="12.690" string="1" fret="3" />
+          <chordNote time="12.690" string="2" fret="2" />
+          <chordNote time="12.690" string="3" fret="0" />
+          <chordNote time="12.690" string="4" fret="1" />
+          <chordNote time="12.690" string="5" fret="0" />
+        </chord>
+        <chord time="13.197" chordId="1" strum="down" highDensity="1" />
+        <chord time="13.705" chordId="1" strum="down" highDensity="1" />
+        <chord time="14.213" chordId="1" strum="down" highDensity="1" />
+        <chord time="18.790" chordId="0" strum="down">
+          <chordNote time="18.790" string="0" fret="3" />
+          <chordNote time="18.790" string="1" fret="2" />
+          <chordNote time="18.790" string="2" fret="0" />
+          <chordNote time="18.790" string="3" fret="0" />
+          <chordNote time="18.790" string="4" fret="0" />
+          <chordNote time="18.790" string="5" fret="3" />
+        </chord>
+        <chord time="19.297" chordId="0" strum="down" highDensity="1" />
+        <chord time="19.805" chordId="0" strum="down" highDensity="1" />
+        <chord time="20.312" chordId="0" strum="down" highDensity="1" />
+        <chord time="20.820" chordId="1" strum="down">
+          <chordNote time="20.820" string="1" fret="3" />
+          <chordNote time="20.820" string="2" fret="2" />
+          <chordNote time="20.820" string="3" fret="0" />
+          <chordNote time="20.820" string="4" fret="1" />
+          <chordNote time="20.820" string="5" fret="0" />
+        </chord>
+        <chord time="21.330" chordId="1" strum="down" highDensity="1" />
+        <chord time="21.840" chordId="1" strum="down" highDensity="1" />
+        <chord time="22.350" chordId="1" strum="down" highDensity="1" />
+        <chord time="26.930" chordId="0" strum="down">
+          <chordNote time="26.930" string="0" fret="3" />
+          <chordNote time="26.930" string="1" fret="2" />
+          <chordNote time="26.930" string="2" fret="0" />
+          <chordNote time="26.930" string="3" fret="0" />
+          <chordNote time="26.930" string="4" fret="0" />
+          <chordNote time="26.930" string="5" fret="3" />
+        </chord>
+        <chord time="27.440" chordId="0" strum="down" highDensity="1" />
+        <chord time="27.950" chordId="0" strum="down" highDensity="1" />
+        <chord time="28.460" chordId="0" strum="down" highDensity="1" />
+        <chord time="28.970" chordId="1" strum="down">
+          <chordNote time="28.970" string="1" fret="3" />
+          <chordNote time="28.970" string="2" fret="2" />
+          <chordNote time="28.970" string="3" fret="0" />
+          <chordNote time="28.970" string="4" fret="1" />
+          <chordNote time="28.970" string="5" fret="0" />
+        </chord>
+        <chord time="29.492" chordId="1" strum="down" highDensity="1" />
+        <chord time="30.015" chordId="1" strum="down" highDensity="1" />
+        <chord time="30.537" chordId="1" strum="down" highDensity="1" />
+      </chords>
+      <fretHandMutes count="0" />
+      <anchors count="14">
+        <anchor time="2.530" fret="1" width="4.000" />
+        <anchor time="4.560" fret="1" width="4.000" />
+        <anchor time="6.600" fret="1" width="4.000" />
+        <anchor time="8.630" fret="5" width="4.000" />
+        <anchor time="10.660" fret="1" width="4.000" />
+        <anchor time="12.690" fret="1" width="4.000" />
+        <anchor time="14.720" fret="1" width="4.000" />
+        <anchor time="16.760" fret="5" width="4.000" />
+        <anchor time="18.790" fret="1" width="4.000" />
+        <anchor time="20.820" fret="1" width="4.000" />
+        <anchor time="22.860" fret="1" width="4.000" />
+        <anchor time="24.890" fret="5" width="4.000" />
+        <anchor time="26.930" fret="1" width="4.000" />
+        <anchor time="28.970" fret="1" width="4.000" />
+      </anchors>
+      <handShapes count="11">
+        <handShape chordId="0" startTime="2.530" endTime="4.510" />
+        <handShape chordId="1" startTime="4.560" endTime="6.550" />
+        <handShape chordId="2" startTime="6.600" endTime="8.580" />
+        <handShape chordId="0" startTime="10.660" endTime="12.640" />
+        <handShape chordId="1" startTime="12.690" endTime="14.670" />
+        <handShape chordId="2" startTime="14.720" endTime="16.710" />
+        <handShape chordId="0" startTime="18.790" endTime="20.770" />
+        <handShape chordId="1" startTime="20.820" endTime="22.810" />
+        <handShape chordId="2" startTime="22.860" endTime="24.840" />
+        <handShape chordId="0" startTime="26.930" endTime="28.920" />
+        <handShape chordId="1" startTime="28.970" endTime="31.010" />
+      </handShapes>
+    </level>
+  </levels>
+</song>

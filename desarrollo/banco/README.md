@@ -65,6 +65,46 @@ bench of 11-12-2026). If the installed one can't, it downloads the latest build 
 guitar bench, `prepare` also takes out each song's guitar arrangements (below); on a bench prepared before, running
 `preparar.bat` again adds them and leaves the bass, the audio and the references as they are.
 
+## Banco 2: the validation set (roadmap A3, 12-12-2026)
+
+The 20 songs above are the **development** set: every default is chosen on them. Since 12-12-2026 the bench also has a
+**validation** set: every other song with bass of the game's `songs.psarc` (about 50, with their guitar arrangements),
+taken out apart into `datos/validation/`. Committee rule 6: what is switched on by default is decided on the development
+set and **confirmed** on the validation set, which is never looked at to choose thresholds or variants. So:
+
+- `preparar.bat` takes out both sets (`--set dev` only the 20). The 20 development songs are not touched: a bench
+  prepared before keeps its references, audio and results; running `preparar.bat` again adds the validation set.
+- `medir.bat --set dev|validation|both` processes the development songs (default), the validation ones or both, into
+  the same run folder (`datos/outputs/<label>`), so a long run can be split: one night `--set validation`, another
+  `--set dev`, with the same `--label`. Every run keeps each song's stems (MDX bass and no-bass; Demucs bass, drums,
+  other and vocals) as Ogg Vorbis in `<song>/stems` (about 30 MB a song; `--no-stems` to skip). `--resume` goes on with
+  a run that stopped (laptop asleep, window closed) without redoing the songs already done.
+- `evaluate` (and `run` at the end) scores development song by song as always and, if the run has validation songs,
+  prints the **validation total** (and which songs are missing, by name only) and the **difference with development**
+  for each column, with its band of 2 standard errors. The rule for the score was written before any validation data
+  (`DIFERENCIA_ESPERADA` in `banco.py`): about 12 points of spread between songs and 20 against ~50 songs give a standard
+  error of the difference of about 3 points; the 20 songs were also used to tune defaults, which may make them look 1–2
+  points better. Validation within 2 standard errors of −1.5 points of development is normal; below that band, probable
+  overfitting to the development songs; above it, the development songs are harder than the rest of the disc (they were
+  chosen for hard cases). The validation result is `datos/results/<label>-validation.json`, with totals only.
+- The commands that try variants (`dd`, `durations`, `mutes`, `chordrules`, `chords`, `techniques`, `sections`,
+  `fingering`, `guitar`) take `--set dev|validation|both` too (default `dev`). The validation set comes after a banner,
+  **totals only**: every line that names a validation song is left out (the count is printed) and its result file
+  (`…-validation.json`) keeps no song. `--show-validation` shows everything; use it only to understand a failure after a
+  decision, never to choose.
+- `chords` and `chordrules --source other` use the Demucs "other" stem the run kept, instead of separating again (when
+  the run has no stems, as before: once, into `datos/stems`).
+- `same A B`: two runs of the same songs against each other (two run folders, or two song folders): which separation
+  each kept, whether Demucs used the seed, the stems (identical or how many dB apart) and the notes (F). With the Demucs
+  seed (since 12-12-2026, roadmap A2) two runs should be identical.
+
+| Command | What it does |
+|---|---|
+| `prepare [--set dev\|validation\|both]` | Takes out the development set, the validation set or both (default) |
+| `run --set dev\|validation\|both [--resume] [--no-stems]` | Processes one set or both into the same run folder; keeps the stems; `--resume` goes on with a run that stopped |
+| `evaluate [OUTPUT] [--set …] [--show-validation]` | Development song by song; validation total and its difference with development |
+| `same A B` | Two runs of the same songs: separation, seed, stems and notes against each other |
+
 ## The 20 songs
 
 All from the Rocksmith 2014 disc, chosen to cover different cases:
@@ -223,6 +263,49 @@ En Linux o macOS, lo mismo desde la carpeta del programa: `uv run python desarro
 banco de guitarra del 11-12-2026). Si el instalado no sabe, descarga la última versión en `datos/cdlc-pack`. Desde el
 banco de guitarra, `prepare` saca también los arreglos de guitarra de cada canción (abajo); en un banco preparado
 antes, volver a ejecutar `preparar.bat` los añade y deja el bajo, el audio y las referencias como están.
+
+### Banco 2: el conjunto de validación (roadmap A3, 12-12-2026)
+
+Las 20 canciones de arriba son el conjunto de **desarrollo**: todo lo que va por defecto se elige con ellas. Desde el
+12-12-2026 el banco tiene además un conjunto de **validación**: todas las demás canciones con bajo del `songs.psarc` del
+juego (unas 50, con sus arreglos de guitarra), sacadas aparte en `datos/validation/`. Regla 6 del comité: lo que se activa
+por defecto se decide en desarrollo y se **confirma** en validación, que nunca se mira para elegir umbrales ni variantes.
+Así:
+
+- `preparar.bat` saca los dos conjuntos (`--set dev` solo las 20). Las 20 de desarrollo no se tocan: un banco preparado
+  antes conserva sus referencias, su audio y sus resultados; volver a ejecutar `preparar.bat` añade la validación.
+- `medir.bat --set dev|validation|both` procesa las de desarrollo (por defecto), las de validación o las dos, en la
+  misma carpeta de medida (`datos/outputs/<etiqueta>`), así que una medida larga se puede partir: una noche
+  `--set validation` y otra `--set dev`, con la misma `--label`. Cada medida guarda los stems de cada canción (bajo y sin
+  bajo del MDX; bajo, batería, otros y voz de Demucs) en Ogg Vorbis en `<canción>/stems` (unos 30 MB por canción;
+  `--no-stems` para no guardarlos). `--resume` sigue una medida que se cortó (portátil dormido, ventana cerrada) sin
+  repetir las canciones ya hechas.
+- `evaluate` (y `run` al terminar) puntúa desarrollo canción a canción como siempre y, si la medida tiene canciones de
+  validación, da el **total de validación** (y qué canciones faltan, solo el nombre) y la **diferencia con desarrollo** en
+  cada columna, con su franja de 2 errores estándar. La regla para el score se escribió antes de ver datos de validación
+  (`DIFERENCIA_ESPERADA` en `banco.py`): unos 12 puntos de dispersión entre canciones y 20 frente a ~50 canciones dan un
+  error estándar de la diferencia de unos 3 puntos; las 20 se usaron además para ajustar valores por defecto, lo que puede
+  hacerlas parecer 1–2 puntos mejores. Validación dentro de 2 errores estándar alrededor de −1,5 puntos de desarrollo es
+  normal; por debajo de esa franja, probable sobreajuste a las canciones de desarrollo; por encima, las de desarrollo son
+  más difíciles que el resto del disco (se eligieron por casos difíciles). El resultado de validación es
+  `datos/results/<etiqueta>-validation.json`, solo con totales.
+- Los comandos que prueban variantes (`dd`, `durations`, `mutes`, `chordrules`, `chords`, `techniques`, `sections`,
+  `fingering`, `guitar`) aceptan también `--set dev|validation|both` (por defecto `dev`). La validación sale detrás de un
+  aviso, **solo en totales**: se quitan las líneas que nombran una canción de validación (se dice cuántas) y su archivo de
+  resultados (`…-validation.json`) no guarda ninguna canción. `--show-validation` lo enseña todo; úsalo solo para entender
+  un fallo después de una decisión, nunca para elegir.
+- `chords` y `chordrules --source other` usan el stem "other" de Demucs que guardó la medida, en vez de volver a separar
+  (si la medida no tiene stems, como antes: una vez, en `datos/stems`).
+- `same A B`: dos pasadas de las mismas canciones frente a frente (dos carpetas de medida, o dos carpetas de canción): qué
+  separación se quedó cada una, si Demucs usó la semilla, los stems (idénticos o a cuántos dB) y las notas (F). Con la
+  semilla de Demucs (desde el 12-12-2026, roadmap A2) dos pasadas deben salir idénticas.
+
+| Orden | Qué hace |
+|---|---|
+| `prepare [--set dev\|validation\|both]` | Saca el conjunto de desarrollo, el de validación o los dos (por defecto) |
+| `run --set dev\|validation\|both [--resume] [--no-stems]` | Procesa un conjunto o los dos en la misma carpeta de medida; guarda los stems; `--resume` sigue una medida que se cortó |
+| `evaluate [SALIDA] [--set …] [--show-validation]` | Desarrollo canción a canción; total de validación y su diferencia con desarrollo |
+| `same A B` | Dos pasadas de las mismas canciones: separación, semilla, stems y notas frente a frente |
 
 ### Las 20 canciones
 

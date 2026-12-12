@@ -114,7 +114,8 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 
 Opciones de la línea de comandos (para `process.bat` o `uv run auto_cdlc.py`): `--force` (repite canciones
 ya hechas), `--no-questions`, `--no-update`, `--no-psarc`, `--offline`, `--rebuild` (ver abajo),
-`--psarc CARPETA`, `--wwise RUTA` y `--output CARPETA`. `--help` las lista todas.
+`--psarc CARPETA`, `--wwise RUTA`, `--output CARPETA` y `--keep-stems` (guarda cada stem separado en `.ogg` en la
+carpeta `stems` de la canción, unos 30 MB por canción; lo usa el banco de pruebas). `--help` las lista todas.
 
 ### Dificultad dinámica
 
@@ -175,6 +176,10 @@ y da el tono de las notas más estable. `demucs` coloca las notas más exactas e
 pero en las densas puede perder el tono, y tarda 1,5 veces más que MDX. Con un bajo de sintetizador Demucs
 puede no encontrar bajo; para esas, usa `mdx`. Solo para una tanda: `--separation mdx|demucs|auto` (así no se
 pregunta).
+
+Demucs usa una semilla fija, así que la misma canción procesada dos veces da exactamente el mismo resultado (antes,
+dos pasadas salían un poco distintas: Demucs desplaza la canción al azar). La línea SEPARACIÓN DEL BAJO del informe
+dice qué separador se quedó la canción y que se usó la semilla.
 
 Si tu `config.txt` tenía `separation_model = mdx` sin tocar (el valor por defecto de antes), al actualizar
 pasa a `auto`. Si lo habías cambiado tú, se respeta.

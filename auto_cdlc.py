@@ -25,6 +25,7 @@ and the .psarc in the psarc folder (or the one set in config.txt).
 Note: identifiers and most of the comments in the analysis code are still in Spanish; the parts users
 and contributors touch most (configuration, batches, packaging, updates) are commented in English.
 """
+import contextlib
 import re
 import argparse
 import os
@@ -311,6 +312,15 @@ SEPARACION_FIJADA = False  # --separation given for this batch: process.bat does
 AUTO_TONO_MIN = 5.0
 AUTO_RAZON_NOTAS = 1.45
 AUTO_TONO_MDX = 7.0
+# Demucs is random: shifts = 2 moves the song by a random amount before each pass, so two runs of the same song gave
+# different stems (notes F 0.77-0.79 between them, A5). With a fixed seed (roadmap A2, measured 12-12-2026) two runs give
+# the same stem and the same notes, and the bench can be repeated. None = random, as before. The environment variable
+# AUTO_CDLC_DEMUCS_SEED overrides it (a number, or "off"), to measure.
+DEMUCS_SEMILLA = 2014
+# --keep-stems (the bench, roadmap A3): every stem of every separation is kept, as Ogg Vorbis, in the song's folder
+# (stems/<model>_<stem>.ogg), so that commands without audio and the guitar work (G1/G2) can use them later.
+GUARDAR_STEMS = False
+STEMS_CALIDAD = 6          # Ogg Vorbis quality (about 190 kbit/s stereo): plenty for analysis, a fifth of FLAC
 PYIN_MIN_PROB = 0.3        # confianza mínima de pYIN; por debajo decide la CQT
 ENERGIA_MIN_DB = -40       # notas más flojas que esto (respecto al pico) se ignoran
 DUR_MIN = 0.04             # s
@@ -812,20 +822,82 @@ class SinBajo(RuntimeError):
     """La canción no tiene bajo (o casi nada): no es un fallo, se salta y no se vuelve a intentar."""
 
 
+def semilla_demucs():
+    """The Demucs seed in use: DEMUCS_SEMILLA, or AUTO_CDLC_DEMUCS_SEED from the environment ("off": random)."""
+    v = os.environ.get("AUTO_CDLC_DEMUCS_SEED", "").strip().lower()
+    if v in ("off", "none", "no", "random"):
+        return None
+    if v.lstrip("-").isdigit():
+        return int(v)
+    return DEMUCS_SEMILLA
+
+
+class con_semilla:
+    """with con_semilla(): Demucs inside gives the same result every time (its random shifts come from Python's random;
+    numpy's and torch's are fixed too, in case). Python's random state is put back afterwards."""
+    def __init__(self, semilla=None):
+        self.semilla = semilla_demucs() if semilla is None else semilla
+
+    def __enter__(self):
+        import random
+        self.estado = random.getstate()
+        if self.semilla is not None:
+            random.seed(self.semilla)
+            np.random.seed(self.semilla % 2 ** 32)
+            try:
+                import torch
+                torch.manual_seed(self.semilla)
+            except Exception:
+                pass
+        return self
+
+    def __exit__(self, *_):
+        import random
+        random.setstate(self.estado)
+        return False
+
+
 def separar_bajo(wav_mezcla, tmp):
     """Returns (bass stem, the other stems): MDX gives one 'No Bass' stem, Demucs one per instrument."""
     from audio_separator.separator import Separator
     modelos = AQUI / "models"
     modelos.mkdir(exist_ok=True)
-    with fase("separacion_demucs" if MODELO_BAJO.endswith(".yaml") else "separacion_mdx"):
+    demucs = MODELO_BAJO.endswith(".yaml")
+    with fase("separacion_demucs" if demucs else "separacion_mdx"):
         sep = Separator(output_dir=str(tmp), model_file_dir=str(modelos), output_format="WAV",
                         log_level=40)
         sep.load_model(model_filename=MODELO_BAJO)
-        salidas = [Path(s) if Path(s).is_absolute() else Path(tmp) / s for s in sep.separate(str(wav_mezcla))]
+        if demucs:
+            DIAG["demucs_semilla"] = semilla_demucs()
+        with con_semilla() if demucs else contextlib.nullcontext():
+            salidas = [Path(s) if Path(s).is_absolute() else Path(tmp) / s for s in sep.separate(str(wav_mezcla))]
     bajo = next((p for p in salidas if "(Bass)" in p.name), None)
     if bajo is None:
         raise RuntimeError(f"No se generó el stem de bajo: {salidas}")
+    if GUARDAR_STEMS:
+        guardar_stems(salidas, Path(tmp).name if Path(tmp).name.startswith("canal_") else "")
     return bajo, [p for p in salidas if p != bajo]
+
+
+STEMS_CANCION = None       # the song folder whose stems/ gets them (set for each song when GUARDAR_STEMS)
+
+
+def guardar_stems(salidas, extra=""):
+    """--keep-stems: each stem of a separation as stems/<model>[_<channel>]_<stem>.ogg in the song's folder."""
+    if STEMS_CANCION is None:
+        return
+    import re
+    destino = Path(STEMS_CANCION) / "stems"
+    destino.mkdir(parents=True, exist_ok=True)
+    modelo = "demucs" if MODELO_BAJO.endswith(".yaml") else "mdx"
+    for p in salidas:
+        m = re.search(r"\(([^)]+)\)", p.name)
+        nombre = (m.group(1) if m else p.stem).lower().replace(" ", "_")
+        try:
+            ffmpeg("-i", str(p), "-c:a", "libvorbis", "-q:a", str(STEMS_CALIDAD),
+                   str(destino / f"{modelo}{'_' + extra if extra else ''}_{nombre}.ogg"))
+        except Exception as ex:
+            DIAG.setdefault("avisos", []).append(f"guardar stem {p.name}: {ex}"[:200])
 
 
 def equilibrio_graves(wav):
@@ -926,6 +998,19 @@ def probar_demucs(mezcla, tmp, n_mdx, semicorchea, balance):
     log(T(f"  Me quedo con Demucs ({n} notas, {tono:.0f} % de tono fiable; MDX: {n_mdx}, {tono_mdx:.0f} %).",
           f"  Keeping Demucs ({n} notes, {tono:.0f} % reliable pitch; MDX: {n_mdx}, {tono_mdx:.0f} %)."))
     return bajo, resto, r
+
+
+def texto_separacion():
+    """Report line: which separation the song kept and whether Demucs ran with the fixed seed (A2)."""
+    modelo = "Demucs" if str(DIAG.get("modelo_separacion", "")).endswith(".yaml") else "MDX"
+    auto = DIAG.get("separacion_auto") or {}
+    txt = (T(f"completa, se queda {modelo}", f"full, keeps {modelo}") + (f" ({auto['motivo']})" if auto.get("motivo") else "")
+           if auto else modelo)
+    if "demucs_semilla" in DIAG:
+        s = DIAG["demucs_semilla"]
+        txt += T(f" | Demucs con semilla fija {s} (repetible)" if s is not None else " | Demucs al azar (sin semilla)",
+                 f" | Demucs with fixed seed {s} (repeatable)" if s is not None else " | Demucs random (no seed)")
+    return txt
 
 
 def pista_sin_bajo(resto, destino_wav):
@@ -5566,6 +5651,10 @@ def procesar(ruta, salida, forzar):
         log(T("  (ya procesada, la salto; usa --force para repetir)", "  (already processed, skipping; use --force to redo it)"))
         return "saltada", ""
     dest.mkdir(parents=True, exist_ok=True)
+    global STEMS_CANCION
+    STEMS_CANCION = dest if GUARDAR_STEMS else None
+    if GUARDAR_STEMS and (dest / "stems").is_dir():
+        shutil.rmtree(dest / "stems", ignore_errors=True)    # a song processed again keeps only this run's stems
     log(f"  {artista} - {titulo}  ({T('de', 'from')} {fuente_txt(fuente)})")
     t_ini = time.time()
     DIAG.clear()
@@ -5953,6 +6042,7 @@ def procesar(ruta, salida, forzar):
                + txt_afin + txt_cents + txt_pua + T("TONO DEL BAJO EN EL JUEGO", "IN-GAME BASS TONE") + f": {origen_tono}\n"
                + T("VELOCIDAD DE SCROLL", "SCROLL SPEED") + f": {txt_vel}\n"
                + T("ARREGLO SIMPLIFICADO", "SIMPLIFIED ARRANGEMENT") + f": {txt_simple}\n"
+               + T("SEPARACIÓN DEL BAJO", "BASS SEPARATION") + f": {texto_separacion()}\n"
                + T("VERSIÓN SIN BAJO", "NO-BASS VERSION") + f": {texto_sin_bajo(proyecto_sb, psarcs_sb, error_sb)}\n"
                + T("LETRA", "LYRICS") + f": {txt_letra}\n"
                + T("TÉCNICAS", "TECHNIQUES") + f": {texto_tecnicas(DIAG.get('tecnicas'))}\n"
@@ -7297,6 +7387,8 @@ def main():
     ap.add_argument("--wwise", metavar="PATH", help="Wwise folder or path to WwiseConsole.exe (usually found automatically)")
     ap.add_argument("--no-psarc", "--sin-psarc", dest="sin_psarc", action="store_true",
                     help="don't build the .psarc: leave only the .rs2dlc project")
+    ap.add_argument("--keep-stems", dest="guardar_stems", action="store_true",
+                    help="keep every separated stem (MDX and Demucs) as .ogg in the song's stems folder (the bench uses it)")
     ap.add_argument("--offline", "--sin-internet", dest="sin_internet", action="store_true",
                     help="don't go online (no album art, official tones, lyrics or updates)")
     ap.add_argument("--no-update", "--sin-actualizar", dest="sin_actualizar", action="store_true",
@@ -7489,6 +7581,8 @@ def main():
         log(T(f"Aviso: la ruta de Wwise de la configuración no existe o no contiene WwiseConsole.exe: {configurado}",
               f"Warning: the Wwise path in the configuration doesn't exist or has no WwiseConsole.exe: {configurado}"))
     COMPILAR = not (a.sin_psarc or not si("build_psarc"))
+    global GUARDAR_STEMS
+    GUARDAR_STEMS = bool(getattr(a, "guardar_stems", False))
     SIN_INTERNET = a.sin_internet or not si("online")
     if COMPILAR and not ruta_cdlc_pack().exists():
         log(T(f"Aviso: no encuentro {ruta_cdlc_pack()}; sólo se generarán los proyectos .rs2dlc",

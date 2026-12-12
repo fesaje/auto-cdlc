@@ -1,0 +1,130 @@
+{
+  "Version": "1",
+  "DLCKey": "cbautocSynthws8oyg",
+  "ArtistName": {
+    "Value": "auto-cdlc",
+    "SortValue": "auto-cdlc"
+  },
+  "Title": {
+    "Value": "Synthetic test",
+    "SortValue": "Synthetic test"
+  },
+  "AlbumName": {
+    "Value": "",
+    "SortValue": ""
+  },
+  "Year": 2026,
+  "AlbumArtFile": "portada.png",
+  "AudioFile": {
+    "Path": "auto-cdlc - Synthetic test.ogg",
+    "Volume": 3.2
+  },
+  "AudioPreviewFile": {
+    "Path": "auto-cdlc - Synthetic test_preview.ogg",
+    "Volume": 3.0
+  },
+  "AudioPreviewStartTime": 0.0,
+  "Arrangements": [
+    {
+      "Case": "Instrumental",
+      "Fields": [
+        {
+          "XML": "auto-cdlc - Synthetic test_bass_RS2.xml",
+          "Name": 3,
+          "RouteMask": 4,
+          "Priority": 0,
+          "ScrollSpeed": 1.3,
+          "BassPicked": false,
+          "Tuning": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "TuningPitch": 440.0,
+          "BaseTone": "bass",
+          "Tones": [],
+          "MasterID": 135188371,
+          "PersistentID": "f679f792-0000-0000-f679-f79200c0ffee"
+        }
+      ]
+    },
+    {
+      "Case": "Instrumental",
+      "Fields": [
+        {
+          "XML": "auto-cdlc - Synthetic test_bass2_RS2.xml",
+          "Name": 3,
+          "RouteMask": 4,
+          "Priority": 1,
+          "ScrollSpeed": 1.3,
+          "BassPicked": false,
+          "Tuning": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "TuningPitch": 440.0,
+          "BaseTone": "bass",
+          "Tones": [],
+          "MasterID": 1435128436,
+          "PersistentID": "ccbfe673-0000-0000-ccbf-e67300c0ffee"
+        }
+      ]
+    }
+  ],
+  "Tones": [
+    {
+      "GearList": {
+        "Amp": {
+          "Type": "Amps",
+          "KnobValues": {
+            "Bass_Amp_CH350B_15000": -1,
+            "Bass_Amp_CH350B_250": -1,
+            "Bass_Amp_CH350B_2500": 1,
+            "Bass_Amp_CH350B_30": 3,
+            "Bass_Amp_CH350B_7500": -1,
+            "Bass_Amp_CH350B_800": 1,
+            "Bass_Amp_CH350B_90": 0,
+            "Bass_Amp_CH350B_Bass": 75,
+            "Bass_Amp_CH350B_Gain": 10,
+            "Bass_Amp_CH350B_Treble": 46
+          },
+          "Key": "Bass_Amp_CH350B",
+          "Skin": "urn:image:dds:gear_bass_amp_ch350b_2",
+          "SkinIndex": 2
+        },
+        "Cabinet": {
+          "Type": "Cabinets",
+          "KnobValues": {},
+          "Key": "Bass_Cab_CH410BC_57_OffAxis",
+          "Skin": "urn:image:dds:gear_bass_cab_ch410bc_2",
+          "SkinIndex": 2
+        },
+        "PostPedal1": {
+          "Type": "Pedals",
+          "KnobValues": {
+            "Bass_Pedal_MBComp_Compress": 37,
+            "Bass_Pedal_MBComp_Filter": 240,
+            "Bass_Pedal_MBComp_Rate": 30
+          },
+          "Key": "Bass_Pedal_MBComp",
+          "Category": "30781"
+        }
+      },
+      "ToneDescriptors": [
+        "$[35715]BASS"
+      ],
+      "NameSeparator": " - ",
+      "IsCustom": true,
+      "Volume": "-21.9",
+      "Key": "bass",
+      "Name": "bass"
+    }
+  ]
+}

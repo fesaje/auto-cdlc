@@ -1,0 +1,37 @@
+# Automatic checks (roadmap A2) on every push to main: desarrollo/pruebas/automaticas.py with light dependencies only
+# (no torch, no librosa, no models, no game data) and the cdlc-pack of the cdlc-pack-bin pre-release. A few minutes.
+name: pruebas
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Light dependencies (the versions of uv.lock)
+        run: pip install numpy==2.5.4 scipy==1.18.1 soundfile==0.14.0 pyloudnorm==0.2.0 mutagen==1.48.1 PyGuitarPro==0.11
+
+      - name: cdlc-pack (linux-x64 build of the cdlc-pack-bin pre-release)
+        run: |
+          curl -sSfL -o /tmp/cdlc-pack.zip \
+            "https://github.com/${{ github.repository }}/releases/download/cdlc-pack-bin/cdlc-pack-linux-x64.zip"
+          mkdir -p /tmp/cdlc-pack
+          unzip -q /tmp/cdlc-pack.zip -d /tmp/cdlc-pack
+          chmod +x /tmp/cdlc-pack/cdlc-pack
+          echo "CDLC_PACK=/tmp/cdlc-pack/cdlc-pack" >> "$GITHUB_ENV"
+
+      - name: Checks
+        run: python desarrollo/pruebas/automaticas.py

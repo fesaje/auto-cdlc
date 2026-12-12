@@ -17,6 +17,11 @@ stay out of the public repository (desarrollo/banco/datos/ is in .gitignore); th
   uv run python desarrollo/banco/banco.py dd [OUTPUT]                     # B11b difficulty levels against the official ones
   uv run python desarrollo/banco/banco.py mutes [OUTPUT]                  # B3 dead notes against the official ones
   uv run python desarrollo/banco/banco.py durations [OUTPUT]              # B14 note ends against the official ones
+  uv run python desarrollo/banco/banco.py same RUN_A RUN_B                # A2: two runs of the same songs (stems, notes)
+
+Banco 2 (A3): prepare takes out the development set (the 20) and the validation set (the other songs with bass of
+songs.psarc); run, evaluate and the commands that try variants take --set dev|validation|both. The validation set is shown
+as totals only (committee rule 6) unless --show-validation.
 
 Metrics per song (see README.md):
   notes_f     F-measure of notes: onset within 50 ms and the same pitch (MIDI)
@@ -67,6 +72,14 @@ import numpy as np
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parents[1]
 DATOS = Path(os.environ.get("AUTO_CDLC_BANCO") or AQUI / "datos")
+# Sets (Banco 2, roadmap A3, 12-12-2026). "dev": the 20 development songs (datos/references, datos/audio), the ones every
+# decision is made on. "validation": the other songs with bass of the game's songs.psarc (datos/validation/references and
+# datos/validation/audio), only to confirm a decision (committee rule 6): the commands that try variants print its totals,
+# never its songs one by one (unless --show-validation), and its result files keep only the totals.
+CONJUNTOS = ("dev", "validation")
+CONJUNTO = "dev"            # the set being read now
+VER_VALIDACION = False      # --show-validation
+ESCRITOS = []               # result files written while reading the validation set (stripped of their songs afterwards)
 TOL_NOTA = 0.05
 TOL_COMPAS = 0.07
 PESOS = {"notes_f": 0.55, "string_fret": 0.2, "bars_f": 0.2, "techniques": 0.05}
@@ -102,6 +115,113 @@ CANCIONES = [
     ("Ramones", "Blitzkrieg Bop"),                   # fast punk eighths
     ("Alice In Chains", "Stone"),                    # low, sludgy riff
 ]
+
+
+def raiz_conjunto(conjunto=None):
+    return DATOS if (conjunto or CONJUNTO) == "dev" else DATOS / "validation"
+
+
+def dir_refs(conjunto=None):
+    """The references of a set (default: the one being read)."""
+    return raiz_conjunto(conjunto) / "references"
+
+
+def dir_audio(conjunto=None):
+    return raiz_conjunto(conjunto) / "audio"
+
+
+def ruta_resultado(nombre):
+    """datos/results/<nombre>.json; while reading the validation set, <nombre>-validation.json (and it is remembered, to
+    strip its songs afterwards)."""
+    destino = DATOS / "results" / (f"{nombre}.json" if CONJUNTO == "dev" else f"{nombre}-validation.json")
+    if CONJUNTO != "dev":
+        ESCRITOS.append(destino)
+    return destino
+
+
+def sin_canciones(x):
+    """A result without anything song by song (rule 6): lists of rows with a 'song' and keys that hold songs are dropped."""
+    if isinstance(x, dict):
+        return {k: sin_canciones(v) for k, v in x.items()
+                if not (k == "songs" or k.endswith("_songs") or k in ("per_song", "gate_songs"))
+                and not (isinstance(v, list) and v and all(isinstance(e, dict) and "song" in e for e in v))}
+    if isinstance(x, list):
+        return [sin_canciones(e) for e in x]
+    return x
+
+
+def nombres_validacion():
+    """How the validation songs can show up in a printed line: their names (and file names), cut as the tables cut them."""
+    nombres = set()
+    for r in dir_refs("validation").glob("*.json") if dir_refs("validation").is_dir() else []:
+        try:
+            n = json.loads(r.read_text(encoding="utf-8")).get("song") or r.stem
+        except Exception:
+            n = r.stem
+        for x in (n, nombre_archivo(n), r.stem):
+            nombres.add(x[:30])
+    return [n for n in nombres if len(n) >= 6]
+
+
+class SoloTotales:
+    """stdout while a command reads the validation set: lines naming a validation song are left out (rule 6)."""
+    def __init__(self, destino, nombres):
+        self.destino, self.nombres, self.resto, self.quitadas = destino, nombres, "", 0
+
+    def write(self, texto):
+        self.resto += texto
+        *lineas, self.resto = self.resto.split("\n")
+        for l in lineas:
+            if any(n in l for n in self.nombres):
+                self.quitadas += 1
+            else:
+                self.destino.write(l + "\n")
+        return len(texto)
+
+    def flush(self):
+        self.destino.flush()
+
+
+def por_conjuntos(cmd):
+    """A bench command for --set dev / validation / both: the development set as always, then the validation set with only
+    its totals on screen and in the result files (rule 6), unless --show-validation."""
+    def envuelto(a):
+        global CONJUNTO, VER_VALIDACION
+        conjuntos = {"dev": ["dev"], "validation": ["validation"], "both": ["dev", "validation"]}[getattr(a, "set", "dev")]
+        VER_VALIDACION = bool(getattr(a, "show_validation", False))
+        for k, conjunto in enumerate(conjuntos):
+            CONJUNTO = conjunto
+            if conjunto == "dev":
+                cmd(argparse.Namespace(**vars(a)))
+                continue
+            if not any(dir_refs("validation").glob("*.json")) if dir_refs("validation").is_dir() else True:
+                print("\nNo validation set yet (datos/validation): run preparar.bat (banco.py prepare) first.")
+                continue
+            print("\n" + "=" * 100 + "\nVALIDATION SET (Banco 2): " + ("every line" if VER_VALIDACION else
+                  "totals only; the songs one by one only with --show-validation (committee rule 6: the validation set "
+                  "confirms decisions, it is never looked at to choose thresholds or variants)") + "\n" + "=" * 100)
+            ESCRITOS.clear()
+            salida = sys.stdout
+            if not VER_VALIDACION:
+                sys.stdout = SoloTotales(salida, nombres_validacion())
+            try:
+                cmd(argparse.Namespace(**vars(a)))
+            except SystemExit as ex:
+                if ex.code not in (None, 0):
+                    print(f"(validation set: {ex.code})")
+            finally:
+                if not VER_VALIDACION:
+                    quitadas = sys.stdout.quitadas
+                    sys.stdout = salida
+                    print(f"({quitadas} lines about single validation songs left out)")
+                CONJUNTO = "dev"
+            if not VER_VALIDACION:
+                for f in ESCRITOS:
+                    if f.exists():
+                        f.write_text(json.dumps(sin_canciones(json.loads(f.read_text(encoding="utf-8"))),
+                                                ensure_ascii=False, indent=1), encoding="utf-8")
+    envuelto.__doc__ = cmd.__doc__
+    return envuelto
 
 
 def auto_cdlc():
@@ -755,7 +875,7 @@ def cmd_dd(a):
     line of VARIANTES_DD, and its levels are compared with the official chart's (medir_dd). Seconds per song."""
     import tempfile
     c = auto_cdlc()
-    refs = sorted((DATOS / "references").glob("*.json"))
+    refs = sorted(dir_refs().glob("*.json"))
     if not a.output:
         hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/analisis.json"))),
                          key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
@@ -841,7 +961,7 @@ def cmd_dd(a):
         filas_ = [por_nombre[k]["songs"][j] for k in cols]
         print(f"  {filas_[0]['song'][:40]:<40} " + " -> ".join(f"{f.get('dd', 0):5.1f}" for f in filas_)
               + f"   ({reparto(filas_[0], 'ref')} | " + " | ".join(reparto(f, "est") for f in filas_) + ")")
-    destino = DATOS / "results" / f"dd-{Path(a.output).name}.json"
+    destino = ruta_resultado(f"dd-{Path(a.output).name}")
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps({"output": a.output, "as_run": t_run, "variants": resultados}, ensure_ascii=False,
                                   indent=1), encoding="utf-8")
@@ -886,21 +1006,47 @@ def cmd_prepare(a):
         print(T("No están en ese songs.psarc (se quedan fuera): ", "Not in that songs.psarc (left out): ")
               + "; ".join(faltan))
         print(T(f"(La lista de lo que sí hay está en {lista})", f"(What it does have is listed in {lista})"))
-    extraidas, audio_dir, refs = DATOS / "extracted", DATOS / "audio", DATOS / "references"
+    conjunto = getattr(a, "set", "both")
+    listas = 0
+    if conjunto in ("dev", "both"):
+        listas += sacar_conjunto(exe, psarc, elegidas, "dev", a.again, T)
+    if conjunto in ("validation", "both") and not a.all:
+        # Banco 2 (roadmap A3): every other song with bass of the same songs.psarc, apart, so that the 20 stay as they are
+        dev = {s["key"] for s in elegidas}
+        resto = [s for s in disponibles if s["key"] not in dev]
+        print(T(f"\nConjunto de validación (Banco 2): {len(resto)} canciones con bajo que no están en las {len(CANCIONES)}"
+                f" de desarrollo, en {raiz_conjunto('validation')}",
+                f"\nValidation set (Banco 2): {len(resto)} songs with bass that are not among the {len(CANCIONES)} "
+                f"development ones, in {raiz_conjunto('validation')}"), flush=True)
+        n_v = sacar_conjunto(exe, psarc, resto, "validation", a.again, T, ver=getattr(a, "show_validation", False))
+        print(T(f"  Validación: {n_v} canciones listas (no se enseñan una a una: regla 6 del comité).",
+                f"  Validation: {n_v} songs ready (not listed one by one: committee rule 6)."))
+    audio_dir = dir_audio("dev")
+    print(T(f"\nListas {listas} canciones de desarrollo. Audio en {audio_dir}\nSiguiente paso: medir.bat (o banco.py run).",
+            f"\n{listas} development songs ready. Audio in {audio_dir}\nNext step: medir.bat (or banco.py run)."))
+
+
+def sacar_conjunto(exe, psarc, elegidas, conjunto, otra_vez, T, ver=True):
+    """Takes the songs of one set out of the .psarc (bass and guitar arrangements into datos/extracted, the audio into the
+    set's audio folder) and writes their references. Songs already in the set are not taken out again (unless otra_vez).
+    Returns how many are ready."""
+    extraidas, audio_dir, refs = DATOS / "extracted", dir_audio(conjunto), dir_refs(conjunto)
     for d in (extraidas, audio_dir, refs):
         d.mkdir(parents=True, exist_ok=True)
     hechas = {json.loads(f.read_text(encoding="utf-8")).get("dlc_key") for f in refs.glob("*.json")}
-    pendientes = [s for s in elegidas if s["key"] not in hechas or a.again]
+    pendientes = [s for s in elegidas if s["key"] not in hechas or otra_vez]
     if pendientes:
-        print(T(f"Sacando {len(pendientes)} canciones (arreglo de bajo y audio); tarda unos minutos...",
-                f"Taking out {len(pendientes)} songs (bass arrangement and audio); it takes a few minutes..."), flush=True)
-        orden = [str(exe), "--extraer", str(psarc), "--salida", str(extraidas)]
-        for s in pendientes:
-            orden += ["--clave", s["key"]]
-        r = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        for l in r.stdout.splitlines():
-            if l.startswith("ERROR "):
-                print("  " + l)
+        print(T(f"Sacando {len(pendientes)} canciones (arreglos de bajo y guitarra, y audio); tarda unos minutos...",
+                f"Taking out {len(pendientes)} songs (bass and guitar arrangements, and audio); it takes a few minutes..."),
+              flush=True)
+        for k in range(0, len(pendientes), 20):      # a few at a time: shorter command lines
+            orden = [str(exe), "--extraer", str(psarc), "--salida", str(extraidas)]
+            for s in pendientes[k:k + 20]:
+                orden += ["--clave", s["key"]]
+            r = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            for l in r.stdout.splitlines():
+                if l.startswith("ERROR ") and ver:
+                    print("  " + l)
     # the guitar arrangements (guitar bench, 11-12-2026) of the songs already in the bench: only the guitar files, so
     # that the bass arrangement, the audio and the references stay as they are
     sin_guitarra = [s for s in elegidas if (extraidas / nombre_archivo(s["key"])).is_dir()
@@ -913,10 +1059,10 @@ def cmd_prepare(a):
             orden += ["--clave", s["key"]]
         r = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", errors="replace")
         for l in r.stdout.splitlines():
-            if l.startswith("ERROR "):
+            if l.startswith("ERROR ") and ver:
                 print("  " + l)
     import mutagen.oggvorbis
-    listas = 0
+    listas, guitarras_n = 0, 0
     for s in elegidas:
         carpeta = extraidas / nombre_archivo(s["key"])
         xml, ogg, info_f = carpeta / "bass_RS2.xml", carpeta / "audio.ogg", carpeta / "info.json"
@@ -938,24 +1084,43 @@ def cmd_prepare(a):
             if s.get("year"):
                 etiquetas["date"] = str(s["year"])
             etiquetas.save()
-        ref = referencia_de_xml(xml, info, audio, c)
+        ref = referencia_de_xml(xml, info, audio, c_actual())
+        ref["set"] = conjunto
         (refs / f"{nombre}.json").write_text(json.dumps(ref, ensure_ascii=False, indent=0), encoding="utf-8")
         listas += 1
-        print(f"  OK  {nombre}  ({len(ref['notes'])} " + T("notas", "notes") + ")"
-              + ("  " + T("guitarra", "guitar") + f": {' '.join(guitarras)}" if guitarras else
-                 "  " + T("sin guitarra", "no guitar")))
-    print(T(f"\nListas {listas} canciones. Audio en {audio_dir}\nSiguiente paso: medir.bat (o banco.py run).",
-            f"\n{listas} songs ready. Audio in {audio_dir}\nNext step: medir.bat (or banco.py run)."))
+        guitarras_n += bool(guitarras)
+        if ver:
+            print(f"  OK  {nombre}  ({len(ref['notes'])} " + T("notas", "notes") + ")"
+                  + ("  " + T("guitarra", "guitar") + f": {' '.join(guitarras)}" if guitarras else
+                     "  " + T("sin guitarra", "no guitar")))
+    if not ver:
+        print(T(f"  {listas} canciones, {guitarras_n} con guitarra", f"  {listas} songs, {guitarras_n} with guitar"))
+    return listas
+
+
+_C = None
+
+
+def c_actual():
+    global _C
+    if _C is None:
+        _C = auto_cdlc()
+    return _C
 
 
 def cmd_run(a):
     """Processes the bench audio with this auto-cdlc (no .psarc, nothing sent, offline) and scores it."""
     c = auto_cdlc()
     T = c.T
-    audio = DATOS / "audio"
-    if not audio.is_dir() or not any(audio.glob("*.ogg")):
-        raise SystemExit(T("No hay canciones en el banco: ejecuta antes preparar.bat (o banco.py prepare).",
-                           "The bench has no songs: run preparar.bat (or banco.py prepare) first."))
+    conjuntos = {"dev": ["dev"], "validation": ["validation"], "both": ["dev", "validation"]}[a.set]
+    entradas = [dir_audio(k) for k in conjuntos]
+    for k, audio in zip(conjuntos, entradas):
+        if not audio.is_dir() or not any(audio.glob("*.ogg")):
+            raise SystemExit(T("No hay canciones en el banco: ejecuta antes preparar.bat (o banco.py prepare).",
+                               "The bench has no songs: run preparar.bat (or banco.py prepare) first.")
+                             if k == "dev" else
+                             T("No hay conjunto de validación: ejecuta antes preparar.bat (banco.py prepare).",
+                               "No validation set: run preparar.bat (banco.py prepare) first."))
     etiqueta = a.label or "-".join([c.VERSION] + ([a.separation] if a.separation else [])
                                    + ([a.fingering] if a.fingering else [])
                                    + (["pyin"] if a.crepe_octave == "pyin" else [])
@@ -966,14 +1131,20 @@ def cmd_run(a):
                                    + (["mutes"] if a.mutes == "on" else [])
                                    + (["durations"] if a.durations == "on" else []))
     salida = DATOS / "outputs" / etiqueta
-    n = len(list(audio.glob("*.ogg")))
-    print(T(f"Procesando {n} canciones con auto-cdlc {c.VERSION} en {salida}\n"
-            f"(unos 3-4 minutos cada una; no se crea ningún .psarc ni se envía nada)",
-            f"Processing {n} songs with auto-cdlc {c.VERSION} into {salida}\n"
-            f"(about 3-4 minutes each; no .psarc is built and nothing is sent)"), flush=True)
-    orden = [sys.executable, str(RAIZ / "auto_cdlc.py"), str(audio), "--output", str(salida), "--no-psarc",
-             "--offline", "--no-questions", "--no-update", "--force", "--send", "no",
-             "--onset-detector", a.onset_detector] + (["--separation", a.separation] if a.separation else []) \
+    n = sum(len(list(d.glob("*.ogg"))) for d in entradas)
+    texto_c = {"dev": T("las de desarrollo", "the development ones"), "validation": T("las de validación",
+               "the validation ones"), "both": T("desarrollo y validación", "development and validation")}[a.set]
+    print(T(f"Procesando {n} canciones ({texto_c}) con auto-cdlc {c.VERSION} en {salida}\n"
+            f"(unos 3-4 minutos cada una, 10 con la separación completa; no se crea ningún .psarc ni se envía nada"
+            + ("; se guardan los stems de cada canción" if not a.no_stems else "") + ")",
+            f"Processing {n} songs ({texto_c}) with auto-cdlc {c.VERSION} into {salida}\n"
+            f"(about 3-4 minutes each, 10 with the full separation; no .psarc is built and nothing is sent"
+            + ("; each song's stems are kept" if not a.no_stems else "") + ")"), flush=True)
+    orden = [sys.executable, str(RAIZ / "auto_cdlc.py"), *map(str, entradas), "--output", str(salida), "--no-psarc",
+             "--offline", "--no-questions", "--no-update", "--send", "no",
+             "--onset-detector", a.onset_detector] + ([] if a.resume else ["--force"]) \
+        + ([] if a.no_stems else ["--keep-stems"]) \
+        + (["--separation", a.separation] if a.separation else []) \
         + (["--fingering", a.fingering] if a.fingering else []) \
         + (["--crepe-octave", a.crepe_octave] if a.crepe_octave else []) \
         + (["--quantize", a.quantize] if a.quantize else []) \
@@ -990,7 +1161,8 @@ def cmd_run(a):
                            f"arriba en esta ventana: cópiamelo entero.",
                            f"\nauto-cdlc processed no song (exit code {r.returncode}). The reason is further up in "
                            f"this window: copy all of it."))
-    cmd_evaluate(argparse.Namespace(output=str(salida), label=etiqueta))
+    cmd_evaluate(argparse.Namespace(output=str(salida), label=etiqueta, set=a.set if a.set != "dev" else None,
+                                    show_validation=a.show_validation))
 
 
 def cmd_synthetic(a):
@@ -1503,25 +1675,29 @@ def cmd_times(a):
                       + (f"  ({100 * (vb - va) / va:+.0f} %)" if va else ""))
 
 
-def cmd_evaluate(a):
-    refs = sorted((DATOS / "references").glob("*.json"))
-    if not refs:
-        raise SystemExit(f"No references in {DATOS / 'references'} (see 'reference' and 'synthetic').")
-    if not a.output:      # the latest bench run
-        # the latest run that processed something (a run that failed at once leaves an empty folder)
-        hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/diagnostico.json"))),
-                         key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
-        if not hechas_:
-            raise SystemExit("No bench run to score yet (run medir.bat first).")
-        a.output = str(hechas_[-1])
-        a.label = a.label or hechas_[-1].name
+# Development against validation (Banco 2), written before seeing any validation data (12-12-2026). The spread of the
+# score between songs is about 12 points (development bench); with 20 and ~50 songs the standard error of the difference
+# of the two means is about 12 x sqrt(1/20 + 1/50) = 3.2 points, so the choice of songs alone moves the difference up to
+# ~6 points (2 SE) either way. The 20 songs were also used to choose defaults (B6 costs, B8 thresholds, the C# prior,
+# B11b), which may make them look 1-2 points better than songs never looked at. Rule: difference = validation -
+# development; normal if it is within 2 SE (computed from the two sets' per-song spread) of DIFERENCIA_ESPERADA. Below that
+# band: probable overfitting to the development songs (look at what was tuned on them). Above it: the development songs are
+# harder than the rest of the disc (they were chosen to cover hard cases), not a problem. A change that wins in development
+# confirms in validation if it moves the validation total the same way (rule 6), whatever the gap between the sets.
+DIFERENCIA_ESPERADA = -1.5
+DIFERENCIA_SE = 2.0
+COLUMNAS_TOTAL = ("score", "notes_f", "onsets_f", "string_fret", "bars_f", "techniques", "repeated_recall")
+
+
+def puntuar_conjunto(refs, output):
+    """The evaluate rows of some references against an output folder, and the version that made it."""
     filas, version = [], None
     for r in refs:
         ref = json.loads(r.read_text(encoding="utf-8"))
-        carpeta = buscar_carpeta(ref, a.output)
+        carpeta = buscar_carpeta(ref, output)
         if carpeta is None:
-            motivo = motivo_ausente(ref, a.output)
-            print(f"  {ref['song']}: not found in {a.output}" + (f"\n    {motivo}" if motivo else ""))
+            motivo = motivo_ausente(ref, output)
+            print(f"  {ref['song']}: not found in {output}" + (f"\n    {motivo}" if motivo else ""))
             filas.append({"song": ref["song"], "missing": True, "why": motivo})
             continue
         proyecto, xml, diag = carpeta_cancion(carpeta)
@@ -1542,26 +1718,28 @@ def cmd_evaluate(a):
                       # from the results file alone, without sending its output folder
                       "diag": {k: diag.get(k) for k in DIAG_CLAVES if diag.get(k) is not None}})
         filas[-1]["phases"], filas[-1]["phases_estimated"] = fases_de_diag(diag)
+    return filas, version
+
+
+def totales_evaluate(filas):
     hechas = [f for f in filas if not f.get("missing")]
     total = {k: round(float(np.mean([f[k] for f in hechas if f.get(k) is not None])), 4)
-             for k in ("score", "notes_f", "onsets_f", "string_fret", "bars_f", "techniques", "repeated_recall")
-             if any(f.get(k) is not None for f in hechas)}
+             for k in COLUMNAS_TOTAL if any(f.get(k) is not None for f in hechas)}
     total["songs"], total["missing"] = len(hechas), len(filas) - len(hechas)
+    # spread between songs (for the development/validation comparison)
+    total["sd"] = {k: round(float(np.std([f[k] for f in hechas if f.get(k) is not None], ddof=1)), 4)
+                   for k in COLUMNAS_TOTAL if sum(f.get(k) is not None for f in hechas) > 1}
     total.update(totales_tecnicas(hechas))
     total.update(totales_secciones(hechas))
     total.update(totales_dd(hechas))
     total.update(totales_muertas(hechas))
     total.update(totales_duraciones(hechas))
     total.update(totales_fases(hechas))
-    etiqueta = a.label or version or "sin-version"
-    res = {"label": etiqueta, "version": version, "output": str(Path(a.output).resolve()), "total": total,
-           "songs": filas}
-    destino = DATOS / "results" / f"{etiqueta}.json"
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    destino.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
-    tabla(filas)
-    print(f"\nTOTAL {etiqueta}: score {total.get('score', 0):.1f} over {total['songs']} songs"
-          + (f" ({total['missing']} missing)" if total["missing"] else "") + f"  -> {destino}")
+    return total
+
+
+def lineas_total(total):
+    """The total lines of evaluate that follow the table."""
     if any(total.get(f"{k}_marked") for k in TECNICAS_B2):
         print("Techniques (B2): " + texto_tecnicas(total))
     if total.get("sec_f2") is not None:
@@ -1573,6 +1751,112 @@ def cmd_evaluate(a):
         print("Note durations (B14), end of our notes against the official ones (complete arrangement):\n    "
               + texto_duraciones(total))
     print("Time per phase (A5): " + texto_fases_banco(total))
+
+
+def diferencia_conjuntos(dev, val):
+    """Development against validation: each column, the difference (validation - development), its band of 2 standard
+    errors and, for the score, the verdict of the rule written before the data (DIFERENCIA_ESPERADA)."""
+    out, lineas = {}, []
+    for k in COLUMNAS_TOTAL:
+        if dev.get(k) is None or val.get(k) is None:
+            continue
+        sd_d, sd_v = (dev.get("sd") or {}).get(k), (val.get("sd") or {}).get(k)
+        se = (float(np.sqrt(sd_d ** 2 / dev["songs"] + sd_v ** 2 / val["songs"]))
+              if sd_d is not None and sd_v is not None and dev["songs"] and val["songs"] else None)
+        esc = 100.0 if k == "score" else 1.0
+        centro = DIFERENCIA_ESPERADA if k == "score" else 0.0
+        d = val[k] - dev[k]
+        fila = {"dev": dev[k], "validation": val[k], "diff": round(d, 4), "se": None if se is None else round(se, 4)}
+        if se is not None:
+            fila["band"] = [round(centro - DIFERENCIA_SE * se, 4), round(centro + DIFERENCIA_SE * se, 4)]
+            fila["verdict"] = ("normal" if fila["band"][0] <= d <= fila["band"][1] else
+                               "validation lower than normal: probable overfitting to the development songs"
+                               if d < fila["band"][0] else
+                               "validation higher than normal: the development songs are harder than the rest")
+        out[k] = fila
+        fmt = "{:6.1f}" if esc == 100.0 else "{:6.3f}"
+        lineas.append(f"  {k:16} {fmt.format(dev[k])} {fmt.format(val[k])}  {d:+7.3f}"
+                      + (f"   2 SE band [{fila['band'][0]:+.3f}, {fila['band'][1]:+.3f}]  {fila['verdict']}"
+                         if se is not None else ""))
+    return out, lineas
+
+
+def cmd_evaluate(a):
+    """Scores an output folder: the development songs (song by song, as always) and, if the folder has validation songs
+    (Banco 2) or --set asks for them, the validation total and its difference with development (rule 6: validation songs
+    one by one only with --show-validation)."""
+    conjunto = getattr(a, "set", None)
+    ver = bool(getattr(a, "show_validation", False))
+    if not a.output:      # the latest bench run
+        # the latest run that processed something (a run that failed at once leaves an empty folder)
+        hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/diagnostico.json"))),
+                         key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
+        if not hechas_:
+            raise SystemExit("No bench run to score yet (run medir.bat first).")
+        a.output = str(hechas_[-1])
+        a.label = a.label or hechas_[-1].name
+    refs_d = sorted(dir_refs("dev").glob("*.json"))
+    refs_v = sorted(dir_refs("validation").glob("*.json")) if dir_refs("validation").is_dir() else []
+    if conjunto is None:       # development, and validation if the run has any of its songs
+        hay_v = any(buscar_carpeta(json.loads(r.read_text(encoding="utf-8")), a.output) for r in refs_v)
+        conjuntos = ["dev"] + (["validation"] if hay_v else [])
+    else:
+        conjuntos = {"dev": ["dev"], "validation": ["validation"], "both": ["dev", "validation"]}[conjunto]
+    if "dev" in conjuntos and not refs_d:
+        raise SystemExit(f"No references in {dir_refs('dev')} (see 'reference' and 'synthetic').")
+    if "validation" in conjuntos and not refs_v:
+        raise SystemExit(f"No validation set in {dir_refs('validation')}: run preparar.bat (banco.py prepare) first.")
+    etiqueta, total_d, total_v = a.label, None, None
+    if "dev" in conjuntos:
+        filas, version = puntuar_conjunto(refs_d, a.output)
+        total_d = totales_evaluate(filas)
+        etiqueta = etiqueta or version or "sin-version"
+        res = {"label": etiqueta, "version": version, "output": str(Path(a.output).resolve()), "set": "dev",
+               "total": total_d, "songs": filas}
+        destino = DATOS / "results" / f"{etiqueta}.json"
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+        tabla(filas)
+        print(f"\nTOTAL {etiqueta}: score {total_d.get('score', 0):.1f} over {total_d['songs']} songs"
+              + (f" ({total_d['missing']} missing)" if total_d["missing"] else "") + f"  -> {destino}")
+        lineas_total(total_d)
+    if "validation" in conjuntos:
+        print("\n" + "=" * 100 + "\nVALIDATION SET (Banco 2, " + str(len(refs_v)) + " songs): "
+              + ("song by song" if ver else "totals only (committee rule 6); song by song with --show-validation")
+              + "\n" + "=" * 100)
+        salida = sys.stdout
+        if not ver:
+            sys.stdout = SoloTotales(salida, nombres_validacion())
+        try:
+            filas_v, version_v = puntuar_conjunto(refs_v, a.output)
+        finally:
+            sys.stdout = salida
+        total_v = totales_evaluate(filas_v)
+        etiqueta = etiqueta or version_v or "sin-version"
+        res = {"label": etiqueta, "version": version_v, "output": str(Path(a.output).resolve()), "set": "validation",
+               "total": total_v, "songs": filas_v}
+        destino = DATOS / "results" / f"{etiqueta}-validation.json"
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(json.dumps(res if ver else sin_canciones(res), ensure_ascii=False, indent=1), encoding="utf-8")
+        if ver:
+            tabla(filas_v)
+        faltan = [f["song"] for f in filas_v if f.get("missing")]
+        print(f"\nTOTAL {etiqueta} VALIDATION: score {total_v.get('score', 0):.1f} over {total_v['songs']} songs"
+              + (f" ({len(faltan)} missing: {'; '.join(faltan)})" if faltan else "") + f"  -> {destino}")
+        lineas_total(total_v)
+        if total_d is None and (DATOS / "results" / f"{etiqueta}.json").exists():
+            total_d = json.loads((DATOS / "results" / f"{etiqueta}.json").read_text(encoding="utf-8")).get("total")
+        if total_d and total_v.get("songs"):
+            dif, lineas = diferencia_conjuntos(total_d, total_v)
+            print(f"\nDevelopment ({total_d['songs']} songs) against validation ({total_v['songs']} songs): validation - "
+                  f"development, band of 2 standard errors (score centred on {DIFERENCIA_ESPERADA:+.1f}: the rule written "
+                  "before the data, see DIFERENCIA_ESPERADA)")
+            print(f"  {'column':16} {'dev':>6} {'valid.':>6}  {'diff':>7}")
+            for l in lineas:
+                print(l)
+            res = json.loads(destino.read_text(encoding="utf-8"))
+            res["dev_vs_validation"] = dif
+            destino.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def secciones_de_salida(ref, proyecto, xml, pad, diag):
@@ -1618,6 +1902,63 @@ def cmd_compare(a):
         print(f"{f['song'][:40]:<40} {f['score']:>10.1f} {g['score']:>10.1f}  {d:+6.1f}" + ("  <--" if abs(d) >= 3 else ""))
     print(f"{'TOTAL':<40} {A['total']['score']:>10.1f} {B['total']['score']:>10.1f}  "
           f"{B['total']['score'] - A['total']['score']:+6.1f}")
+
+
+def pares_de_carpetas(a, b):
+    """[(name, folder in a, folder in b)]: two song folders, or the songs two output folders share (by folder name)."""
+    a, b = Path(a), Path(b)
+    if (a / "diagnostico.json").exists() and (b / "diagnostico.json").exists():
+        return [(a.name, a, b)]
+    nombres = sorted({d.parent.name for d in a.glob("*/diagnostico.json")} & {d.parent.name for d in b.glob("*/diagnostico.json")})
+    return [(n, a / n, b / n) for n in nombres]
+
+
+def diferencia_db(x, y):
+    """How far apart two signals are, in dB below the first (None: identical)."""
+    n = min(len(x), len(y))
+    x, y = x[:n], y[:n]
+    d = float(np.sqrt(np.mean((x - y) ** 2)))
+    if d == 0.0:
+        return None
+    return round(20 * float(np.log10(d / max(float(np.sqrt(np.mean(x ** 2))), 1e-12))), 1)
+
+
+def cmd_same(a):
+    """Two runs of the same songs, against each other (A2, the Demucs seed): the separation each one kept, the seed, the
+    stems the runs kept (difference in dB) and the notes of the bass XML (F, onset within 50 ms and the same pitch). With
+    the seed, both runs should give identical stems and F 1.000; without it, Demucs gave F 0.77-0.79 (A5)."""
+    import soundfile as sf
+    pares = pares_de_carpetas(a.a, a.b)
+    if not pares:
+        raise SystemExit(f"No song is in both {a.a} and {a.b}.")
+    iguales = 0
+    for nombre, x, y in pares:
+        filas = []
+        for carpeta in (x, y):
+            _, xml, diag = carpeta_cancion(carpeta)
+            notas, _, _ = leer_xml(xml, silencio_inicial(carpeta, diag))
+            filas.append((notas, diag))
+        (nx, dx), (ny, dy) = filas
+        ok = len(emparejar(nx, ny, TOL_NOTA, lambda r, e: r["midi"] == e["midi"]))
+        f = f1(len(nx), len(ny), ok)
+        sep = lambda d: ("Demucs" if str(d.get("modelo_separacion", "")).endswith(".yaml") else "MDX")
+        semilla = lambda d: ("seed " + str(d["demucs_semilla"]) if d.get("demucs_semilla") is not None
+                             else "no seed" if "demucs_semilla" in d else "seed not recorded (before A2)")
+        print(f"{nombre}\n  kept: {sep(dx)} / {sep(dy)}   Demucs: {semilla(dx)} / {semilla(dy)}\n"
+              f"  notes: {len(nx)} / {len(ny)}, F {f:.3f}")
+        stems = sorted({p.name for p in (x / "stems").glob("*.ogg")} & {p.name for p in (y / "stems").glob("*.ogg")}) \
+            if (x / "stems").is_dir() and (y / "stems").is_dir() else []
+        distintos = 0
+        for st in stems:
+            sa, _ = sf.read(str(x / "stems" / st))
+            sb, _ = sf.read(str(y / "stems" / st))
+            d = diferencia_db(sa, sb)
+            distintos += d is not None
+            print(f"  stem {st:28} " + ("identical" if d is None else f"differs: {d:+.1f} dB"))
+        if not stems:
+            print("  (no stems kept in both: run with --keep-stems to compare them)")
+        iguales += f == 1.0 and len(nx) == len(ny) and not distintos
+    print(f"\n{iguales} of {len(pares)} songs identical in both runs (same notes and stems).")
 
 
 # ---------------------------------------------------------------- IDMT-SMT-Bass-Single-Track
@@ -1718,7 +2059,7 @@ def cmd_idmt(a):
     if a.notes and any("notes_f" in f for f in filas):
         total["notes_f"] = round(float(np.mean([f["notes_f"] for f in filas if "notes_f" in f])), 4)
     print("TOTAL", json.dumps(total))
-    destino = DATOS / "results" / f"idmt-{a.label or c.VERSION}.json"
+    destino = ruta_resultado(f"idmt-{a.label or c.VERSION}")
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps({"label": a.label or c.VERSION, "total": total, "tracks": filas}, indent=1),
                        encoding="utf-8")
@@ -1735,7 +2076,7 @@ def cmd_fingering(a):
     string/fret score is computed against the official charts. Minutes, not hours."""
     import itertools
     c = auto_cdlc()
-    refs = sorted((DATOS / "references").glob("*.json"))
+    refs = sorted(dir_refs().glob("*.json"))
     if not a.output:
         hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/diagnostico.json"))),
                          key=lambda d: d.stat().st_mtime)
@@ -1813,7 +2154,7 @@ def cmd_fingering(a):
     for cn, a_, b_ in zip(canciones, clasica, mejor[2]):
         aire, medio = estadistica(cn)
         print(f"  {cn['song'][:38]:38} ({aire:4}% / {medio:4})  {a_:.3f} -> {b_:.3f}")
-    destino = DATOS / "results" / f"fingering-{Path(a.output).name}.json"
+    destino = ruta_resultado(f"fingering-{Path(a.output).name}")
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps({"output": str(a.output), "classic": round(float(np.mean(clasica)), 4),
                                    "classic_songs": dict(zip([x["song"] for x in canciones], clasica)),
@@ -1846,7 +2187,7 @@ def cmd_techniques(a):
     notes). Minutes, not hours."""
     import tempfile
     c = auto_cdlc()
-    refs = sorted((DATOS / "references").glob("*.json"))
+    refs = sorted(dir_refs().glob("*.json"))
     if not a.output:
         hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/contorno.npz"))),
                          key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
@@ -1911,7 +2252,7 @@ def cmd_techniques(a):
         print(f"  {f['song'][:40]:<40} slides {f['slide_right']}/{f['slide_marked']}/{f['slide_ref']}"
               f"  legato {f['legato_right']}/{f['legato_marked']}/{f['legato_ref']}"
               f"  bends {f['bend_right']}/{f['bend_marked']}/{f['bend_ref']}")
-    destino = DATOS / "results" / f"techniques-{Path(a.output).name}.json"
+    destino = ruta_resultado(f"techniques-{Path(a.output).name}")
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps({"output": a.output, "variants": resultados}, ensure_ascii=False, indent=1),
                        encoding="utf-8")
@@ -1963,7 +2304,7 @@ def cmd_mutes(a):
     made with 0.9.2 or later, whatever mutes was) or, for older runs with techniques, from its contorno.npz and .ogg.
     Seconds per song."""
     c = auto_cdlc()
-    refs = sorted((DATOS / "references").glob("*.json"))
+    refs = sorted(dir_refs().glob("*.json"))
     if not a.output:
         hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/analisis.json"))),
                          key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
@@ -2070,7 +2411,7 @@ def cmd_mutes(a):
           f">= {g['marcadas']} marks, and no song with >= {g['cancion_min_marcas']} marks under "
           f"{100 * g['cancion_min_precision']:.0f} %. Only MUERTAS_PARAMS as it is decides; a variant that passes is a "
           "ceiling tuned on these 20 songs (see B2 and A12).")
-    destino = DATOS / "results" / f"mutes-{Path(a.output).name}.json"
+    destino = ruta_resultado(f"mutes-{Path(a.output).name}")
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps({"output": a.output, "gate": PUERTA_MUERTAS, "variants": resultados},
                                   ensure_ascii=False, indent=1), encoding="utf-8")
@@ -2111,7 +2452,7 @@ def cmd_durations(a):
     without them only the variants that don't cut notes mean anything. Seconds per song."""
     import tempfile
     c = auto_cdlc()
-    refs = sorted((DATOS / "references").glob("*.json"))
+    refs = sorted(dir_refs().glob("*.json"))
     if not a.output:
         hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/analisis.json"))),
                          key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
@@ -2218,7 +2559,7 @@ def cmd_durations(a):
                   f"{v(g, 'dur_long_med_b', '{:.2f}')}   +{v(f, 'dur_extra_share', '{:.0%}')} -> "
                   f"{v(g, 'dur_extra_share', '{:.0%}')}   -{v(f, 'dur_missing_share', '{:.0%}')} -> "
                   f"{v(g, 'dur_missing_share', '{:.0%}')}   {g.get('shortened') or 0}")
-    destino = DATOS / "results" / f"durations-{Path(a.output).name}.json"
+    destino = ruta_resultado(f"durations-{Path(a.output).name}")
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps({"output": a.output, "criterion": PUERTA_DURACIONES, "turn_on_rule": MEJORA_DURACIONES,
                                    "turn_on": veredicto, "variants": resultados}, ensure_ascii=False, indent=1),
@@ -2281,7 +2622,7 @@ def letra_cacheada(c, ref, an, refrescar=False, sin_red=False):
     if sin_red:
         return None
     import soundfile as sf
-    audio = DATOS / "audio" / str(ref.get("file") or "")
+    audio = dir_audio() / str(ref.get("file") or "")
     meta = an.get("meta") or {}
     dur = sf.info(str(audio)).duration if audio.exists() else float(an["duracion_ogg"]) - float(an.get("pad") or 0)
     rec, intentos = c.buscar_letra(meta.get("artista"), meta.get("titulo"), meta.get("album"), dur)
@@ -2298,7 +2639,7 @@ def cmd_sections(a):
     against the official charts. The lyrics come from LRCLIB (internet) and stay in datos/lyrics. Minutes."""
     import tempfile
     c = auto_cdlc()
-    refs = sorted((DATOS / "references").glob("*.json"))
+    refs = sorted(dir_refs().glob("*.json"))
     if not a.output:
         hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/analisis.json"))),
                          key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
@@ -2372,7 +2713,7 @@ def cmd_sections(a):
         print(f"  {f['song'][:40]:<40} {'L' if g['lyrics'] else ' '}  {v(f, 'sec_f2')}/{v(f, 'sec_names')} -> "
               f"{v(g, 'sec_f2')}/{v(g, 'sec_names')}  chorus {g.get('chorus_right_bars', 0)}/{g.get('chorus_ref_bars', 0)}"
               f" (we say {g.get('chorus_est_bars', 0)})  preview {v(f, 'preview_chorus', '{}')} -> {v(g, 'preview_chorus', '{}')}")
-    destino = DATOS / "results" / f"sections-{Path(a.output).name}.json"
+    destino = ruta_resultado(f"sections-{Path(a.output).name}")
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps({"output": a.output, "variants": resultados}, ensure_ascii=False, indent=1),
                        encoding="utf-8")
@@ -2708,7 +3049,7 @@ def puntuar_guitarras(pares, forzar=None):
 def cmd_guitar(a):
     """Scores a guitar transcription (a Rocksmith guitar XML of ours, such as the test guitar of G0 or, later, G1's)
     against the official guitar arrangements of the bench songs, for every song of an output folder that has one."""
-    refs = [json.loads(r.read_text(encoding="utf-8")) for r in sorted((DATOS / "references").glob("*.json"))]
+    refs = [json.loads(r.read_text(encoding="utf-8")) for r in sorted(dir_refs().glob("*.json"))]
     pares = []
     for ref in refs:
         carpeta = buscar_carpeta(ref, a.output)
@@ -2734,7 +3075,7 @@ def cmd_guitar(a):
     t = totales_guitarra(filas)
     tabla_guitarra(filas, t, f"Guitar ({a.file}) against the official arrangements")
     etiqueta = a.label or f"guitar-{Path(a.output).name}"
-    destino = DATOS / "results" / f"{etiqueta}.json"
+    destino = ruta_resultado(f"{etiqueta}")
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(json.dumps({"output": str(a.output), "file": a.file, "songs": filas, "total": t},
                                   ensure_ascii=False, indent=1), encoding="utf-8")
@@ -2859,10 +3200,21 @@ def eventos_crudos(segmentos, beats=None):
     return sorted(out)
 
 
-def stem_other(c, audio, cache):
+def stem_guardado(carpeta, nombre="other"):
+    """A stem the run kept for the song (run --keep-stems, the default since Banco 2): <song folder>/stems/demucs_<nombre>.ogg."""
+    if carpeta is None:
+        return None
+    p = Path(carpeta) / "stems" / f"demucs_{nombre}.ogg"
+    return p if p.exists() else None
+
+
+def stem_other(c, audio, cache, carpeta=None):
     """The 'other' stem of Demucs (hdemucs_mmi, the model auto-cdlc uses: guitars, keys and the rest that is not
-    drums, bass or vocals) of a bench song, kept in datos/stems so that it is separated only once. Demucs is random
-    (shifts = 2): another run gives a slightly different stem."""
+    drums, bass or vocals) of a bench song: the one the run kept in the song's folder if it has it (run --keep-stems);
+    otherwise separated once and kept in datos/stems, with auto-cdlc's fixed Demucs seed (the same stem every time)."""
+    guardado = stem_guardado(carpeta)
+    if guardado is not None:
+        return guardado
     destino = cache / f"{Path(audio).stem}_other.flac"
     if destino.exists():
         return destino
@@ -2875,7 +3227,8 @@ def stem_other(c, audio, cache):
         c.ffmpeg("-i", str(audio), "-ac", "2", "-ar", "44100", str(wav))
         sep = Separator(output_dir=str(tmp), model_file_dir=str(RAIZ / "models"), output_format="WAV", log_level=40)
         sep.load_model(model_filename=c.MODELOS_SEPARACION["demucs"])
-        salidas = [Path(s) if Path(s).is_absolute() else tmp / s for s in sep.separate(str(wav))]
+        with c.con_semilla():
+            salidas = [Path(s) if Path(s).is_absolute() else tmp / s for s in sep.separate(str(wav))]
         otro = next(p for p in salidas if "(Other)" in p.name)
         y, sr = sf.read(str(otro))
         cache.mkdir(parents=True, exist_ok=True)
@@ -2902,12 +3255,12 @@ def cmd_chords(a):
     reconocedores = [s.strip() for s in a.recognizer.split(",") if s.strip()]
     destino = DATOS / "guitar" / f"chords-{Path(a.output).name}"
     canciones = []
-    for r in sorted((DATOS / "references").glob("*.json")):
+    for r in sorted(dir_refs().glob("*.json")):
         ref = json.loads(r.read_text(encoding="utf-8"))
         if not guitarras_oficiales(ref):
             continue
         carpeta = buscar_carpeta(ref, a.output)
-        audio = DATOS / "audio" / f"{nombre_archivo(ref['song'])}.ogg"
+        audio = dir_audio() / f"{nombre_archivo(ref['song'])}.ogg"
         if carpeta is None or not audio.exists():
             print(f"  (left out: {ref['song']}: " + ("no song folder in the run" if carpeta is None else "no audio") + ")")
             continue
@@ -2916,7 +3269,7 @@ def cmd_chords(a):
         raise SystemExit("No bench song has its official guitar (datos/extracted/<key>/*_RS2.xml), its audio and a "
                          f"folder in {a.output}. Run preparar.bat again first: it takes out the guitar arrangements.")
     print(f"{len(canciones)} songs, grid from {a.output}, sources {fuentes}, recognizers {reconocedores}\n"
-          f"(Demucs takes about 3-4 minutes per song the first time; the stems stay in {DATOS / 'stems'})", flush=True)
+          f"(Demucs takes about 3-4 minutes per song the first time, unless the run kept its stems; they stay in {DATOS / 'stems'})", flush=True)
     variantes = {}
     for ref, carpeta, audio in canciones:
         _, xml, diag = carpeta_cancion(carpeta)
@@ -2929,7 +3282,7 @@ def cmd_chords(a):
         for fuente in fuentes:
             t0 = time.time()
             try:
-                wav = audio if fuente == "mix" else stem_other(c, audio, DATOS / "stems")
+                wav = audio if fuente == "mix" else stem_other(c, audio, DATOS / "stems", carpeta)
             except Exception as ex:
                 print(f"  {ref['song']}: no '{fuente}' stem ({ex})")
                 continue
@@ -2965,7 +3318,7 @@ def cmd_chords(a):
               f"{t['ch_type']!s:>6} {t['ch_inv']!s:>6} {t['ch_prec']!s:>6} {t['median_ch_type']!s:>8} "
               f"{t['type_over_80']:>2}/{t['songs_with_chords']:<2}")
     print("\nDecision rule written before the data: roadmap, 'Línea base de acordes (madmom)'.")
-    salida = DATOS / "results" / f"{a.label or 'chords-' + Path(a.output).name}.json"
+    salida = ruta_resultado(f"{a.label or 'chords-' + Path(a.output).name}")
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps({"output": str(a.output), "variants": resultados}, ensure_ascii=False, indent=1),
                       encoding="utf-8")
@@ -3088,14 +3441,14 @@ def cmd_chordrules(a):
                "cambio_c_notas": []}
     quintas_oficiales = {}
     cuentas = {nombre: {} for nombre, _ in elegidas}
-    for r in sorted((DATOS / "references").glob("*.json")):
+    for r in sorted(dir_refs().glob("*.json")):
         ref = json.loads(r.read_text(encoding="utf-8"))
         if not guitarras_oficiales(ref):
             continue
         carpeta = buscar_carpeta(ref, a.output)
         d = origen / nombre_archivo(ref["song"])
         cache = d / f"{a.source}-cnn.json"
-        audio = DATOS / "audio" / f"{nombre_archivo(ref['song'])}.ogg"
+        audio = dir_audio() / f"{nombre_archivo(ref['song'])}.ogg"
         if carpeta is None or not cache.exists() or not audio.exists():
             print(f"  (left out: {ref['song']}: " + ("no song folder in the run" if carpeta is None else
                   "no madmom segments" if not cache.exists() else "no audio") + ")")
@@ -3119,7 +3472,8 @@ def cmd_chordrules(a):
             if g.get("beats") == [round(b, 3) for b in beats] and g.get("fingerprint") == ref.get("fingerprint"):
                 rasgos = g["rasgos"]
         if rasgos is None:
-            fuente = audio if a.source == "mix" else DATOS / "stems" / f"{audio.stem}_other.flac"
+            fuente = audio if a.source == "mix" else (stem_guardado(carpeta)
+                                                      or DATOS / "stems" / f"{audio.stem}_other.flac")
             rasgos = c.rasgos_acordes(senal_banco(c, fuente), 22050, beats, etiquetas)
             guardado_r.write_text(json.dumps({"fingerprint": ref.get("fingerprint"), "beats": [round(b, 3) for b in beats],
                                               "rasgos": rasgos}))
@@ -3280,7 +3634,7 @@ def cmd_chordrules(a):
         print(f"  {'mix distortion (dB) per song':46} songs with 30 %+ official fifths {q(conq)} (n {len(conq)}) | "
               f"the rest {q(sinq)} (n {len(sinq)}) | AUC {'-' if xa is None else f'{xa:.3f}'}")
         resumen_d["saturacion"] = {"auc": None if xa is None else round(xa, 3), "con_quintas": conq, "sin": sinq}
-    salida = DATOS / "results" / f"{a.label or 'chordrules-' + Path(a.output).name}.json"
+    salida = ruta_resultado(f"{a.label or 'chordrules-' + Path(a.output).name}")
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps({"output": str(a.output), "source": a.source,
         "params": c.G1_PARAMS, "gate_songs": sorted(puerta), "summary": resumen,
@@ -3391,11 +3745,35 @@ def main():
     s.add_argument("--durations", choices=["off", "on"],
                    help="note durations to measure (B14; default: config.txt); with on the label gets -durations. Every "
                         "run keeps each song's duraciones.json for 'durations'")
+    s.add_argument("--resume", action="store_true",
+                   help="go on with a run that stopped: songs already processed in its folder are not done again")
+    s.add_argument("--no-stems", action="store_true",
+                   help="don't keep each song's stems (by default every run keeps them as .ogg in stems/, ~30 MB a song)")
     s.add_argument("--sections", choices=["fixed", "named"],
                    help="sections to measure (A12; default: config.txt); with named the label gets -named. Offline, so "
                         "without lyrics: for the lyrics use 'sections' on the run")
+    s = sub.add_parser("same", help="A2: two runs of the same songs (two output folders, or two song folders): stems "
+                                     "and notes against each other (the Demucs seed makes them equal)")
+    s.add_argument("a"); s.add_argument("b")
+    for nombre, sp in sub.choices.items():
+        # Banco 2 (roadmap A3): which set a command reads (rule 6: the validation set only in totals)
+        if nombre in ("fingering", "techniques", "sections", "dd", "mutes", "durations", "guitar", "chords", "chordrules",
+                      "run", "prepare", "evaluate"):
+            defecto = {"prepare": "both", "evaluate": None}.get(nombre, "dev")
+            sp.add_argument("--set", choices=["dev", "validation", "both"], default=defecto,
+                            help={"prepare": "which songs to take out: the 20 development ones, the validation set "
+                                             "(the other songs with bass of songs.psarc) or both (default)",
+                                  "evaluate": "development, validation or both (default: development, and validation "
+                                              "if the run has its songs)",
+                                  "run": "which songs to process: development (default), validation or both"}.get(
+                                nombre, "development songs (default), validation songs (only their totals: rule 6) or both"))
+            sp.add_argument("--show-validation", action="store_true",
+                            help="also show the validation songs one by one (rule 6: never to choose thresholds)")
     a = ap.parse_args()
-    {"reference": cmd_reference, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
+    for nombre in ("fingering", "techniques", "sections", "dd", "mutes", "durations", "guitar", "chords", "chordrules"):
+        if a.cmd == nombre:
+            return por_conjuntos(globals()["cmd_" + nombre])(a)
+    {"reference": cmd_reference, "same": cmd_same, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
      "idmt": cmd_idmt, "fingering": cmd_fingering, "prepare": cmd_prepare, "run": cmd_run,
      "techniques": cmd_techniques, "sections": cmd_sections, "dd": cmd_dd, "mutes": cmd_mutes,
      "durations": cmd_durations, "times": cmd_times, "guitar": cmd_guitar, "chords": cmd_chords,

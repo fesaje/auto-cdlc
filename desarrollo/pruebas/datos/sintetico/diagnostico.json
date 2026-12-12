@@ -1,0 +1,465 @@
+{
+ "version": "0.9.3",
+ "archivo": "auto-cdlc - Synthetic test.wav",
+ "huella": "auto-cdlc - Synthetic test.wav|2417918",
+ "artista": "auto-cdlc",
+ "titulo": "Synthetic test",
+ "titulo_original": "Synthetic test",
+ "metadatos": {
+  "fuente": "nombre del archivo",
+  "carpeta": "auto-cdlc - Synthetic test",
+  "etiquetas": {}
+ },
+ "fecha": "2026-12-12 14:35",
+ "tiempos_s": {
+  "decodificar": 0.2,
+  "separar_bajo_y_beats": 20.4,
+  "beats_y_compases": 0.2,
+  "transcribir": 5.4,
+  "cuantizar_y_digitar": 0.1,
+  "escribir_archivos": 1.3,
+  "total": 28.1
+ },
+ "entrada": {
+  "formato": "WAVE",
+  "duracion_s": 27.4,
+  "kbps": 706,
+  "hz": 44100,
+  "canales": 1,
+  "tamaño_kb": 2361
+ },
+ "beat_this_descarga": [
+  "cloud.cp.jku.at: <urlopen error Tunnel connection failed: 403 Forbidden (agent proxy: no rule or network setting allows this host)>",
+  "huggingface.co: <urlopen error Tunnel connection failed: 403 Forbidden (agent proxy: no rule or network setting allows this host)>"
+ ],
+ "deteccion_pulso": {
+  "motor_tiempo_1": "madmom",
+  "beats_rellenados": 0,
+  "beats_quitados": 0,
+  "beats_puestos_s": []
+ },
+ "fases_s": {
+  "pulso": 6.8,
+  "separacion_mdx": 18.4,
+  "pulso_en_total": 0.0,
+  "transcripcion": 5.4,
+  "separacion_demucs": 0.0,
+  "total": 28.1,
+  "resto": 4.3
+ },
+ "modelo_separacion": "kuielab_b_bass.onnx",
+ "sonoridad": {
+  "mezcla_lufs": -19.0,
+  "bajo_lufs": -33.4,
+  "bajo_respecto_mezcla_db": -14.4,
+  "graves_izq_menos_der_db": 0.0
+ },
+ "beats": {
+  "beats_madmom": 53,
+  "tempo_mediano": 117.6,
+  "tempo_compas_min": 114.8,
+  "tempo_compas_max": 118.2,
+  "variacion_entre_beats_ms": 7.2,
+  "beats_saltados_o_dobles": 0,
+  "confianza_tiempo_1": 1.0,
+  "activacion_media_en_el_1": 0.483,
+  "activacion_media_resto": 0.114,
+  "compases_irregulares": [],
+  "beats_añadidos_al_principio": 3,
+  "compas_de_base": "4/4",
+  "ventaja_3_sobre_4": -31.3,
+  "activacion_tiempo_1": "principal"
+ },
+ "transcripcion": {
+  "retroceso_tipico_ms": 35,
+  "notas_antes_de_partir": 52,
+  "cortes_por_reataque": 10,
+  "crepe": {
+   "notas_con_tono_crepe": 38,
+   "distintas_de_pyin": 6,
+   "tonalidad_estimada": "Re mayor",
+   "dudas_resueltas_por_tonalidad": 1,
+   "octava": "crepe",
+   "octava_de_pyin": 0,
+   "periodicidad_media": 0.265
+  },
+  "ataques": 57,
+  "detector_ataques": "librosa",
+  "notas": 62,
+  "por_pyin": 45,
+  "por_cqt": 9,
+  "descartes": {
+   "segmento_vacio": 1,
+   "silencio": 2,
+   "demasiado_corta": 0,
+   "fuera_de_rango": 2
+  },
+  "tramas_con_tono_fiable_pct": 23.0,
+  "cents": 0.7,
+  "cents_concentracion": 1.0,
+  "duracion_notas_s": {
+   "p10": 0.09,
+   "p50": 0.179,
+   "p90": 0.464
+  },
+  "rango_dinamico_db": 46.8,
+  "notas_sin_tono_medido": 8
+ },
+ "pua": {
+  "n": 38,
+  "p25": 0.95,
+  "p50": 3.23,
+  "p75": 4.83,
+  "umbral": 7.0
+ },
+ "fase_por_bajo": {
+  "aplicada": false
+ },
+ "cuantizacion": {
+  "desfase_ms": 16,
+  "semicorchea_ms": 127,
+  "desfase_version_anterior_ms": 14,
+  "corrida_una_casilla_respecto_a_antes": false,
+  "alineacion": 0.519,
+  "fase_en_el_tiempo_48": [
+   6,
+   0,
+   1,
+   1,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   1,
+   3,
+   3,
+   0,
+   2,
+   0,
+   2,
+   1,
+   0,
+   0,
+   1,
+   1,
+   4,
+   6,
+   4,
+   1,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   0,
+   3,
+   1,
+   1,
+   0,
+   1,
+   0,
+   2,
+   9,
+   6
+  ],
+  "encaje_por_division": {
+   "2": 0.498,
+   "3": 0.234,
+   "4": 0.519,
+   "6": 0.414
+  },
+  "error_medio_semicorcheas": 0.141,
+  "ambiguas_pct": 9.7,
+  "choques_misma_casilla": 3,
+  "choques_con_otra_nota": 2,
+  "antes_del_grid": 0,
+  "notas_resultantes": 59,
+  "suave": false,
+  "ternario_pct": 1.7,
+  "posicion_en_el_tiempo_pct": {
+   "en_el_tiempo": 41.9,
+   "e": 17.7,
+   "y": 29.0,
+   "a": 11.3
+  }
+ },
+ "afinacion": {
+  "elegida": "E estándar",
+  "nota_grave_repetida": "D2",
+  "umbral_repeticiones": 4,
+  "notas_mas_graves_finales": {
+   "G1": 1,
+   "C2": 1,
+   "C#2": 1,
+   "D2": 19,
+   "E2": 24
+  },
+  "notas_mas_graves_pyin": {
+   "G1": 1,
+   "B1": 1,
+   "C2": 1,
+   "D2": 20,
+   "E2": 15
+  },
+  "candidatas": [
+   {
+    "afinacion": "E estándar",
+    "puntos": 1.375,
+    "notas_movidas_de_octava": 0
+   }
+  ],
+  "traste_max": 19,
+  "traste_medio": 6.9,
+  "cuerdas_uso": {
+   "1": 7,
+   "2": 5,
+   "3": 45,
+   "4": 2
+  },
+  "cuerdas_al_aire_pct": 0.0,
+  "digitacion": "hand"
+ },
+ "muertas": {
+  "modo": "off",
+  "candidatas": 22,
+  "por_motivo": {
+   "tono": 13,
+   "nivel": 2,
+   "elegida": 1,
+   "caida": 2,
+   "ataque": 3,
+   "cuantizar": 1
+  },
+  "con_resto": true,
+  "en_la_tablatura": 0
+ },
+ "frases": {
+  "desplazamiento_compases": 0,
+  "por_secciones": false
+ },
+ "dificultad": {
+  "modo": "propia",
+  "inicial_pct": 0.0,
+  "grado": "hand",
+  "niveles": 10,
+  "anclas_estiradas": 0,
+  "notas_por_nivel": [
+   6,
+   11,
+   15,
+   21,
+   31,
+   37,
+   49,
+   52,
+   56,
+   59
+  ],
+  "frases_distintas": 4,
+  "repeticiones_de_frase": 4,
+  "secciones": 2,
+  "niveles_por_frase": "6 9 6 4"
+ },
+ "duraciones": {
+  "modo": "off",
+  "params": null,
+  "medidas": 59,
+  "acortadas": 0,
+  "con_sustain": 7,
+  "notas": 59
+ },
+ "jugabilidad": {
+  "umbral_notas_s": 6.0,
+  "umbral_cambios_posicion_s": 1.0,
+  "notas_s_mediana": 2.08,
+  "notas_s_max": 2.95,
+  "frase_mas_densa": [
+   "6-9",
+   "0:07"
+  ],
+  "cambios_posicion_s_mediana": 0.18,
+  "cambios_posicion_s_max": 0.25,
+  "frase_mas_movida": [
+   "2-5",
+   "0:00"
+  ],
+  "frases": 4,
+  "frases_exigentes": 0,
+  "por_reataque_pct": 17,
+  "por_reataque_en_exigentes_pct": 0,
+  "sugerir_alt_bass": false,
+  "por_frase": [
+   {
+    "compases": "2-5",
+    "t": "0:00",
+    "notas": 18,
+    "notas_s": 2.21,
+    "cambios_posicion_s": 0.25,
+    "por_reataque_pct": 28
+   },
+   {
+    "compases": "6-9",
+    "t": "0:07",
+    "notas": 24,
+    "notas_s": 2.95,
+    "cambios_posicion_s": 0.12,
+    "por_reataque_pct": 12
+   },
+   {
+    "compases": "10-13",
+    "t": "0:15",
+    "notas": 9,
+    "notas_s": 1.11,
+    "cambios_posicion_s": 0.25,
+    "por_reataque_pct": 22
+   },
+   {
+    "compases": "14-15",
+    "t": "0:23",
+    "notas": 8,
+    "notas_s": 1.94,
+    "cambios_posicion_s": 0.0,
+    "por_reataque_pct": 0
+   }
+  ]
+ },
+ "compases_dudosos": {
+  "compases": 14,
+  "dudosos": 4,
+  "mapa": " 10010010001000",
+  "por_compas": [
+   {
+    "compas": 2,
+    "t": "0:00",
+    "notas": 2,
+    "motivos": [
+     "tono"
+    ]
+   },
+   {
+    "compas": 5,
+    "t": "0:05",
+    "notas": 4,
+    "motivos": [
+     "tono"
+    ]
+   },
+   {
+    "compas": 8,
+    "t": "0:11",
+    "notas": 2,
+    "motivos": [
+     "tono"
+    ]
+   },
+   {
+    "compas": 12,
+    "t": "0:19",
+    "notas": 2,
+    "motivos": [
+     "tono"
+    ]
+   }
+  ]
+ },
+ "velocidad_scroll": 1.3,
+ "dificultad_arreglo_simple": {
+  "modo": "propia",
+  "inicial_pct": 0.0,
+  "grado": "hand",
+  "niveles": 7,
+  "anclas_estiradas": 0,
+  "notas_por_nivel": [
+   6,
+   11,
+   15,
+   19,
+   26,
+   29,
+   30
+  ],
+  "frases_distintas": 4,
+  "repeticiones_de_frase": 4,
+  "secciones": 2,
+  "niveles_por_frase": "4 5 6 2"
+ },
+ "arreglo_simple": {
+  "nivel": "una por tiempo",
+  "notas": 30,
+  "notas_completo": 59,
+  "incluido": true
+ },
+ "tono": {
+  "pedido": "auto",
+  "rasgos": {
+   "agudos_vs_graves_db": 8.8,
+   "medios_vs_graves_db": 7.8,
+   "cresta_db": 8.59
+  },
+  "elegido": "clean (tono limpio de DLC Builder)"
+ },
+ "tablatura": {
+  "notas": 59,
+  "compases": 15,
+  "notas_por_compas": "0 1 11 3 3 12 10 2 0 0 0 3 6 8 0",
+  "compases_vacios": [
+   9,
+   10,
+   11,
+   15
+  ],
+  "duraciones_en_semicorcheas": {
+   "1": 30,
+   "2": 17,
+   "3": 5,
+   "4": 5,
+   "5": 1,
+   "21": 1
+  },
+  "notas_mas_frecuentes": {
+   "E2": 24,
+   "D2": 19,
+   "D3": 3,
+   "A3": 2,
+   "G#2": 2,
+   "E3": 1,
+   "C#4": 1,
+   "G2": 1
+  },
+  "notas_con_sustain": 7,
+  "posiciones_de_mano": 6,
+  "frase_musica_s": 2.53,
+  "frase_END_s": 31.06
+ },
+ "resultado": {
+  "afinacion": "E estándar",
+  "cents_aplicados": 0.0,
+  "pua": false,
+  "pua_fijada": null,
+  "indice_pua": 3.23,
+  "tempo": 117.6,
+  "silencio_inicial_s": 3.56,
+  "portada": "generada",
+  "album": "",
+  "año": 2026,
+  "problemas_proyecto": [],
+  "psarc": [],
+  "error_psarc": "desactivada (--no-psarc)",
+  "psarc_sin_bajo": [],
+  "error_psarc_sin_bajo": null,
+  "compases_irregulares": []
+ },
+ "fiabilidad": {
+  "nivel": "alta",
+  "motivos": []
+ }
+}

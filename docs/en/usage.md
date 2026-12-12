@@ -111,7 +111,8 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 
 Command-line options (for `process.bat` or `uv run auto_cdlc.py`): `--force` (redo songs already processed),
 `--no-questions`, `--no-update`, `--no-psarc`, `--offline`, `--rebuild` (see below), `--psarc FOLDER`,
-`--wwise PATH` and `--output FOLDER`. `--help` lists them all.
+`--wwise PATH`, `--output FOLDER` and `--keep-stems` (keeps every separated stem as `.ogg` in the song's `stems`
+folder, about 30 MB a song; the test bench uses it). `--help` lists them all.
 
 ### Dynamic difficulty
 
@@ -171,6 +172,10 @@ the interface has a **Bass separation** option. `mdx` is that fast way every tim
 the steadiest note pitch. `demucs` puts the notes on the beat more precisely on clean mixes, but on dense
 ones it can lose the pitch, and it takes about 1.5 times longer than MDX. With a synth bass Demucs may find no
 bass at all; use `mdx` for those. For one batch only: `--separation mdx|demucs|auto` (then nothing is asked).
+
+Demucs runs with a fixed seed, so the same song processed twice gives exactly the same result (before, two runs
+differed a little: Demucs shifts the song at random). The report's BASS SEPARATION line says which separator the
+song kept and that the seed was used.
 
 If your `config.txt` still had the untouched `separation_model = mdx` (the old default), updating switches
 it to `auto`. If you had changed it yourself, it is left as it is.
