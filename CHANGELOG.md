@@ -7,6 +7,14 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **Unreleased** (roadmap 1.0, phase B1: Basic Pitch diagnostic; 13-12-2026). Developer tools only: nothing changes in
+  the program.
+  - New bench command `basicpitch` (`basic_pitch.bat`): committee rule 5's diagnostic of Basic Pitch (Spotify, Apache-2.0)
+    on the bass stems a run kept, without separating again. It takes Basic Pitch's code and ONNX model out of its published
+    wheel (no TensorFlow) and measures, against the official notes: Basic Pitch alone, whether it tells our right notes
+    from our wrong ones, who is right when its pitch differs from ours, and whether the notes only it has are real. What
+    each result would build was written before any data.
+
 - **Unreleased** (roadmap 1.0, phase A: A2 Demucs seed and automatic checks, A3 Banco 2; 12-12-2026):
   - **Demucs gives the same result every time.** Demucs moves the song by a random amount before each of its two passes,
     so processing the same song twice gave a slightly different bass (notes F 0.77–0.79 between two runs). It now runs

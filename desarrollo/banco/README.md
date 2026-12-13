@@ -105,6 +105,22 @@ set and **confirmed** on the validation set, which is never looked at to choose 
 | `evaluate [OUTPUT] [--set …] [--show-validation]` | Development song by song; validation total and its difference with development |
 | `same A B` | Two runs of the same songs: separation, seed, stems and notes against each other |
 
+## Basic Pitch (roadmap B5, phase B1, 13-12-2026)
+
+`basic_pitch.bat` (`banco.py basicpitch [RUN] [--set …] [--force]`) is rule 5's diagnostic before any Basic Pitch code goes
+into the program: does Basic Pitch (Spotify, Apache-2.0) hear what pYIN and CREPE miss? It runs Basic Pitch on the bass stem
+each song kept in a run with saved stems (by default the latest; since Banco 2 every run keeps them), so nothing is
+separated again: about 10–30 s per song the first time, then read from `basicpitch.npz` in the song's folder. The first time
+it downloads Basic Pitch 0.4.0 from PyPI (its published wheel, checked against its checksum) into `datos/basic-pitch` and
+uses only its code and its ONNX model (230 KB) with the onnxruntime auto-cdlc already has: no TensorFlow, nothing installed.
+
+It gives, against the official notes, four things and what each one would build, by criteria written before any data
+(`PUERTA_BP`): (1) Basic Pitch alone, one note at a time, against our notes F (another transcriber if it wins by 0.03); (2)
+whether its activation at our pitch tells our right notes from our wrong ones (AUC ≥ 0.80: drop or fix notes); (3) where it
+hears another pitch at an official onset, who is right (Basic Pitch at least twice as often, on ≥ 2 % of our notes: take its
+pitch); (4) whether the strength of the notes only it has tells official ones from extra ones (AUC ≥ 0.80: add them). If
+nothing passes, B5 closes without code. Result in `datos/results/basicpitch-<run>.json`.
+
 ## The 20 songs
 
 All from the Rocksmith 2014 disc, chosen to cover different cases:
@@ -306,6 +322,23 @@ Así:
 | `run --set dev\|validation\|both [--resume] [--no-stems]` | Procesa un conjunto o los dos en la misma carpeta de medida; guarda los stems; `--resume` sigue una medida que se cortó |
 | `evaluate [SALIDA] [--set …] [--show-validation]` | Desarrollo canción a canción; total de validación y su diferencia con desarrollo |
 | `same A B` | Dos pasadas de las mismas canciones: separación, semilla, stems y notas frente a frente |
+
+### Basic Pitch (roadmap B5, fase B1, 13-12-2026)
+
+`basic_pitch.bat` (`banco.py basicpitch [MEDIDA] [--set …] [--force]`) es el diagnóstico de la regla 5 antes de meter nada de
+Basic Pitch en el programa: ¿oye Basic Pitch (Spotify, Apache-2.0) lo que pYIN y CREPE pierden? Pasa Basic Pitch por el stem de
+bajo que se quedó cada canción en una medida con stems guardados (por defecto la última; desde el Banco 2 todas los guardan),
+así que no se vuelve a separar nada: unos 10–30 s por canción la primera vez y luego se lee de `basicpitch.npz` en la carpeta de
+la canción. La primera vez descarga Basic Pitch 0.4.0 de PyPI (su wheel publicado, comprobado con su suma) en
+`datos/basic-pitch` y usa solo su código y su modelo ONNX (230 KB) con el onnxruntime que ya tiene auto-cdlc: sin TensorFlow y
+sin instalar nada.
+
+Da, frente a las notas oficiales, cuatro cosas y lo que construiría cada una, con criterios escritos antes de ver datos
+(`PUERTA_BP`): (1) Basic Pitch solo, una nota cada vez, frente a la F de nuestras notas (otro transcriptor si gana por 0,03); (2)
+si su activación en nuestro tono distingue nuestras notas buenas de las malas (AUC ≥ 0,80: quitar o corregir notas); (3) cuando
+oye otro tono en un ataque oficial, quién acierta (Basic Pitch al menos el doble de veces, en ≥ 2 % de nuestras notas: usar su
+tono); (4) si la fuerza de las notas que solo tiene él distingue las oficiales de las sobrantes (AUC ≥ 0,80: añadirlas). Si no
+pasa nada, B5 se cierra sin código. Resultado en `datos/results/basicpitch-<medida>.json`.
 
 ### Las 20 canciones
 

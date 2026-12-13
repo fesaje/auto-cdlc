@@ -7,6 +7,14 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **Sin publicar** (roadmap 1.0, fase B1: diagnóstico de Basic Pitch; 13-12-2026). Solo herramientas de desarrollo: el
+  programa no cambia.
+  - Comando nuevo del banco `basicpitch` (`basic_pitch.bat`): el diagnóstico de la regla 5 del comité para Basic Pitch
+    (Spotify, Apache-2.0) sobre los stems de bajo que guardó una medida, sin volver a separar. Saca el código y el modelo
+    ONNX de Basic Pitch de su wheel publicado (sin TensorFlow) y mide, frente a las notas oficiales: Basic Pitch solo, si
+    distingue nuestras notas buenas de las malas, quién acierta cuando su tono no es el nuestro y si las notas que solo
+    tiene él son de verdad. Lo que construiría cada resultado se escribió antes de ver datos.
+
 - **Sin publicar** (roadmap 1.0, fase A: A2 semilla de Demucs y pruebas automáticas, A3 Banco 2; 12-12-2026):
   - **Demucs da siempre el mismo resultado.** Demucs mueve la canción al azar antes de cada una de sus dos pasadas, así
     que procesar la misma canción dos veces daba un bajo algo distinto (notas F 0,77–0,79 entre dos pasadas). Ahora usa

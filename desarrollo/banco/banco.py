@@ -18,6 +18,7 @@ stay out of the public repository (desarrollo/banco/datos/ is in .gitignore); th
   uv run python desarrollo/banco/banco.py mutes [OUTPUT]                  # B3 dead notes against the official ones
   uv run python desarrollo/banco/banco.py durations [OUTPUT]              # B14 note ends against the official ones
   uv run python desarrollo/banco/banco.py same RUN_A RUN_B                # A2: two runs of the same songs (stems, notes)
+  uv run python desarrollo/banco/banco.py basicpitch [RUN]                 # B5: rule 5's diagnostic of Basic Pitch
 
 Banco 2 (A3): prepare takes out the development set (the 20) and the validation set (the other songs with bass of
 songs.psarc); run, evaluate and the commands that try variants take --set dev|validation|both. The validation set is shown
@@ -57,11 +58,14 @@ Metrics per song (see README.md):
               missing parts are spread over the rest)
 """
 import argparse
+import contextlib
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
+import time
 import sys
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -1962,6 +1966,320 @@ def cmd_same(a):
     print(f"\n{iguales} of {len(pares)} songs identical in both runs (same notes and stems).")
 
 
+# ---------------------------------------------------------------- B5: Basic Pitch, the diagnostic of rule 5 (phase B1)
+# Basic Pitch (Spotify, Apache-2.0): a small note model (nmp.onnx, 230 KB) that runs with the onnxruntime auto-cdlc already
+# has. Its package asks for TensorFlow on Python >= 3.11, so the bench takes only its code and model out of the published
+# wheel (into datos/basic-pitch, with its LICENSE and NOTICE) and runs it with ONNX. Development tool only: the program
+# doesn't change.
+BP_WHEEL = ("https://files.pythonhosted.org/packages/99/0e/3a36d22562daeb0ae3c78ac78da3f8dba96543c5576ed57d4acb8ddbab5b/"
+            "basic_pitch-0.4.0-py2.py3-none-any.whl",
+            "738adb503aae7fdfc7d1e1511aa0ce35052315f260a19531ef4c356708425db0")
+# Basic Pitch's own note settings, with the bass range and a minimum length for sixteenths (written before the data)
+BP_AJUSTES = {"onset": 0.5, "frame": 0.3, "min_ms": 58.0, "min_hz": 27.0, "max_hz": 420.0}
+BP_VARIANTES = [("onset 0.3, frame 0.2", {"onset": 0.3, "frame": 0.2}),
+                ("onset 0.7", {"onset": 0.7}),
+                ("min 128 ms (its default)", {"min_ms": 127.7})]
+BP_VENTANA = (-0.05, 0.10)     # where a note of ours looks for Basic Pitch's support, around its onset (s)
+RANGO_BAJO = (23, 67)          # MIDI notes a bass part can have (low B of a 5-string to the 24th fret of G)
+BP_NOTAS_GUARDADAS = 52         # Basic Pitch's pitches kept in basicpitch.npz: MIDI 21 (A0) to 72 (C5)
+# Written before any bench data (13-12-2026). Rule 5: a measure separates if its AUC is >= 0.80 (or <= 0.20) on the
+# development set; one session; if nothing separates, B5 closes without code. What each result would build:
+#  1. "alone": Basic Pitch on the kept bass stem, reduced to one note at a time, has notes F >= ours + 0.03 (mean per
+#     song, as notes_f) -> measure it as another transcriber of the whole song (an option, like B8's two separators).
+#  2. "support": over our notes, Basic Pitch's activation at our pitch near our onset tells right notes (official note at
+#     50 ms with the same sounding pitch) from wrong ones with AUC >= 0.80 -> an option that drops or fixes the notes
+#     Basic Pitch doesn't hear.
+#  3. "pitch": where our note has an official note at its onset but Basic Pitch's strongest pitch there is another one,
+#     Basic Pitch has the official pitch at least twice as often as we do, and those notes are >= 2 % of ours -> an option
+#     that takes Basic Pitch's pitch when they disagree.
+#  4. "add": Basic Pitch's notes with no note of ours at 50 ms: their strength tells official notes from extra ones with
+#     AUC >= 0.80 -> an option that adds them.
+# Only BP_AJUSTES as they are decide (a variant that passes is a ceiling fitted to these songs). The validation set is
+# looked at only to confirm (rule 6), in totals.
+PUERTA_BP = {"auc": 0.80, "solo_mejora": 0.03, "tono_razon": 2.0, "tono_minimo": 0.02}
+
+
+def auc_de(pos, neg):
+    """Chance that a 'pos' value is higher than a 'neg' one (0.5: no separation; ties count half)."""
+    if not pos or not neg:
+        return None
+    v = np.concatenate([np.asarray(pos, float), np.asarray(neg, float)])
+    orden = v.argsort(kind="mergesort")
+    rangos = np.empty(len(v))
+    vs = v[orden]
+    i = 0
+    while i < len(vs):
+        j = i
+        while j + 1 < len(vs) and vs[j + 1] == vs[i]:
+            j += 1
+        rangos[orden[i:j + 1]] = (i + j) / 2 + 1
+        i = j + 1
+    return float((rangos[:len(pos)].sum() - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg)))
+
+
+def separa(a):
+    """Does an AUC separate, by rule 5?"""
+    return a is not None and (a >= PUERTA_BP["auc"] or a <= 1 - PUERTA_BP["auc"])
+
+
+def basic_pitch():
+    """(basic_pitch.inference, basic_pitch.note_creation, path of nmp.onnx), from the published wheel kept in
+    datos/basic-pitch (downloaded and checked the first time)."""
+    import hashlib
+    import types
+    import urllib.request
+    import zipfile
+    destino = DATOS / "basic-pitch"
+    modelo = destino / "basic_pitch" / "saved_models" / "icassp_2022" / "nmp.onnx"
+    if not modelo.exists():
+        destino.mkdir(parents=True, exist_ok=True)
+        print("Downloading Basic Pitch 0.4.0 (Spotify, Apache-2.0) from PyPI, once...", flush=True)
+        datos = urllib.request.urlopen(BP_WHEEL[0], timeout=120).read()
+        if hashlib.sha256(datos).hexdigest() != BP_WHEEL[1]:
+            raise SystemExit("The Basic Pitch wheel downloaded doesn't match its published checksum.")
+        import io as _io
+        with zipfile.ZipFile(_io.BytesIO(datos)) as z:
+            for n in z.namelist():
+                if n.startswith("basic_pitch/") or n.endswith(("/LICENSE", "/NOTICE")):
+                    z.extract(n, destino)
+    if "mir_eval" not in sys.modules:          # only used to make sounds of its output, which the bench doesn't
+        sys.modules["mir_eval"] = types.ModuleType("mir_eval")
+    if str(destino) not in sys.path:
+        sys.path.insert(0, str(destino))
+    import logging
+    logging.getLogger().setLevel(logging.ERROR)   # its warnings about TensorFlow and TFLite not being installed
+    import basic_pitch.inference as inf
+    import basic_pitch.note_creation as nc
+    return inf, nc, modelo
+
+
+def stem_bajo(carpeta, diag):
+    """The bass stem the song kept, from the stems the run saved (run --keep-stems): Demucs' or MDX's, and the one of the
+    per-channel retry when there was one."""
+    d = Path(carpeta) / "stems"
+    if not d.is_dir():
+        return None
+    modelo = "demucs" if str(diag.get("modelo_separacion", "")).endswith(".yaml") else "mdx"
+    cands = sorted(d.glob(f"{modelo}*_bass.ogg"))
+    canal = [p for p in cands if "_canal" in p.name]
+    return (canal or cands or [None])[-1]
+
+
+def salida_bp(carpeta, diag, forzar=False):
+    """Basic Pitch's output (note and onset activations, frames x 88 from A0, and the time of each frame) on the kept bass
+    stem of a song, kept in its folder as basicpitch.npz (seconds the first time, then read)."""
+    cache = Path(carpeta) / "basicpitch.npz"
+    if cache.exists() and not forzar:
+        z = np.load(cache)
+        return {"note": z["note"].astype(np.float32), "onset": z["onset"].astype(np.float32), "times": z["times"]}
+    stem = stem_bajo(carpeta, diag)
+    if stem is None:
+        return None
+    inf, nc, modelo = basic_pitch()
+    with contextlib.redirect_stdout(io.StringIO()):
+        out = inf.run_inference(str(stem), inf.Model(str(modelo)))
+    times = nc.model_frames_to_time(out["note"].shape[0])
+    n_bp = BP_NOTAS_GUARDADAS          # only the low end (A0 to C5): the bass range and an octave of room
+    np.savez_compressed(cache, note=out["note"][:, :n_bp].astype(np.float16),
+                        onset=out["onset"][:, :n_bp].astype(np.float16), times=times.astype(np.float32))
+    return {"note": out["note"][:, :n_bp], "onset": out["onset"][:, :n_bp], "times": times}
+
+
+def notas_bp(salida, ajustes):
+    """Basic Pitch's note events with some settings: (all of them, one at a time), as {"t", "fin", "midi", "amp"}."""
+    _, nc, _ = basic_pitch()
+    ajustes = {**BP_AJUSTES, **ajustes}
+    n = salida["note"]
+    with contextlib.redirect_stdout(io.StringIO()):
+        _, ev = nc.model_output_to_notes(
+            {"note": n, "onset": salida["onset"], "contour": np.zeros((n.shape[0], 1), np.float32)},
+            onset_thresh=ajustes["onset"], frame_thresh=ajustes["frame"], infer_onsets=True,
+            min_note_len=max(1, int(round(ajustes["min_ms"] / 1000 * 22050 / 256))),
+            min_freq=ajustes["min_hz"], max_freq=ajustes["max_hz"], include_pitch_bends=False, melodia_trick=True)
+    todas = sorted(({"t": float(e[0]), "fin": float(e[1]), "midi": int(e[2]), "amp": float(e[3]), "techniques": []}
+                    for e in ev), key=lambda x: x["t"])
+    mono, grupo = [], []
+    for x in todas + [None]:         # one note at a time: of the notes starting within 50 ms, the strongest
+        if x is not None and grupo and x["t"] - grupo[0]["t"] <= TOL_NOTA:
+            grupo.append(x)
+            continue
+        if grupo:
+            mono.append(max(grupo, key=lambda g: g["amp"]))
+        grupo = [x] if x is not None else []
+    return todas, mono
+
+
+def activacion(salida, t, midi):
+    """Basic Pitch's highest note activation at a MIDI pitch (sounding, A440) around a time (BP_VENTANA)."""
+    k = int(round(midi)) - 21
+    if not 0 <= k < salida["note"].shape[1]:
+        return 0.0
+    ts = salida["times"]
+    sel = (ts >= t + BP_VENTANA[0]) & (ts <= t + BP_VENTANA[1])
+    return float(salida["note"][sel, k].max()) if sel.any() else 0.0
+
+
+def tono_bp(salida, t):
+    """Basic Pitch's strongest pitch in the bass range around a time, and its activation (None under the frame threshold)."""
+    ts = salida["times"]
+    sel = (ts >= t + BP_VENTANA[0]) & (ts <= t + BP_VENTANA[1])
+    if not sel.any():
+        return None
+    a, b = RANGO_BAJO[0] - 21, RANGO_BAJO[1] - 21 + 1
+    m = salida["note"][sel, a:b].max(axis=0)
+    k = int(m.argmax())
+    return (k + RANGO_BAJO[0]) if m[k] >= BP_AJUSTES["frame"] else None
+
+
+def cmd_basicpitch(a):
+    """B5 / phase B1: does Basic Pitch hear what pYIN and CREPE miss? Rule 5's diagnostic, on the bass stems a run kept
+    (run --keep-stems): Basic Pitch alone against the official notes and ours, and whether it separates our right notes
+    from our wrong ones, fixes our pitches, or finds the notes we miss. Decides with PUERTA_BP, written before the data."""
+    if not a.output:
+        hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/stems/*_bass.ogg"))),
+                         key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
+        if not hechas_:
+            raise SystemExit("No bench run with saved stems: measure with medir.bat first (it keeps them since Banco 2).")
+        a.output = str(hechas_[-1])
+    refs = sorted(dir_refs().glob("*.json"))
+    if not refs:
+        raise SystemExit(f"No references in {dir_refs()}.")
+    print(f"Basic Pitch (B5, rule 5) on the bass stems of {a.output}; the first time about 10-30 s per song "
+          f"(kept as basicpitch.npz in each song's folder)\n", flush=True)
+    filas = []
+    pos_s, neg_s, pos_o, neg_o, pos_a, neg_a = [], [], [], [], [], []
+    desac = {"n": 0, "bp": 0, "ours": 0, "neither": 0, "ours_notes": 0}
+    variantes = [("as written", {})] + BP_VARIANTES
+    f_var = {n: [] for n, _ in variantes}
+    t0 = time.time()
+    for r in refs:
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        carpeta = buscar_carpeta(ref, a.output)
+        if carpeta is None:
+            print(f"  {ref['song']}: not in the run")
+            continue
+        proyecto, xml, diag = carpeta_cancion(carpeta)
+        salida = salida_bp(carpeta, diag, a.force)
+        if salida is None:
+            print(f"  {ref['song']}: no saved bass stem (stems/): measure again with medir.bat")
+            continue
+        pad = silencio_inicial(carpeta, diag)
+        notas, _, _ = leer_xml(xml, pad)
+        _, est_cents = afinacion_xml(xml)
+        ref_cents = cents_de_referencia(ref)
+        rn = ref["notes"]
+        if not rn:
+            continue
+        lo, hi = rn[0]["t"] - 1.0, rn[-1]["t"] + 1.0
+        notas = [n for n in notas if lo <= n["t"] <= hi]
+        suena = lambda x, cents: x["midi"] + cents / 100.0          # sounding pitch, in semitones from A440
+        misma = lambda cents: (lambda rr, e: "dead" in rr["techniques"] and "dead" in e["techniques"]
+                               or abs(suena(e, cents) - suena(rr, ref_cents)) < 0.5)
+        f_nuestra = f1(len(rn), len(notas), len(emparejar(rn, notas, TOL_NOTA, misma(est_cents))))
+        fila = {"song": ref["song"], "ref_notes": len(rn), "est_notes": len(notas), "ours_f": round(f_nuestra, 4)}
+        for nombre, aj in variantes:
+            todas, mono = notas_bp(salida, aj)
+            mono = [n for n in mono if lo <= n["t"] <= hi]
+            f = f1(len(rn), len(mono), len(emparejar(rn, mono, TOL_NOTA, misma(0.0))))
+            f_var[nombre].append(f)
+            if nombre == "as written":
+                fila["bp_f"] = round(f, 4)
+                fila["bp_notes"] = len(mono)
+                fila["bp_poly_f"] = round(f1(len(rn), len([n for n in todas if lo <= n["t"] <= hi]),
+                                             len(emparejar(rn, [n for n in todas if lo <= n["t"] <= hi], TOL_NOTA,
+                                                           misma(0.0)))), 4)
+                bp_mono = mono
+        # 2. support: our notes, right or wrong, and Basic Pitch's activation at our pitch
+        bien = {j for _, j in emparejar(rn, notas, TOL_NOTA, misma(est_cents))}
+        ps, ns, po, no_ = [], [], [], []
+        for j, e in enumerate(notas):
+            if "dead" in e["techniques"]:
+                continue
+            p = suena(e, est_cents)
+            v = activacion(salida, e["t"], p)
+            vo = max(v, activacion(salida, e["t"], p - 12), activacion(salida, e["t"], p + 12))
+            (ps if j in bien else ns).append(v)
+            (po if j in bien else no_).append(vo)
+        pos_s += ps; neg_s += ns; pos_o += po; neg_o += no_
+        fila["auc_support"] = None if auc_de(ps, ns) is None else round(auc_de(ps, ns), 3)
+        # 3. pitch: our notes with an official note at their onset, where Basic Pitch hears another pitch
+        n_d = {"n": 0, "bp": 0, "ours": 0}
+        for i, j in emparejar(rn, notas, TOL_NOTA):
+            e = notas[j]
+            if "dead" in e["techniques"]:
+                continue
+            tb = tono_bp(salida, e["t"])
+            nuestro = int(round(suena(e, est_cents)))
+            if tb is None or tb == nuestro:
+                continue
+            oficial = suena(rn[i], ref_cents)
+            n_d["n"] += 1
+            n_d["bp"] += abs(tb - oficial) < 0.5
+            n_d["ours"] += abs(nuestro - oficial) < 0.5
+        for k in ("n", "bp", "ours"):
+            desac[k] += n_d[k]
+        desac["neither"] += n_d["n"] - n_d["bp"] - n_d["ours"]
+        desac["ours_notes"] += len(notas)
+        fila.update({"pitch_disagree": n_d["n"], "pitch_bp_right": n_d["bp"], "pitch_ours_right": n_d["ours"]})
+        # 4. add: Basic Pitch's notes with no note of ours near them, official or not
+        ts_n = np.array([e["t"] for e in notas]) if notas else np.zeros(0)
+        solo_bp = [x for x in bp_mono if not (np.abs(ts_n - x["t"]) <= TOL_NOTA).any()]
+        oficiales = {j for _, j in emparejar(rn, solo_bp, TOL_NOTA, misma(0.0))}
+        pa = [x["amp"] for j, x in enumerate(solo_bp) if j in oficiales]
+        na = [x["amp"] for j, x in enumerate(solo_bp) if j not in oficiales]
+        pos_a += pa; neg_a += na
+        fila.update({"bp_only": len(solo_bp), "bp_only_official": len(pa),
+                     "auc_add": None if auc_de(pa, na) is None else round(auc_de(pa, na), 3)})
+        filas.append(fila)
+        print(f"  {ref['song'][:38]:38} notes F ours {fila['ours_f']:.3f}  BP {fila['bp_f']:.3f} (poly {fila['bp_poly_f']:.3f})"
+              f"  AUC support {fila['auc_support'] if fila['auc_support'] is not None else '-'}"
+              f"  pitch disagree {n_d['n']} (BP right {n_d['bp']}, ours {n_d['ours']})"
+              f"  BP only {len(solo_bp)} ({len(pa)} official, AUC {fila['auc_add'] if fila['auc_add'] is not None else '-'})",
+              flush=True)
+    if not filas:
+        raise SystemExit("No song could be measured.")
+    media = lambda k: float(np.mean([f[k] for f in filas]))
+    tot = {"songs": len(filas), "ours_f": round(media("ours_f"), 4), "bp_f": round(media("bp_f"), 4),
+           "bp_poly_f": round(media("bp_poly_f"), 4),
+           "variants_bp_f": {n: round(float(np.mean(v)), 4) for n, v in f_var.items()},
+           "auc_support": auc_de(pos_s, neg_s), "auc_support_octave": auc_de(pos_o, neg_o),
+           "support_right": len(pos_s), "support_wrong": len(neg_s),
+           "pitch": desac, "auc_add": auc_de(pos_a, neg_a), "add_official": len(pos_a), "add_extra": len(neg_a)}
+    r3 = lambda x: "-" if x is None else f"{x:.3f}"
+    print(f"\nTOTAL over {len(filas)} songs ({time.time() - t0:.0f} s)")
+    print(f"  1. Basic Pitch alone, one note at a time: notes F {tot['bp_f']:.3f} against ours {tot['ours_f']:.3f} "
+          f"({tot['bp_f'] - tot['ours_f']:+.3f}; all its notes: {tot['bp_poly_f']:.3f}); variants: "
+          + ", ".join(f"{n} {v:.3f}" for n, v in tot["variants_bp_f"].items() if n != "as written"))
+    print(f"  2. Support for our notes: AUC {r3(tot['auc_support'])} (octave allowed {r3(tot['auc_support_octave'])}) on "
+          f"{len(pos_s)} right and {len(neg_s)} wrong notes of ours")
+    print(f"  3. Pitch where we disagree with Basic Pitch at an official onset: {desac['n']} notes "
+          f"({desac['n'] / max(desac['ours_notes'], 1):.1%} of ours): BP right {desac['bp']}, ours right {desac['ours']}, "
+          f"neither {desac['neither']}")
+    print(f"  4. Notes only Basic Pitch has: {len(pos_a) + len(neg_a)}, {len(pos_a)} of them official; AUC of their strength "
+          f"{r3(tot['auc_add'])}")
+    dec = {"alone": tot["bp_f"] - tot["ours_f"] >= PUERTA_BP["solo_mejora"],
+           "support": separa(tot["auc_support"]),
+           "pitch": desac["bp"] >= PUERTA_BP["tono_razon"] * max(desac["ours"], 1)
+                    and desac["n"] / max(desac["ours_notes"], 1) >= PUERTA_BP["tono_minimo"],
+           "add": separa(tot["auc_add"])}
+    tot["decisions"] = dec
+    print("\nDecisions (PUERTA_BP, written before the data; only the settings as written count):")
+    textos = {"alone": f"Basic Pitch as another transcriber: notes F >= ours + {PUERTA_BP['solo_mejora']}",
+              "support": f"drop/fix the notes Basic Pitch doesn't hear: AUC >= {PUERTA_BP['auc']}",
+              "pitch": f"Basic Pitch's pitch when we disagree: BP right >= {PUERTA_BP['tono_razon']:g}x ours and >= "
+                       f"{PUERTA_BP['tono_minimo']:.0%} of our notes",
+              "add": f"add Basic Pitch's notes we miss: AUC >= {PUERTA_BP['auc']}"}
+    for k, t in textos.items():
+        print(f"  {'BUILD' if dec[k] else 'no   '}  {t}")
+    if not any(dec.values()):
+        print("  -> Nothing separates: by rule 5, B5 closes without code.")
+    destino = ruta_resultado(a.label or f"basicpitch-{Path(a.output).name}")
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps({"output": str(Path(a.output).resolve()), "settings": BP_AJUSTES, "gate": PUERTA_BP,
+                                   "total": tot, "songs": filas}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"\n-> {destino}")
+
+
 # ---------------------------------------------------------------- IDMT-SMT-Bass-Single-Track
 def _clave(tag):
     return tag.split("}")[-1].lower()
@@ -3713,6 +4031,11 @@ def main():
     s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
     s.add_argument("--only", action="store_true", help="only madmom, fifths, notes only and the rule (no variants)")
     s.add_argument("--label", help="name of the result (default: chordrules-<run>)")
+    s = sub.add_parser("basicpitch", help="B5 (phase B1): rule 5's diagnostic of Basic Pitch on the bass stems a run kept: "
+                                          "alone, as support for our notes, for their pitch, for the notes we miss")
+    s.add_argument("output", nargs="?", help="a bench run with saved stems (default: the latest)")
+    s.add_argument("--force", action="store_true", help="run Basic Pitch again even if basicpitch.npz is there")
+    s.add_argument("--label", help="name of the result (default: basicpitch-<run>)")
     s = sub.add_parser("idmt", help="fingering (and with --notes, transcription) on IDMT-SMT-Bass-Single-Track")
     s.add_argument("folder")
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")
@@ -3759,6 +4082,7 @@ def main():
     for nombre, sp in sub.choices.items():
         # Banco 2 (roadmap A3): which set a command reads (rule 6: the validation set only in totals)
         if nombre in ("fingering", "techniques", "sections", "dd", "mutes", "durations", "guitar", "chords", "chordrules",
+                      "basicpitch",
                       "run", "prepare", "evaluate"):
             defecto = {"prepare": "both", "evaluate": None}.get(nombre, "dev")
             sp.add_argument("--set", choices=["dev", "validation", "both"], default=defecto,
@@ -3771,7 +4095,8 @@ def main():
             sp.add_argument("--show-validation", action="store_true",
                             help="also show the validation songs one by one (rule 6: never to choose thresholds)")
     a = ap.parse_args()
-    for nombre in ("fingering", "techniques", "sections", "dd", "mutes", "durations", "guitar", "chords", "chordrules"):
+    for nombre in ("fingering", "techniques", "sections", "dd", "mutes", "durations", "guitar", "chords", "chordrules",
+                   "basicpitch"):
         if a.cmd == nombre:
             return por_conjuntos(globals()["cmd_" + nombre])(a)
     {"reference": cmd_reference, "same": cmd_same, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
