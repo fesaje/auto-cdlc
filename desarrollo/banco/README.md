@@ -121,6 +121,23 @@ hears another pitch at an official onset, who is right (Basic Pitch at least twi
 pitch); (4) whether the strength of the notes only it has tells official ones from extra ones (AUC ≥ 0.80: add them). If
 nothing passes, B5 closes without code. Result in `datos/results/basicpitch-<run>.json`.
 
+## Long notes split in two (roadmap B15, phase B2, 13-12-2026)
+
+`partidas.bat` (`banco.py splits [RUN] [--set …]`) is rule 5's diagnostic before any code that joins notes: B14 found official
+long notes that come out short in our charts, probably because the transcription cuts them in two (a kick bleeding into the
+bass, or a swell of the string, read as a new pluck). It reads the bass and drums stems a run kept (by default the latest), so
+nothing is separated or transcribed again: a few seconds per song.
+
+It takes every pair of notes of ours in a row with the same pitch (at most 1 s apart) and labels it with the official chart:
+**split** (no official note at the second one's onset: an extra note; "inside an official sustain" when the official note
+rings past it) or **real** (the second one is an official note). It gives how many of our notes are the extra half of a split
+pair, the ceiling of joining all of them (notes F), and how well each measure tells split from real (AUC): the two key ones,
+the rise of the bass at the second onset and that rise minus the rise of the drums (a kick bleeding in rises in both), and as
+data the drums' rise, the decay of the first note, the gap and the first note in beats and the place in the bar. Criteria
+written before any data (`PUERTA_B15`): B15 is built only if the split pairs are ≥ 2 % of our notes, the ceiling is ≥ +0.01
+notes F and a key measure has AUC ≥ 0.80 (or ≤ 0.20); otherwise it closes without code. Result in
+`datos/results/splits-<run>.json`.
+
 ## The 20 songs
 
 All from the Rocksmith 2014 disc, chosen to cover different cases:
@@ -339,6 +356,23 @@ si su activación en nuestro tono distingue nuestras notas buenas de las malas (
 oye otro tono en un ataque oficial, quién acierta (Basic Pitch al menos el doble de veces, en ≥ 2 % de nuestras notas: usar su
 tono); (4) si la fuerza de las notas que solo tiene él distingue las oficiales de las sobrantes (AUC ≥ 0,80: añadirlas). Si no
 pasa nada, B5 se cierra sin código. Resultado en `datos/results/basicpitch-<medida>.json`.
+
+### Notas largas partidas (roadmap B15, fase B2, 13-12-2026)
+
+`partidas.bat` (`banco.py splits [MEDIDA] [--set …]`) es el diagnóstico de la regla 5 antes de escribir nada que una notas: B14
+encontró notas largas oficiales que en nuestros arreglos salen cortas, probablemente porque la transcripción las parte en dos (un
+bombo que se cuela en el bajo, o la cuerda que crece, leídos como un golpe nuevo). Lee los stems de bajo y de batería que guardó
+una medida (por defecto la última), así que no se vuelve a separar ni a transcribir nada: unos segundos por canción.
+
+Toma cada par de notas nuestras seguidas con el mismo tono (a 1 s como mucho) y lo etiqueta con el arreglo oficial: **partida**
+(no hay nota oficial en el ataque de la segunda: es una nota de más; «dentro de un sustain oficial» si la nota oficial sigue
+sonando por encima) o **de verdad** (la segunda es una nota oficial). Da cuántas de nuestras notas son la mitad sobrante de un
+par partido, el techo de unirlas todas (notas F) y cuánto separa cada medida las partidas de las de verdad (AUC): las dos clave,
+la subida del bajo en el segundo ataque y esa subida menos la de la batería (un bombo que se cuela sube en los dos), y como dato
+la subida de la batería, la caída de la primera nota, el hueco y la primera nota en tiempos y el sitio en el compás. Criterios
+escritos antes de ver datos (`PUERTA_B15`): B15 se construye solo si los pares partidos son ≥ 2 % de nuestras notas, el techo es
+≥ +0,01 de notas F y una medida clave da AUC ≥ 0,80 (o ≤ 0,20); si no, se cierra sin código. Resultado en
+`datos/results/splits-<medida>.json`.
 
 ### Las 20 canciones
 

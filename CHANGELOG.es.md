@@ -7,6 +7,14 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **Sin publicar** (roadmap 1.0, fase B2: diagnóstico de B15, notas largas partidas; 13-12-2026). Solo herramientas de
+  desarrollo: el programa no cambia.
+  - Comando nuevo del banco `splits` (`partidas.bat`): el diagnóstico de la regla 5 del comité antes de unir notas. Sobre los
+    stems de bajo y de batería que guardó una medida (sin volver a separar), etiqueta con el arreglo oficial cada par de notas
+    nuestras seguidas con el mismo tono (una segunda mitad de más o un golpe repetido de verdad), da qué parte de nuestras
+    notas son una mitad de más y el techo de unirlas, y mide si la subida del bajo en el segundo ataque (sola o frente a la
+    batería) las distingue. Los criterios se escribieron antes de ver datos.
+
 - **Sin publicar** (roadmap 1.0, fase B1: diagnóstico de Basic Pitch; 13-12-2026). Solo herramientas de desarrollo: el
   programa no cambia.
   - Comando nuevo del banco `basicpitch` (`basic_pitch.bat`): el diagnóstico de la regla 5 del comité para Basic Pitch

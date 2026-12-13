@@ -7,6 +7,14 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **Unreleased** (roadmap 1.0, phase B2: B15 diagnostic, long notes split in two; 13-12-2026). Developer tools only: nothing
+  changes in the program.
+  - New bench command `splits` (`partidas.bat`): committee rule 5's diagnostic before joining notes. On the bass and drums
+    stems a run kept (nothing separated again), it labels every pair of our notes in a row with the same pitch with the
+    official chart (an extra second half, or a real repeated pluck), gives the share of our notes that are an extra half
+    and the ceiling of joining them, and measures whether the rise of the bass at the second onset (alone or against the
+    drums) tells them apart. The criteria were written before any data.
+
 - **Unreleased** (roadmap 1.0, phase B1: Basic Pitch diagnostic; 13-12-2026). Developer tools only: nothing changes in
   the program.
   - New bench command `basicpitch` (`basic_pitch.bat`): committee rule 5's diagnostic of Basic Pitch (Spotify, Apache-2.0)

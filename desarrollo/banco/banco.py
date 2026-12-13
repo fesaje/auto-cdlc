@@ -2283,6 +2283,236 @@ def cmd_basicpitch(a):
     print(f"\n-> {destino}")
 
 
+# ---------------------------------------------------------------- B15: long notes split in two (phase B2, rule 5)
+# The lesson of B14: many official long notes end up short in our charts, probably because the transcription cuts them in
+# two (a kick bleeding into the bass stem, or a swell of the string, read as a new pluck of the same note). B15 would
+# join two notes of ours in a row with the same pitch when the second one isn't a real pluck. Rule 5's diagnostic first,
+# on a run with saved stems: nothing is separated or transcribed again (the bass stem and Demucs' drums stem are read).
+#
+# Pairs: two notes of ours in a row (no note between them), same sounding pitch, the second at most B15_HUECO_S after the
+# first, neither a dead note. Labels against the official chart:
+#   split  (would join): no official note at the second one's onset (50 ms, any pitch): it is an extra note. "covered" if,
+#          besides, an official note with that pitch at the first one's onset rings (onset + sustain) past it.
+#   real   (must stay):  the second one matches an official note (50 ms and the same sounding pitch).
+#   other pairs (an official note at the onset with another pitch) are left out.
+# Measures of each pair (the key ones decide; the rest are data):
+#   rise_db            KEY. Bass stem under 400 Hz (as partir_reataques): the biggest rise in dB of the loudness at the
+#                      second onset (-20/+30 ms), the next 30 ms against the previous 40 ms. A real pluck should rise.
+#   bass_minus_rest_db KEY. rise_db minus the same rise in the drums stem under 150 Hz (Demucs' drums; without it, MDX's
+#                      no-bass stem): a kick bleeding into the bass rises in both.
+#   rest_rise_db, decay_db (the first note's peak minus the lowest level just before the second), gap_beats, metric (0 on
+#   the beat, 1 the eighth, 2 the sixteenth, 3 off the grid; our own beats) and first_beats (how long the first one is).
+# Written before any bench data (13-12-2026). On the development set, B15 is built (an option, measured as rule 2 and 6
+# say) only if all hold:
+#   1. size: the "split" pairs are >= 2 % of our notes, and removing every "split" second note (the ceiling of a perfect
+#      rule) raises notes F (mean per song, as notes_f) by >= 0.01;
+#   2. rule 5: rise_db or bass_minus_rest_db separates "split" from "real" with AUC >= 0.80 (or <= 0.20), pooled.
+# Otherwise B15 closes without code. The validation set only confirms, in totals (rule 6).
+PUERTA_B15 = {"auc": 0.80, "parte_min": 0.02, "techo_f": 0.01}
+B15_HUECO_S = 1.0
+B15_CLAVE = ("rise_db", "bass_minus_rest_db")
+B15_DATO = ("rest_rise_db", "decay_db", "gap_beats", "metric", "first_beats")
+
+
+def stem_resto(carpeta):
+    """The drums stem of a run with saved stems (Demucs'; MDX's no-bass stem when there is no Demucs one)."""
+    d = Path(carpeta) / "stems"
+    if not d.is_dir():
+        return None
+    for patron in ("demucs*_drums.ogg", "mdx*_no_bass.ogg"):
+        cands = sorted(d.glob(patron))
+        sin_canal = [p for p in cands if "_canal" not in p.name]
+        if cands:
+            return (sin_canal or cands)[0]
+    return None
+
+
+B15_SR, B15_HOP = 22050, 64
+
+
+def energia_db(ruta, corte_hz):
+    """Loudness in dB (RMS of 512 samples every 64, after a low-pass at corte_hz) of a stem, at 22050 Hz."""
+    import librosa
+    import scipy.signal as ss
+    y, _ = librosa.load(str(ruta), sr=B15_SR, mono=True)
+    b, a_ = ss.butter(4, corte_hz / (B15_SR / 2), "low")
+    rms = librosa.feature.rms(y=ss.filtfilt(b, a_, y), frame_length=512, hop_length=B15_HOP)[0]
+    return librosa.amplitude_to_db(rms + 1e-9)
+
+
+def subida_db(e, t, antes=0.04, despues=0.03, ventana=(-0.02, 0.03)):
+    """The biggest rise of a loudness curve at instant t: over the frames from t-20 ms to t+30 ms, the loudest of the next
+    30 ms minus the quietest of the previous 40 ms."""
+    fps = B15_SR / B15_HOP
+    w1, w2 = max(1, int(antes * fps)), max(1, int(despues * fps))
+    i0, i1 = int(round((t + ventana[0]) * fps)), int(round((t + ventana[1]) * fps))
+    mejor = None
+    for i in range(max(w1, i0), min(len(e) - w2, i1) + 1):
+        v = float(e[i:i + w2].max() - e[i - w1:i].min())
+        mejor = v if mejor is None else max(mejor, v)
+    return mejor
+
+
+def nivel_metrico(beats, t):
+    """0 on a beat, 1 on the eighth between beats, 2 on a sixteenth, 3 elsewhere (our own beats)."""
+    if beats is None or len(beats) < 2:
+        return None
+    b = np.asarray(beats, dtype=float)
+    i = int(np.clip(np.searchsorted(b, t, side="right") - 1, 0, len(b) - 2))
+    f = (t - b[i]) / max(b[i + 1] - b[i], 1e-6) * 4          # in sixteenths
+    k = int(round(f)) % 4
+    if abs(f - round(f)) > 0.3:
+        return 3
+    return {0: 0, 2: 1}.get(k, 2)
+
+
+def cmd_splits(a):
+    """B15 / phase B2: are the long notes we split in two telling themselves apart from real repeated plucks? Rule 5's
+    diagnostic on the bass and drums stems a run kept (run --keep-stems): pairs of notes of ours with the same pitch, labelled
+    with the official chart, the share of our notes that are an extra second half, the ceiling of joining them, and whether
+    the rise of the bass at the second onset (alone or against the drums) separates them. Decides with PUERTA_B15, written
+    before the data."""
+    if not a.output:
+        hechas_ = sorted((d for d in (DATOS / "outputs").glob("*") if any(d.glob("*/stems/*_bass.ogg"))),
+                         key=lambda d: d.stat().st_mtime) if (DATOS / "outputs").is_dir() else []
+        if not hechas_:
+            raise SystemExit("No bench run with saved stems: measure with medir.bat first (it keeps them since Banco 2).")
+        a.output = str(hechas_[-1])
+    refs = sorted(dir_refs().glob("*.json"))
+    if not refs:
+        raise SystemExit(f"No references in {dir_refs()}.")
+    print(f"Long notes split in two (B15, rule 5) on {a.output}: pairs of notes of ours in a row with the same pitch, "
+          f"at most {B15_HUECO_S:g} s apart; a few seconds per song (reads the bass and drums stems)\n", flush=True)
+    medidas = B15_CLAVE + B15_DATO
+    pos = {k: [] for k in medidas}
+    neg = {k: [] for k in medidas}
+    filas, detectores = [], {}
+    t0 = time.time()
+    for r in refs:
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        carpeta = buscar_carpeta(ref, a.output)
+        if carpeta is None:
+            print(f"  {ref['song']}: not in the run")
+            continue
+        _, xml, diag = carpeta_cancion(carpeta)
+        sb, sr_ = stem_bajo(carpeta, diag), stem_resto(carpeta)
+        if sb is None:
+            print(f"  {ref['song']}: no saved bass stem (stems/): measure again with medir.bat")
+            continue
+        det = (diag.get("transcripcion") or {}).get("detector_ataques", "?")
+        detectores[det] = detectores.get(det, 0) + 1
+        pad = silencio_inicial(carpeta, diag)
+        notas, _, beats = leer_xml(xml, pad)
+        _, est_cents = afinacion_xml(xml)
+        ref_cents = cents_de_referencia(ref)
+        oficial = xml_oficial(ref)
+        rn = leer_xml(oficial, 0.0)[0] if oficial is not None else ref["notes"]   # with each note's sustain
+        if not rn:
+            continue
+        lo, hi = rn[0]["t"] - 1.0, rn[-1]["t"] + 1.0
+        notas = [n for n in notas if lo <= n["t"] <= hi]
+        suena = lambda x, cents: x["midi"] + cents / 100.0
+        misma = lambda rr, e: abs(suena(e, est_cents) - suena(rr, ref_cents)) < 0.5
+        con_tono = {j: i for i, j in emparejar(rn, notas, TOL_NOTA,
+                                               lambda rr, e: ("dead" in rr["techniques"] and "dead" in e["techniques"])
+                                               or misma(rr, e))}
+        con_ataque = {j for _, j in emparejar(rn, notas, TOL_NOTA)}
+        f_antes = f1(len(rn), len(notas), len(con_tono))
+        eb, er = energia_db(sb, 400.0), (energia_db(sr_, 150.0) if sr_ is not None else None)
+        fps = B15_SR / B15_HOP
+        fila = {"song": ref["song"], "notes": len(notas), "pairs": 0, "split": 0, "covered": 0, "real": 0, "other": 0}
+        quitar = set()
+        for j in range(len(notas) - 1):
+            x, y_ = notas[j], notas[j + 1]
+            if "dead" in x["techniques"] or "dead" in y_["techniques"] or y_["t"] - x["t"] <= 1e-3:
+                continue
+            if y_["t"] - x["t"] > B15_HUECO_S or abs(suena(x, est_cents) - suena(y_, est_cents)) >= 0.5:
+                continue
+            fila["pairs"] += 1
+            if j + 1 in con_tono:
+                clase = "real"
+            elif j + 1 in con_ataque:
+                fila["other"] += 1
+                continue
+            else:
+                clase = "split"
+                quitar.add(j + 1)
+                i = con_tono.get(j)
+                if i is not None and rn[i]["t"] + float(rn[i].get("sus") or 0.0) >= y_["t"] - TOL_NOTA:
+                    fila["covered"] += 1
+            fila[clase] += 1
+            v = {"rise_db": subida_db(eb, y_["t"])}
+            v["rest_rise_db"] = subida_db(er, y_["t"]) if er is not None else None
+            v["bass_minus_rest_db"] = (None if v["rise_db"] is None or v["rest_rise_db"] is None
+                                       else v["rise_db"] - v["rest_rise_db"])
+            k0, k1 = int(round(x["t"] * fps)), int(round(y_["t"] * fps))
+            if 0 <= k0 < k1 <= len(eb):
+                pico = float(eb[k0:min(k1, k0 + int(0.15 * fps) + 1)].max())
+                v["decay_db"] = pico - float(eb[max(k0, k1 - int(0.06 * fps)):k1 + 1].min())
+            else:
+                v["decay_db"] = None
+            db = _duracion_beat(beats, x["t"])
+            v["gap_beats"] = (y_["t"] - x["t"]) / db
+            v["metric"] = nivel_metrico(beats, y_["t"])
+            v["first_beats"] = (float(x.get("sus") or 0.0) or (y_["t"] - x["t"])) / db
+            for k in medidas:
+                if v.get(k) is not None:
+                    (pos if clase == "split" else neg)[k].append(float(v[k]))
+        resto = [n for j, n in enumerate(notas) if j not in quitar]
+        ok = len(emparejar(rn, resto, TOL_NOTA, lambda rr, e: ("dead" in rr["techniques"] and "dead" in e["techniques"])
+                           or misma(rr, e)))
+        fila.update({"ref_notes": len(rn), "notes_f": round(f_antes, 4),
+                     "notes_f_joined": round(f1(len(rn), len(resto), ok), 4),
+                     "split_share": round(fila["split"] / max(len(notas), 1), 4),
+                     "drums_stem": sr_.name if sr_ is not None else None})
+        filas.append(fila)
+        print(f"  {ref['song'][:38]:38} notes {len(notas):5}  same-pitch pairs {fila['pairs']:4}: split {fila['split']:4} "
+              f"({fila['split_share']:5.1%} of ours; {fila['covered']} inside an official sustain), real {fila['real']:4}, "
+              f"other {fila['other']:3}  notes F {fila['notes_f']:.3f} -> joined {fila['notes_f_joined']:.3f}", flush=True)
+    if not filas:
+        raise SystemExit("No song could be measured.")
+    suma = lambda k: sum(f[k] for f in filas)
+    media = lambda k: float(np.mean([f[k] for f in filas]))
+    aucs = {k: auc_de(pos[k], neg[k]) for k in medidas}
+    tot = {"songs": len(filas), "notes": suma("notes"), "pairs": suma("pairs"), "split": suma("split"),
+           "covered": suma("covered"), "real": suma("real"), "other": suma("other"),
+           "split_share": round(suma("split") / max(suma("notes"), 1), 4),
+           "notes_f": round(media("notes_f"), 4), "notes_f_joined": round(media("notes_f_joined"), 4),
+           "auc": {k: None if v is None else round(v, 3) for k, v in aucs.items()},
+           "medians": {k: {"split": round(float(np.median(pos[k])), 3) if pos[k] else None,
+                           "real": round(float(np.median(neg[k])), 3) if neg[k] else None} for k in medidas},
+           "onset_detector": detectores}
+    techo = tot["notes_f_joined"] - tot["notes_f"]
+    print(f"\nTOTAL over {len(filas)} songs ({time.time() - t0:.0f} s; onset detector of the run: "
+          + ", ".join(f"{k} {v}" for k, v in detectores.items()) + ")")
+    print(f"  Same-pitch pairs {tot['pairs']}: split {tot['split']} ({tot['split_share']:.1%} of our {tot['notes']} notes; "
+          f"{tot['covered']} inside an official sustain), real {tot['real']}, other {tot['other']}")
+    print(f"  Ceiling of joining every split pair: notes F {tot['notes_f']:.3f} -> {tot['notes_f_joined']:.3f} ({techo:+.3f})")
+    print("  Measures, split against real (AUC; median split / real):")
+    r3 = lambda x: "-" if x is None else f"{x:.3f}"
+    for k in medidas:
+        m = tot["medians"][k]
+        print(f"    {'KEY ' if k in B15_CLAVE else 'data'} {k:20} AUC {r3(aucs[k])}   {r3(m['split'])} / {r3(m['real'])}"
+              f"   ({len(pos[k])} / {len(neg[k])})")
+    g = PUERTA_B15
+    dec = {"size": tot["split_share"] >= g["parte_min"] and techo >= g["techo_f"],
+           "separates": any(a_ is not None and (a_ >= g["auc"] or a_ <= 1 - g["auc"])
+                            for a_ in (aucs[k] for k in B15_CLAVE))}
+    tot["decisions"] = dec
+    print("\nDecisions (PUERTA_B15, written before the data):")
+    print(f"  {'yes' if dec['size'] else 'no '}  size: split pairs >= {g['parte_min']:.0%} of our notes and ceiling >= "
+          f"+{g['techo_f']} notes F")
+    print(f"  {'yes' if dec['separates'] else 'no '}  rule 5: {' or '.join(B15_CLAVE)} with AUC >= {g['auc']} (or <= "
+          f"{1 - g['auc']:.2f})")
+    print("  -> " + ("BUILD B15 as an option (measure it: rules 2 and 6)." if all(dec.values())
+                     else "B15 closes without code (rule 5)."))
+    destino = ruta_resultado(a.label or f"splits-{Path(a.output).name}")
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps({"output": str(Path(a.output).resolve()), "gate": PUERTA_B15, "gap_s": B15_HUECO_S,
+                                   "total": tot, "songs": filas}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"\n-> {destino}")
+
+
 # ---------------------------------------------------------------- IDMT-SMT-Bass-Single-Track
 def _clave(tag):
     return tag.split("}")[-1].lower()
@@ -4039,6 +4269,10 @@ def main():
     s.add_argument("output", nargs="?", help="a bench run with saved stems (default: the latest)")
     s.add_argument("--force", action="store_true", help="run Basic Pitch again even if basicpitch.npz is there")
     s.add_argument("--label", help="name of the result (default: basicpitch-<run>)")
+    s = sub.add_parser("splits", help="B15 (phase B2): rule 5's diagnostic of the long notes we split in two: same-pitch "
+                                      "pairs of our notes against the official chart and the rise of the bass at the second one")
+    s.add_argument("output", nargs="?", help="a bench run with saved stems (default: the latest)")
+    s.add_argument("--label", help="name of the result (default: splits-<run>)")
     s = sub.add_parser("idmt", help="fingering (and with --notes, transcription) on IDMT-SMT-Bass-Single-Track")
     s.add_argument("folder")
     s.add_argument("--notes", action="store_true", help="also transcribe each track's audio")
@@ -4085,7 +4319,7 @@ def main():
     for nombre, sp in sub.choices.items():
         # Banco 2 (roadmap A3): which set a command reads (rule 6: the validation set only in totals)
         if nombre in ("fingering", "techniques", "sections", "dd", "mutes", "durations", "guitar", "chords", "chordrules",
-                      "basicpitch",
+                      "basicpitch", "splits",
                       "run", "prepare", "evaluate"):
             defecto = {"prepare": "both", "evaluate": None}.get(nombre, "dev")
             sp.add_argument("--set", choices=["dev", "validation", "both"], default=defecto,
@@ -4099,7 +4333,7 @@ def main():
                             help="also show the validation songs one by one (rule 6: never to choose thresholds)")
     a = ap.parse_args()
     for nombre in ("fingering", "techniques", "sections", "dd", "mutes", "durations", "guitar", "chords", "chordrules",
-                   "basicpitch"):
+                   "basicpitch", "splits"):
         if a.cmd == nombre:
             return por_conjuntos(globals()["cmd_" + nombre])(a)
     {"reference": cmd_reference, "same": cmd_same, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
