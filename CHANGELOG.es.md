@@ -13,7 +13,10 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     stems de bajo y de batería que guardó una medida (sin volver a separar), etiqueta con el arreglo oficial cada par de notas
     nuestras seguidas con el mismo tono (una segunda mitad de más o un golpe repetido de verdad), da qué parte de nuestras
     notas son una mitad de más y el techo de unirlas, y mide si la subida del bajo en el segundo ataque (sola o frente a la
-    batería) las distingue. Los criterios se escribieron antes de ver datos.
+    batería) las distingue. Los criterios se escribieron antes de ver datos. Medido el 13-12-2026: los pares partidos son
+    muchos (15 % de nuestras notas; unirlos todos subiría las notas F de 0,655 a 0,710), pero ninguna medida los distingue lo
+    bastante de los golpes de verdad (la mejor clave, la subida del bajo, AUC 0,21; validación igual), así que B15 se cierra
+    sin código (regla 5); el comando se queda.
 
 - **Sin publicar** (roadmap 1.0, fase B1: diagnóstico de Basic Pitch; 13-12-2026). Solo herramientas de desarrollo: el
   programa no cambia.

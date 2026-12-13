@@ -13,7 +13,10 @@ files: code, configuration, README and installers.
     stems a run kept (nothing separated again), it labels every pair of our notes in a row with the same pitch with the
     official chart (an extra second half, or a real repeated pluck), gives the share of our notes that are an extra half
     and the ceiling of joining them, and measures whether the rise of the bass at the second onset (alone or against the
-    drums) tells them apart. The criteria were written before any data.
+    drums) tells them apart. The criteria were written before any data. Measured on 13-12-2026: the split pairs are many
+    (15 % of our notes; joining them all would raise notes F from 0.655 to 0.710), but no measure tells them from real
+    plucks well enough (the best key one, the rise of the bass, AUC 0.21; validation the same), so B15 closes without code
+    (rule 5); the command stays.
 
 - **Unreleased** (roadmap 1.0, phase B1: Basic Pitch diagnostic; 13-12-2026). Developer tools only: nothing changes in
   the program.
