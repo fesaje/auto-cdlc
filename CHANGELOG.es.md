@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (mantenimiento: un Tuning Pitch por disco; 13-12-2026).
+- **0.9.4** (mantenimiento: un Tuning Pitch por disco; 13-12-2026).
   - El Tuning Pitch de cada canción se decidía por separado: en un disco grabado unos 30 cents bajo, las que medían -27 o -29
     se quedaban en 440 y las demás en -30, así que el juego te hacía reafinar entre canciones del mismo disco. Ahora las
     canciones de un disco que miden a 10 cents o menos de su mediana llevan todas el mismo: la mediana si llega a
@@ -18,7 +18,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     reescribe el Tuning Pitch, sin analizar, vuelve a crear el `.psarc` de esas canciones y dice cuáles ha cambiado. Clave
     nueva de `config.txt` `album_cents` (yes por defecto; también en Ajustes). Prueba automática nueva `cents_del_disco`.
 
-- **Sin publicar** (roadmap 1.0, fase B3: mantenimiento D8, afinación visible y ordenable; 13-12-2026). Solo la interfaz:
+- **0.9.4** (roadmap 1.0, fase B3: mantenimiento D8, afinación visible y ordenable; 13-12-2026). Solo la interfaz:
   la detección no cambia.
   - Pestaña Canciones: la columna **Afinación** usa los nombres cortos del juego (E, Eb, Drop D, D, Drop C#, C#, BEAD…) con
     los cents cuando la grabación está desafinada (`E +35¢`), y pulsando su cabecera se ordena por altura, de la afinación más
@@ -34,7 +34,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     `diagnostico.json`), sin analizar nada; las que no tienen ninguno salen con "?". Prueba automática nueva
     `afinacion_de_la_carpeta`.
 
-- **Sin publicar** (roadmap 1.0, fase B2: diagnóstico de B15, notas largas partidas; 13-12-2026). Solo herramientas de
+- **0.9.4** (roadmap 1.0, fase B2: diagnóstico de B15, notas largas partidas; 13-12-2026). Solo herramientas de
   desarrollo: el programa no cambia.
   - Comando nuevo del banco `splits` (`partidas.bat`): el diagnóstico de la regla 5 del comité antes de unir notas. Sobre los
     stems de bajo y de batería que guardó una medida (sin volver a separar), etiqueta con el arreglo oficial cada par de notas
@@ -45,7 +45,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     bastante de los golpes de verdad (la mejor clave, la subida del bajo, AUC 0,21; validación igual), así que B15 se cierra
     sin código (regla 5); el comando se queda.
 
-- **Sin publicar** (roadmap 1.0, fase B1: diagnóstico de Basic Pitch; 13-12-2026). Solo herramientas de desarrollo: el
+- **0.9.4** (roadmap 1.0, fase B1: diagnóstico de Basic Pitch; 13-12-2026). Solo herramientas de desarrollo: el
   programa no cambia.
   - Comando nuevo del banco `basicpitch` (`basic_pitch.bat`): el diagnóstico de la regla 5 del comité para Basic Pitch
     (Spotify, Apache-2.0) sobre los stems de bajo que guardó una medida, sin volver a separar. Saca el código y el modelo
@@ -55,7 +55,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     nada (Basic Pitch solo, notas F 0,46 frente a nuestro 0,66; el mejor AUC 0,67), así que Basic Pitch no entra en el
     programa (regla 5); el comando se queda.
 
-- **Sin publicar** (roadmap 1.0, fase A: A2 semilla de Demucs y pruebas automáticas, A3 Banco 2; 12-12-2026):
+- **0.9.4** (roadmap 1.0, fase A: A2 semilla de Demucs y pruebas automáticas, A3 Banco 2; 12-12-2026):
   - **Demucs da siempre el mismo resultado.** Demucs mueve la canción al azar antes de cada una de sus dos pasadas, así
     que procesar la misma canción dos veces daba un bajo algo distinto (notas F 0,77–0,79 entre dos pasadas). Ahora usa
     una semilla fija (`DEMUCS_SEMILLA`, 2014): medido en la sesión, dos pasadas de la misma canción dan stems idénticos y
@@ -83,7 +83,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     canciones (stems y notas). Tras la primera medida (13-12-2026): el resultado de validación conserva su número de
     canciones, y el resultado de cada canción guarda la semilla de Demucs.
 
-- **Sin publicar** (roadmap 1.0, G1 paso 1: acordes; 12-12-2026):
+- **0.9.4** (roadmap 1.0, G1 paso 1: acordes; 12-12-2026):
   - G1: **acordes de la guitarra**, experimental y solo si se pide: `--regenerate "output\…" --guitar chords` escribe los
     acordes de la guitarra de la canción como el arreglo Combo del mismo `.psarc` (en vez de la parte de prueba de G0).
     El reconocedor de acordes de madmom sobre la mezcla (guardado en `acordes.json`), un acorde por pulso de la rejilla
@@ -99,7 +99,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     nada).
   - `desarrollo/pruebas/acordes.py all --fast` también pasa las reglas (`chordrules`).
 
-- **Sin publicar** (roadmap 1.0, banco de guitarra antes de G1; 11-12-2026). Solo herramientas de desarrollo: el
+- **0.9.4** (roadmap 1.0, banco de guitarra antes de G1; 11-12-2026). Solo herramientas de desarrollo: el
   programa no cambia.
   - **Banco de guitarra.** La guitarra no se puede juzgar tocando, así que se mide frente a los arreglos de guitarra
     oficiales de las canciones del banco. `--extraer` (y `--listar`) de cdlc-pack saca también los arreglos de guitarra

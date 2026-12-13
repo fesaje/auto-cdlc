@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (maintenance: one Tuning Pitch per album; 13-12-2026).
+- **0.9.4** (maintenance: one Tuning Pitch per album; 13-12-2026).
   - Each song's Tuning Pitch was decided on its own: in an album recorded about 30 cents flat, songs measuring -27 or -29
     stayed at 440 and the rest got -30, so the game asked you to retune between songs of the same album. Now the songs of an
     album that measure within 10 cents of its median all get the same one: the median if it reaches `cents_threshold`, 440
@@ -18,7 +18,7 @@ files: code, configuration, README and installers.
     Pitch, without analysing, rebuilds those songs' `.psarc` and says which songs it changed. New `config.txt` key
     `album_cents` (yes by default; also in Settings). New automatic check `cents_del_disco`.
 
-- **Unreleased** (roadmap 1.0, phase B3: maintenance D8, tuning visible and sortable; 13-12-2026). Interface only: the
+- **0.9.4** (roadmap 1.0, phase B3: maintenance D8, tuning visible and sortable; 13-12-2026). Interface only: the
   detection doesn't change.
   - Songs tab: the **Tuning** column uses the game's short names (E, Eb, Drop D, D, Drop C#, C#, BEAD…) with the cents when
     the recording is out of tune (`E +35¢`), and clicking its header sorts by pitch, from the highest tuning to the lowest,
@@ -33,7 +33,7 @@ files: code, configuration, README and installers.
     `diagnostico.json`), without analysing anything; songs with none of them show "?". New automatic check
     `afinacion_de_la_carpeta`.
 
-- **Unreleased** (roadmap 1.0, phase B2: B15 diagnostic, long notes split in two; 13-12-2026). Developer tools only: nothing
+- **0.9.4** (roadmap 1.0, phase B2: B15 diagnostic, long notes split in two; 13-12-2026). Developer tools only: nothing
   changes in the program.
   - New bench command `splits` (`partidas.bat`): committee rule 5's diagnostic before joining notes. On the bass and drums
     stems a run kept (nothing separated again), it labels every pair of our notes in a row with the same pitch with the
@@ -44,7 +44,7 @@ files: code, configuration, README and installers.
     plucks well enough (the best key one, the rise of the bass, AUC 0.21; validation the same), so B15 closes without code
     (rule 5); the command stays.
 
-- **Unreleased** (roadmap 1.0, phase B1: Basic Pitch diagnostic; 13-12-2026). Developer tools only: nothing changes in
+- **0.9.4** (roadmap 1.0, phase B1: Basic Pitch diagnostic; 13-12-2026). Developer tools only: nothing changes in
   the program.
   - New bench command `basicpitch` (`basic_pitch.bat`): committee rule 5's diagnostic of Basic Pitch (Spotify, Apache-2.0)
     on the bass stems a run kept, without separating again. It takes Basic Pitch's code and ONNX model out of its published
@@ -53,7 +53,7 @@ files: code, configuration, README and installers.
     each result would build was written before any data. Measured on 13-12-2026: nothing passes (Basic Pitch alone notes
     F 0.46 against our 0.66; the best AUC 0.67), so Basic Pitch does not go into the program (rule 5); the command stays.
 
-- **Unreleased** (roadmap 1.0, phase A: A2 Demucs seed and automatic checks, A3 Banco 2; 12-12-2026):
+- **0.9.4** (roadmap 1.0, phase A: A2 Demucs seed and automatic checks, A3 Banco 2; 12-12-2026):
   - **Demucs gives the same result every time.** Demucs moves the song by a random amount before each of its two passes,
     so processing the same song twice gave a slightly different bass (notes F 0.77–0.79 between two runs). It now runs
     with a fixed seed (`DEMUCS_SEMILLA`, 2014): measured in the session, two runs of the same song give identical stems
@@ -80,7 +80,7 @@ files: code, configuration, README and installers.
     After the first measurement (13-12-2026): the validation result keeps its number of songs, and each song's result
     records the Demucs seed.
 
-- **Unreleased** (roadmap 1.0, G1 step 1: chords; 12-12-2026):
+- **0.9.4** (roadmap 1.0, G1 step 1: chords; 12-12-2026):
   - G1: **guitar chords**, experimental and only on request: `--regenerate "output\…" --guitar chords` writes the
     chords of the song's guitar as the Combo arrangement in the same `.psarc` (instead of the G0 test part). madmom's
     chord recognizer on the mix (kept in `acordes.json`), one chord per beat of the song's grid, with real **chord
@@ -95,7 +95,7 @@ files: code, configuration, README and installers.
     worked out, and a diagnostic of whether each measure separates what it should (AUC; decides nothing).
   - `desarrollo/pruebas/acordes.py all --fast` also runs the rules (`chordrules`).
 
-- **Unreleased** (roadmap 1.0, guitar bench before G1; 11-12-2026). Developer tools only: nothing changes in the
+- **0.9.4** (roadmap 1.0, guitar bench before G1; 11-12-2026). Developer tools only: nothing changes in the
   program.
   - **Guitar bench.** The guitar can't be judged by playing it, so it is measured against the official guitar
     arrangements of the bench songs. cdlc-pack `--extraer` (and `--listar`) also takes out each song's guitar
