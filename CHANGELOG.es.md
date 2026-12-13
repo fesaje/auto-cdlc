@@ -13,7 +13,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     (Spotify, Apache-2.0) sobre los stems de bajo que guardó una medida, sin volver a separar. Saca el código y el modelo
     ONNX de Basic Pitch de su wheel publicado (sin TensorFlow) y mide, frente a las notas oficiales: Basic Pitch solo, si
     distingue nuestras notas buenas de las malas, quién acierta cuando su tono no es el nuestro y si las notas que solo
-    tiene él son de verdad. Lo que construiría cada resultado se escribió antes de ver datos.
+    tiene él son de verdad. Lo que construiría cada resultado se escribió antes de ver datos. Medido el 13-12-2026: no pasa
+    nada (Basic Pitch solo, notas F 0,46 frente a nuestro 0,66; el mejor AUC 0,67), así que Basic Pitch no entra en el
+    programa (regla 5); el comando se queda.
 
 - **Sin publicar** (roadmap 1.0, fase A: A2 semilla de Demucs y pruebas automáticas, A3 Banco 2; 12-12-2026):
   - **Demucs da siempre el mismo resultado.** Demucs mueve la canción al azar antes de cada una de sus dos pasadas, así

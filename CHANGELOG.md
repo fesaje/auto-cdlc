@@ -13,7 +13,8 @@ files: code, configuration, README and installers.
     on the bass stems a run kept, without separating again. It takes Basic Pitch's code and ONNX model out of its published
     wheel (no TensorFlow) and measures, against the official notes: Basic Pitch alone, whether it tells our right notes
     from our wrong ones, who is right when its pitch differs from ours, and whether the notes only it has are real. What
-    each result would build was written before any data.
+    each result would build was written before any data. Measured on 13-12-2026: nothing passes (Basic Pitch alone notes
+    F 0.46 against our 0.66; the best AUC 0.67), so Basic Pitch does not go into the program (rule 5); the command stays.
 
 - **Unreleased** (roadmap 1.0, phase A: A2 Demucs seed and automatic checks, A3 Banco 2; 12-12-2026):
   - **Demucs gives the same result every time.** Demucs moves the song by a random amount before each of its two passes,
