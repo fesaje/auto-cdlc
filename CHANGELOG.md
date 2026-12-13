@@ -13,7 +13,8 @@ files: code, configuration, README and installers.
     root is right on 82 % of the beats but root and kind only on 42 %. Names, messages, report and documentation say so.
   - New `config.txt` key `guitar_accompaniment` (no by default; also in Settings): when on, every song of a batch gets
     it in its `.psarc` (Combo, Rhythm path), about a minute more per song; if madmom fails the song goes on without it.
-    `--guitar accompaniment|no` does the same for one batch. A song that already has a guitar keeps it when processed
+    `--guitar accompaniment|no`, or the **Guitar accompaniment** switch in the Batch tab (its time is counted in the
+    estimate), does the same for one batch. A song that already has a guitar keeps it when processed
     again with `--force`.
   - With `--regenerate`: `--guitar accompaniment` adds it (`chords` still works as its old name), `no` removes it,
     `test` puts G0's test part. Also in the Retouch window (**e**), and the song's panel says when it has one.

@@ -14,7 +14,8 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     fundamental y tipo solo en el 42 %. Nombres, mensajes, informe y documentación lo dicen así.
   - Clave nueva de `config.txt` `guitar_accompaniment` (no por defecto; también en Ajustes): activada, cada canción de la
     tanda la lleva en su `.psarc` (Combo, camino Rítmica), alrededor de un minuto más por canción; si madmom falla, la
-    canción sigue sin ella. `--guitar accompaniment|no` hace lo mismo para una tanda. Una canción que ya tiene guitarra
+    canción sigue sin ella. `--guitar accompaniment|no`, o el interruptor **Guitarra de acompañamiento** de la pestaña Tanda (su tiempo cuenta en la
+    estimación), hace lo mismo para una tanda. Una canción que ya tiene guitarra
     la conserva al volver a procesarla con `--force`.
   - Con `--regenerate`: `--guitar accompaniment` la añade (`chords` sigue valiendo como nombre antiguo), `no` la quita y
     `test` pone la parte de prueba de G0. También en la ventana de Retocar (**e**), y el panel de la canción dice si la

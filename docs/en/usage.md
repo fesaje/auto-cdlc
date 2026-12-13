@@ -360,7 +360,8 @@ The same options without `--regenerate` apply to a whole batch and skip those qu
 
 ### Guitar accompaniment (experimental)
 
-With `guitar_accompaniment = yes` in `config.txt` (or **Settings**, or `--guitar accompaniment` for one batch), each
+With `guitar_accompaniment = yes` in `config.txt` (or **Settings**; for one batch, the **Guitar accompaniment** switch in
+the Batch tab or `--guitar accompaniment`), each
 song's `.psarc` also gets a **rhythm guitar part**: a Combo arrangement, on the game's **Rhythm** path, next to the
 bass. A guitarist can play along with you, or the game's two-player mode can pick bass and guitar. For a song already
 processed: `--regenerate "output\Artist - Title" --guitar accompaniment`, or **e** (Retouch) in the interface.

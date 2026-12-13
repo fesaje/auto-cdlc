@@ -579,6 +579,12 @@ class AutoCdlc(App):
                                 yield Input(id="t-dd")
                                 yield Label(T("[dim]0 = la canción empieza en el nivel más fácil[/dim]",
                                               "[dim]0 = the song starts at the easiest level[/dim]"))
+                                with Horizontal(classes="fila-switch"):      # roadmap C1
+                                    yield Switch(id="t-guitarra", value=False)
+                                    yield Label(T("Guitarra de acompañamiento [dim](experimental, un minuto más por "
+                                                  "canción)[/dim]",
+                                                  "Guitar accompaniment [dim](experimental, about a minute more per "
+                                                  "song)[/dim]"))
                                 with Horizontal(classes="fila-switch"):
                                     yield Switch(id="t-enviar", value=True)
                                     yield Label(T("Enviar resultados anónimos", "Send anonymous results"))
@@ -618,6 +624,8 @@ class AutoCdlc(App):
             self._q("#t-simple", Select).value = s
         envio = c._traducir("send_results", self.conf.get("send_results", "ask"))[1].lower()
         self._q("#t-enviar", Switch).value = envio != "no"
+        self._q("#t-guitarra", Switch).value = c._traducir(
+            "guitar_accompaniment", self.conf.get("guitar_accompaniment", "no"))[1].strip().lower() in SI
         sep = self.conf.get("separation_model", "auto").strip().lower()
         if sep in ("auto", "mdx"):
             self._q("#t-sep", Select).value = sep
@@ -992,6 +1000,10 @@ class AutoCdlc(App):
     def separacion_cambiada(self):
         self.actualizar_resumen()
 
+    @on(Switch.Changed, "#t-guitarra")
+    def guitarra_cambiada(self):
+        self.actualizar_resumen()
+
     def actualizar_resumen(self):
         marcadas = [i for i in self.items if i["marcada"]]
         n = {k: sum(1 for i in self.items if i["estado"] == k) for k in ESTADOS}
@@ -1012,6 +1024,11 @@ class AutoCdlc(App):
             nuevas = sum(1 for i in marcadas if i["estado"] == "nueva")
             completa = self.separacion_completa()
             seg = (c.historial(self.salida, completa)[0] or (540.0 if completa else 270.0)) * len(marcadas)
+            try:
+                if self._q("#t-guitarra", Switch).value:      # C1: madmom's chords, about a minute per song
+                    seg += 60.0 * len(marcadas)
+            except Exception:
+                pass
             txt = T(f"Se van a procesar [b]{len(marcadas)}\u00a0[/b]" + ("canción" if len(marcadas) == 1 else "canciones"),
                     f"[b]{len(marcadas)}\u00a0[/b]" + ("song" if len(marcadas) == 1 else "songs") + " to process")
             if len(marcadas) - nuevas:
@@ -1121,6 +1138,7 @@ class AutoCdlc(App):
         if self._q("#t-pua", Select).value:
             orden += ["--pick", self._q("#t-pua", Select).value]
         orden += ["--send", "yes" if self._q("#t-enviar", Switch).value else "no"]
+        orden += ["--guitar", "accompaniment" if self._q("#t-guitarra", Switch).value else "no"]
         if self._q("#t-sep", Select).value:
             orden += ["--separation", self._q("#t-sep", Select).value]
         if any(i["estado"] != "nueva" for i in marcadas):

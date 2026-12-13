@@ -371,7 +371,8 @@ Las mismas opciones sin `--regenerate` valen para toda una tanda y se saltan esa
 
 ### Guitarra de acompañamiento (experimental)
 
-Con `guitar_accompaniment = yes` en `config.txt` (o en **Ajustes**, o `--guitar accompaniment` para una tanda), el
+Con `guitar_accompaniment = yes` en `config.txt` (o en **Ajustes**; para una tanda, el interruptor **Guitarra de
+acompañamiento** de la pestaña Tanda o `--guitar accompaniment`), el
 `.psarc` de cada canción lleva además una **guitarra rítmica**: un arreglo Combo, en el camino **Rítmica** del juego,
 junto al bajo. Un guitarrista puede tocar contigo, o el modo de dos jugadores puede elegir bajo y guitarra. Para una
 canción ya procesada: `--regenerate "output\Artista - Título" --guitar accompaniment`, o **e** (Retocar) en la interfaz.
