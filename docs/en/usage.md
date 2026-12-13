@@ -250,15 +250,25 @@ doing (checking for a new version, opening), and once open a line at the bottom 
 
 - **Songs**: every processed song by artist, album and title (click a column header to sort by it, press
   **/** to filter) with its reliability, BPM, tuning, tone, pick, scroll speed and
-  arrangement. Select one to see its report, under a map of its bars (green fine, yellow or red worth
-  checking). Keys: **v** (or Enter) view the tab and correct it (see below), **e** retouch (tone, pick,
+  arrangement. The **Tuning** column uses the game's short names (E, Eb, Drop D, D, Drop C#, C#, BEAD…) and
+  carries the cents when the recording is out of tune (`E +35¢`: the Tuning Pitch the game asks for); clicking
+  its header sorts them from the highest tuning to the lowest, with each tuning together (again, the other
+  way). The filter finds it too (`drop`, `eb`). Select a song to see its tuning, its report and a map of its
+  bars (green fine, yellow or red worth checking). The tuning is read from what the song's folder already has
+  (`analisis.json`, the XML or `diagnostico.json`), without analysing again; songs from very old versions
+  without it show **?** (always at the end of the list). Keys: **v** (or Enter) view the tab and correct it (see below), **e** retouch (tone, pick,
   speed… see below), **b** build the `.psarc` again, **o** open its folder, **c** play the clicks, **a** play
   the A/B, **r** refresh.
 - **Batch**: the songs in `input` and its subfolders, grouped by artist and album (from the tags), each
   marked new, processed, failed before or no bass. New ones come ticked. **Space** ticks the line under the
   cursor (a whole album or artist at once); **All**, **None**, **Only new** and **Invert** (keys t, n, v,
   i) act on the songs shown. The filter box (key /) narrows the list by artist, album or title, and
-  **Only ticked** (key m) hides the unticked ones; while a batch runs, only its songs are shown. A ticked song that was already processed is done again. Choose the options on the
+  **Only ticked** (key m) hides the unticked ones; while a batch runs, only its songs are shown. A ticked song that was already processed is done again.
+  Processed songs show their tuning next to them (the batch's own songs get it when they finish), and the
+  summary at the bottom says how many different tunings the ticked songs have (`3 different tunings: E 4,
+  Drop D 2, Eb 1`). **By tuning** (key a) groups the list by tuning (highest first; new songs, with no tuning
+  yet, under **?**), the batch runs in that order and **Show in Songs** sorts them the same way: so you play the
+  songs that share a tuning one after another without retuning. Choose the options on the
   right, check the summary at the bottom and press **Start**: the right side then shows the progress, and
   each song ends as done (reliable or worth checking), error or no bass. **Show in Songs** opens the
   Songs tab with just that batch. It's the same as `process.bat`, without the questions (full or fast

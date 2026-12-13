@@ -7,6 +7,20 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **Unreleased** (roadmap 1.0, phase B3: maintenance D8, tuning visible and sortable; 13-12-2026). Interface only: the
+  detection doesn't change.
+  - Songs tab: the **Tuning** column uses the game's short names (E, Eb, Drop D, D, Drop C#, C#, BEAD…) with the cents when
+    the recording is out of tune (`E +35¢`), and clicking its header sorts by pitch, from the highest tuning to the lowest,
+    with each tuning together (it used to sort the names alphabetically). The filter finds it, and the song's panel starts
+    with its tuning in words. Songs without the value ("?") now stay at the end of the list in both directions, in every
+    column.
+  - Batch tab: processed songs show their tuning in the tree (the batch's own songs as they finish), the summary says how
+    many different tunings the ticked songs have, and **By tuning** (key a) groups the tree by tuning, runs the batch in
+    that order and makes **Show in Songs** sort by tuning, so the songs that share a tuning can be played one after another.
+  - The tuning is read from what each song's folder already has (`analisis.json`, else the bass XML, else
+    `diagnostico.json`), without analysing anything; songs with none of them show "?". New automatic check
+    `afinacion_de_la_carpeta`.
+
 - **Unreleased** (roadmap 1.0, phase B2: B15 diagnostic, long notes split in two; 13-12-2026). Developer tools only: nothing
   changes in the program.
   - New bench command `splits` (`partidas.bat`): committee rule 5's diagnostic before joining notes. On the bass and drums

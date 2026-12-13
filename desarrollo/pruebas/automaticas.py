@@ -242,6 +242,58 @@ def prueba_banco_validacion_solo_totales():
     assert salida.getvalue() == "TOTAL score 70\nlast line\n" and f.quitadas == 1, salida.getvalue()
 
 
+def prueba_afinacion_de_la_carpeta():
+    """D8: the tuning the interface shows is read from what the song's folder has, without analysing: analisis.json, else
+    the bass XML, else diagnostico.json, else None ("?"); the cents go with it; the sort order goes from the highest
+    tuning to the lowest with each tuning together."""
+    import re
+    d = Path(tempfile.mkdtemp(prefix="auto-cdlc-afin-")) / NOMBRE
+    shutil.copytree(FIXTURE, d)
+    a = c.afinacion_cancion(d)
+    assert (a["corta"], a["nombre"], a["fuente"], a["cents"]) == ("E", "E estándar", "analisis", 0), a
+    an = json.loads((d / "analisis.json").read_text(encoding="utf-8"))
+    for cuerdas, cents, esperado in (([25, 32, 37, 42], -32.4, "Drop C# -32¢"), ([23, 28, 33, 38], 0, "BEAD"),
+                                     ([26, 31, 36, 43], 0, "D G C G")):
+        (d / "analisis.json").write_text(json.dumps({**an, "cuerdas": cuerdas, "cents": cents}), encoding="utf-8")
+        assert c.afinacion_cancion(d)["corta"] == esperado, (c.afinacion_cancion(d), esperado)
+    # without analisis.json (or without its strings): the XML's <tuning> and <centOffset>
+    (d / "analisis.json").write_text(json.dumps({k: v for k, v in an.items() if k != "cuerdas"}), encoding="utf-8")
+    xml = d / f"{NOMBRE}_bass_RS2.xml"
+    texto = xml.read_text(encoding="utf-8")
+    texto = re.sub(r"<tuning [^>]*/>", '<tuning string0="-1" string1="-1" string2="-1" string3="-1" string4="0" '
+                   'string5="0" />', texto)
+    xml.write_text(re.sub(r"<centOffset>-?\d+</centOffset>", "<centOffset>45</centOffset>", texto), encoding="utf-8")
+    a = c.afinacion_cancion(d)
+    assert (a["corta"], a["nombre"], a["fuente"]) == ("Eb +45¢", "Eb estándar", "xml"), a
+    # without the XML: diagnostico.json (an old song); its analisis.json, if given already read, is used as it is
+    (d / "analisis.json").unlink()
+    for x in d.glob("*_bass*_RS2.xml"):
+        x.unlink()
+    diag = json.loads((d / "diagnostico.json").read_text(encoding="utf-8"))
+    diag["afinacion"]["elegida"] = "Drop D"
+    (d / "diagnostico.json").write_text(json.dumps(diag), encoding="utf-8")
+    a = c.afinacion_cancion(d)
+    assert (a["corta"], a["fuente"]) == ("Drop D", "diagnostico"), a
+    assert c.afinacion_cancion(d, analisis={}, diag={}) is None
+    (d / "diagnostico.json").unlink()
+    assert c.afinacion_cancion(d) is None
+    assert c.afinacion_cancion(d.parent / "does not exist") is None
+    # order: highest first, the cents between their neighbours, each tuning together
+    afins = []
+    for nombre, cuerdas, _ in c.AFINACIONES:
+        for cents in (0, 45):
+            (d / "analisis.json").write_text(json.dumps({"cuerdas": cuerdas, "cents": cents}), encoding="utf-8")
+            afins.append(c.afinacion_cancion(d))
+    orden = [x["corta"] for x in sorted(afins, key=lambda x: x["orden"])]
+    assert orden[:6] == ["E +45¢", "E", "Drop D +45¢", "Drop D", "Eb +45¢", "Eb"], orden
+    assert orden[-2:] == ["BEAD +45¢", "BEAD"], orden
+    c.IDIOMA = "es"
+    txt, n = c.texto_afinaciones([afins[0], afins[0], afins[2], None])
+    c.IDIOMA = "en"
+    assert (txt, n) == ("2 afinaciones distintas: E 2, Eb 1", 2), (txt, n)
+    shutil.rmtree(d.parent, ignore_errors=True)
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""

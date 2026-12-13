@@ -420,6 +420,105 @@ def afin_txt(nombre):
     return "BEAD (B estándar)" if nombre == BEAD else nombre
 
 
+# Tuning shown and sorted in the interface (roadmap D8): short names as players say them; Drop X keep theirs
+AFIN_CORTA = {"E estándar": "E", "Eb estándar": "Eb", "D estándar": "D", "C# estándar": "C#", "C estándar": "C",
+              "B estándar": "BEAD", "BEAD": "BEAD"}
+NOTAS_AFIN = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"]
+E_ESTANDAR = [28, 33, 38, 43]
+
+
+def _cuerdas_validas(cuerdas):
+    try:
+        cuerdas = [int(round(float(x))) for x in cuerdas]
+    except (TypeError, ValueError):
+        return None
+    return cuerdas if len(cuerdas) == 4 and all(15 <= x <= 50 for x in cuerdas) else None
+
+
+def _afin_xml(carpeta):
+    """Strings and cents from the main bass XML's <tuning> and <centOffset> (offsets from E standard)."""
+    import re
+    xml = next(iter(sorted(Path(carpeta).glob("*_bass_RS2.xml"))), None)
+    if xml is None:
+        return None
+    try:
+        with open(xml, encoding="utf-8", errors="replace") as f:
+            cabeza = f.read(4000)
+    except OSError:
+        return None
+    m = re.search(r"<tuning\b([^>]*)/?>", cabeza)
+    if not m:
+        return None
+    off = dict(re.findall(r'string(\d)="(-?\d+)"', m.group(1)))
+    if not all(str(i) in off for i in range(4)):
+        return None
+    cents = re.search(r"<centOffset>\s*(-?[\d.]+)\s*</centOffset>", cabeza)
+    return [E_ESTANDAR[i] + int(off[str(i)]) for i in range(4)], float(cents.group(1)) if cents else 0.0
+
+
+def afinacion_cancion(carpeta, analisis=None, diag=None):
+    """Tuning of a processed song, read from what its folder already has, without analysing anything (roadmap D8):
+    analisis.json (strings and cents written), else the bass XML (<tuning>, <centOffset>), else diagnostico.json
+    (chosen tuning, cents applied). analisis / diag can be given already read ({} = the song has none).
+    None for a song with none of them (the interface shows "?"). Otherwise a dict: nombre (AFINACIONES name, None
+    for an unusual one), cuerdas (MIDI, low to high), cents (Tuning Pitch written), fuente, base (short name: "Eb",
+    "Drop D", "D G C F" for an unusual one), corta (with the cents: "E +45¢") and orden (sort key: higher tunings
+    first, the same tuning together)."""
+    import json
+    carpeta = Path(carpeta)
+    cuerdas, cents, fuente = None, 0.0, None
+    if analisis is None and (carpeta / ANALISIS).exists():
+        try:
+            analisis = json.loads((carpeta / ANALISIS).read_text(encoding="utf-8"))
+        except Exception:
+            analisis = None
+    if analisis:
+        cuerdas = _cuerdas_validas(analisis.get("cuerdas"))
+        if cuerdas:
+            cents, fuente = float(analisis.get("cents") or 0), "analisis"
+    if cuerdas is None:
+        x = _afin_xml(carpeta)
+        if x and _cuerdas_validas(x[0]):
+            cuerdas, cents, fuente = x[0], x[1], "xml"
+    if cuerdas is None:
+        if diag is None and (carpeta / "diagnostico.json").exists():
+            try:
+                diag = json.loads((carpeta / "diagnostico.json").read_text(encoding="utf-8"))
+            except Exception:
+                diag = None
+        nombre = (((diag or {}).get("afinacion") or {}).get("elegida")
+                  or ((diag or {}).get("resultado") or {}).get("afinacion"))
+        if nombre == "B estándar":
+            nombre = BEAD
+        cuerdas = next((list(a[1]) for a in AFINACIONES if a[0] == nombre), None)
+        if cuerdas is None:
+            return None
+        cents, fuente = float(((diag or {}).get("resultado") or {}).get("cents_aplicados") or 0), "diagnostico"
+    nombre = next((a[0] for a in AFINACIONES if list(a[1]) == cuerdas), None)
+    corta = AFIN_CORTA.get(nombre, nombre) if nombre else " ".join(NOTAS_AFIN[p % 12] for p in cuerdas)
+    cents, base = round(cents), corta
+    if cents:
+        corta += f" {cents:+d}¢"
+    return {"nombre": nombre, "cuerdas": cuerdas, "cents": cents, "fuente": fuente, "base": base, "corta": corta,
+            "orden": round(-(sum(cuerdas) + 4 * cents / 100), 2)}
+
+
+def texto_afinaciones(afins):
+    """'3 tunings: E 4, Drop D 2, Eb 1' for a list of afinacion_cancion results (None = unknown, counted apart),
+    in sort order. ("", 0) if none is known; also returns how many different tunings there are."""
+    cuenta = {}
+    for a in afins:
+        if a:
+            k = (a["orden"], a["corta"])
+            cuenta[k] = cuenta.get(k, 0) + 1
+    if not cuenta:
+        return "", 0
+    partes = ", ".join(f"{corta} {n}" for (_, corta), n in sorted(cuenta.items()))
+    n = len(cuenta)
+    return (T(f"{n} afinación" if n == 1 else f"{n} afinaciones distintas",
+              f"{n} tuning" if n == 1 else f"{n} different tunings") + f": {partes}"), n
+
+
 def si_no(r):
     """¿La respuesta es afirmativa? Vale s/si/y/yes."""
     return str(r).strip().lower()[:1] in ("s", "y")

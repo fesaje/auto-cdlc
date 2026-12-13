@@ -765,7 +765,9 @@ class Visor(Screen):
     def actualizar_textos(self):
         can = self.cancion
         b, i = can.paradas[self.pos]
-        afin = c.afin_txt((self.fila.get("afinacion") or "")) if self.fila.get("afinacion") else ""
+        a = self.fila.get("afin")              # D8: tuning read from the song's folder (with the cents)
+        afin = ((c.afin_txt(a["nombre"]) if a["nombre"] else a["base"]) + (f" {a['cents']:+d}¢" if a["cents"] else "")
+                if a else "?")
         cab = f"[b]{self.fila['nombre']}[/b] · {afin} · " + T(f"compás {b + 1} de {len(can.compases)}",
                                                                 f"bar {b + 1} of {len(can.compases)}")
         if self.nivel is not None:

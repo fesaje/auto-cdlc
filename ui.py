@@ -28,6 +28,7 @@ from textual.widgets import (Button, ContentSwitcher, DataTable, Footer, Header,
                              RichLog, Select, Static, Switch, TabbedContent, TabPane, Tree)
 
 import auto_cdlc as c
+from rich.markup import escape
 
 CONF = c.entorno_basico()        # language first: the labels below depend on it
 T = c.T
@@ -66,6 +67,7 @@ def canciones(salida, progreso=None):
             continue
         d = info["diag"]
         b = d.get("beats", {})
+        afin = c.afinacion_cancion(carpeta, info["analisis"], d)
         pr = info["datos"]
         campo = lambda k: ((pr.get(k) or {}).get("Value") or "").strip()
         filas.append({
@@ -78,7 +80,8 @@ def canciones(salida, progreso=None):
             "motivos": (d.get("fiabilidad") or {}).get("motivos") or [],
             "bpm": b.get("tempo_mediano"),
             "metro": b.get("compas_de_base"),
-            "afinacion": (d.get("afinacion") or {}).get("elegida"),
+            "afinacion": afin["nombre"] if afin else None,   # AFINACIONES name (the viewer's header)
+            "afin": afin,                                     # D8: short label, cents and sort key; None = "?"
             "tono": info["tono"],
             "pua": info["pua"],
             "velocidad": info["velocidad"],
@@ -131,6 +134,8 @@ def clave_orden(col):
         v = f.get(col)
         if col == "fiabilidad":
             v = ORDEN_FIABILIDAD.get(v, 9)
+        elif col == "afinacion":                 # D8: by pitch, highest first (E, Drop D, Eb, Drop C#, D...)
+            v = (f.get("afin") or {}).get("orden")
         elif col == "tono":
             v = (v or "").split(" (")[0]
         elif col == "simple":
@@ -143,9 +148,27 @@ def clave_orden(col):
     return k
 
 
+def afin_corta(afin):
+    """Short tuning label for a table or tree ("Eb", "Drop D", "E +45¢"), "?" when the song has no tuning data."""
+    return afin["corta"] if afin else "?"
+
+
+def afin_larga(afin):
+    """Tuning in words for the song's panel and the filter: name, and the cents if the recording is out of tune."""
+    if not afin:
+        return T("? (sin dato: canción procesada con una versión antigua)", "? (no data: song processed with an old version)")
+    nombre = c.afin_txt(afin["nombre"]) if afin["nombre"] else afin["base"] + " " + \
+        T("(afinación poco común)", "(unusual tuning)")
+    if afin["cents"]:
+        nombre += T(f", {afin['cents']:+d} cents (la grabación está desafinada: Tuning Pitch en el juego)",
+                    f", {afin['cents']:+d} cents (the recording is out of tune: Tuning Pitch in the game)")
+    return nombre
+
+
 def coincide(f, palabras):
     """True if every word of the filter appears in the song's artist, album, title, tuning or tone."""
-    texto = normal(" ".join(str(f.get(k) or "") for k in ("artista", "album", "titulo", "afinacion", "tono")))
+    texto = normal(" ".join(str(f.get(k) or "") for k in ("artista", "album", "titulo", "tono"))
+                   + " " + afin_corta(f.get("afin")) + " " + (c.afin_txt(f["afinacion"]) if f.get("afinacion") else ""))
     return all(p in texto for p in palabras)
 
 
@@ -186,18 +209,20 @@ def leer_archivos(salida, progreso=None):
     for n_, p in enumerate(archivos):
         if progreso:
             progreso(n_, len(archivos))
+        carpeta, afin = None, None
         try:
             artista, titulo, _, et = c.metadatos(p)
             album = c._album_de(p, et)
             nombre, carpeta = c.destino(p, salida)[:2]
             hecha = (carpeta / f"{nombre}.gp5").exists()
+            afin = c.afinacion_cancion(carpeta) if hecha else None     # D8: read from its folder, no analysis
         except Exception:
             artista, titulo, album, hecha = T("Desconocido", "Unknown"), p.stem, "", False
         estado = ("procesada" if hecha else "sin_bajo" if p.name in sin_bajo
                   else "fallo" if p.name in fallidas else "nueva")
         items.append({"ruta": p, "artista": artista, "album": album or T("(sin álbum)", "(no album)"),
                       "titulo": titulo, "estado": estado, "marcada": estado == "nueva",
-                      "dur": duracion_audio(p), "resultado": None})
+                      "dur": duracion_audio(p), "resultado": None, "carpeta": carpeta, "afin": afin})
     return items
 
 
@@ -211,6 +236,7 @@ class ArbolTanda(Tree):
         Binding("v", "app.marcar_nuevas", T("Solo nuevas", "Only new")),
         Binding("i", "app.marcar_invertir", T("Invertir", "Invert")),
         Binding("m", "app.ver_marcadas", T("Ver solo marcadas", "Show only ticked")),
+        Binding("a", "app.por_afinacion", T("Por afinación", "By tuning")),
     ]
 
     def action_marcar(self):
@@ -418,8 +444,8 @@ class AutoCdlc(App):
     #arbol { height: 1fr; margin-top: 1; }
     #tanda-ver { height: auto; margin-top: 1; }
     #tanda-filtro { width: 1fr; }
-    #m-ver-marcadas { margin-left: 1; }
-    #m-ver-marcadas.activo { background: $accent; color: $text; }
+    #m-ver-marcadas, #m-por-afin { margin-left: 1; }
+    #m-ver-marcadas.activo, #m-por-afin.activo { background: $accent; color: $text; }
     #tanda-derecha { width: 2fr; border-left: solid $primary; padding: 0 1; }
     #tanda-opciones Label { margin-top: 1; }
     #tanda-opciones Select, #tanda-opciones Input { width: 100%; }
@@ -470,6 +496,7 @@ class AutoCdlc(App):
         self.items, self.filtro_tanda, self.actual, self.tanda, self.hechas_tanda = [], None, None, {}, []
         self.terminada = False
         self.solo_marcadas = False
+        self.por_afinacion = False       # D8: batch tree grouped (and the batch run) by tuning
         c.log = self._log_hilo           # messages from auto_cdlc go to the log panel, not to the terminal
         self.sub_title = f"{c.VERSION}"
 
@@ -512,6 +539,7 @@ class AutoCdlc(App):
                                                           "Filter: artist, album, song…  (key /)"), id="tanda-filtro",
                                             compact=True)
                                 yield Button(T("Solo marcadas", "Only ticked"), id="m-ver-marcadas", compact=True)
+                                yield Button(T("Por afinación", "By tuning"), id="m-por-afin", compact=True)
                             yield ArbolTanda("input", id="arbol")
                         with ContentSwitcher(initial="tanda-opciones", id="tanda-derecha"):
                             with VerticalScroll(id="tanda-opciones"):
@@ -656,8 +684,11 @@ class AutoCdlc(App):
             filas = [f for f in filas if normal(f["titulo"]) in self.filtro_tanda]
         for col, desc in reversed(self.orden):          # stable sorts: the first column in self.orden wins
             filas.sort(key=clave_orden(col), reverse=desc)
-        self.filas = filas
         principal, desc = self.orden[0]
+        if desc:                                         # songs without the value ("?") stay last both ways
+            k = clave_orden(principal)
+            filas = [f for f in filas if k(f)[0] == 0] + [f for f in filas if k(f)[0] == 1]
+        self.filas = filas
         t.clear(columns=True)
         for clave, es, en in COLUMNAS:
             nombre = T(es, en) + ((" ▼" if desc else " ▲") if clave == principal else "")
@@ -667,7 +698,7 @@ class AutoCdlc(App):
             nivel = T(f["fiabilidad"] or "?", nivel)
             t.add_row(f["artista"], f["album"], f["titulo"], f"[{color}]{nivel}[/{color}]",
                       f"{f['bpm']:.0f}" if f["bpm"] else "?", f["metro"] or "?",
-                      c.afin_txt(f["afinacion"]) if f["afinacion"] else "?",
+                      afin_corta(f.get("afin")),
                       c.NOMBRE_PRESET.get((f["tono"] or "?").split(" (")[0], (f["tono"] or "?").split(" (")[0]),
                       T("sí", "yes") if f["pua"] else "no",
                       f"{f['velocidad']}" if f["velocidad"] else "?",
@@ -731,7 +762,7 @@ class AutoCdlc(App):
         return self.filas[t.cursor_row]
 
     def mostrar(self, f):
-        texto = ""
+        texto = T("[b]Afinación[/b]: ", "[b]Tuning[/b]: ") + afin_larga(f.get("afin")) + "\n\n"
         if f["motivos"]:
             texto += "[yellow]" + T("Revisar: ", "Check: ") + ", ".join(f["motivos"]) + "[/yellow]\n\n"
         corr = (f["info"]["analisis"] or {}).get("correcciones") or {}
@@ -849,8 +880,12 @@ class AutoCdlc(App):
             arbol.clear()
             arbol.show_root = False
             grupos = {}
-            for it in sorted(self.visibles(), key=lambda x: (normal(x["artista"]), normal(x["album"]), normal(x["titulo"]))):
-                grupos.setdefault(it["artista"], {}).setdefault(it["album"], []).append(it)
+            if self.por_afinacion:       # D8: tuning > artist > song, highest tuning first, "?" (not processed) last
+                for it in sorted(self.visibles(), key=self.clave_afinacion):
+                    grupos.setdefault(self.nombre_grupo_afin(it["afin"]), {}).setdefault(it["artista"], []).append(it)
+            else:
+                for it in sorted(self.visibles(), key=lambda x: (normal(x["artista"]), normal(x["album"]), normal(x["titulo"]))):
+                    grupos.setdefault(it["artista"], {}).setdefault(it["album"], []).append(it)
             for artista, albumes in grupos.items():
                 na = arbol.root.add("", data={"grupo": [i for l in albumes.values() for i in l]}, expand=True)
                 na.data["nombre"] = artista
@@ -867,15 +902,54 @@ class AutoCdlc(App):
                 it = d["item"]
                 est = it["resultado"] or ("[dim]" + T(*ESTADOS[it["estado"]]) + "[/dim]")
                 dur = f"  [dim]{int(it['dur'] // 60)}:{int(it['dur'] % 60):02d}[/dim]" if it["dur"] else ""
-                nodo.set_label(f"{caja(it['marcada'])}{it['titulo']}  {est}{dur}")
+                afin = f"  [cyan]{escape(it['afin']['corta'])}[/cyan]" if it.get("afin") and not self.por_afinacion else ""
+                nodo.set_label(f"{caja(it['marcada'])}{escape(it['titulo'])}  {est}{afin}{dur}")
             elif "grupo" in d:
                 ms = [i["marcada"] for i in d["grupo"]]
                 m = True if all(ms) else False if not any(ms) else None
-                nodo.set_label(f"{caja(m)}[b]{d['nombre']}[/b]\u00a0 [dim]({len(ms)})[/dim]")
+                nodo.set_label(f"{caja(m)}[b]{escape(d['nombre'])}[/b]\u00a0 [dim]({len(ms)})[/dim]")
             for h in nodo.children:
                 pintar(h)
         pintar(arbol.root)
         self.actualizar_resumen()
+
+    @staticmethod
+    def clave_afinacion(it):
+        a = it.get("afin")
+        return (a is None, a["orden"] if a else 0, a["corta"] if a else "",
+                normal(it["artista"]), normal(it["album"]), normal(it["titulo"]))
+
+    @staticmethod
+    def nombre_grupo_afin(afin):
+        if afin:
+            return c.afin_txt(afin["nombre"]) + (f" {afin['cents']:+d}¢" if afin["cents"] else "") \
+                if afin["nombre"] else afin["corta"]
+        return T("? (sin procesar todavía o de una versión antigua)", "? (not processed yet, or from an old version)")
+
+    def action_por_afinacion(self):
+        """D8: the batch tree grouped by tuning (and the batch run in that order), so the songs that share a tuning go
+        together and you don't retune between them. Only processed songs have a tuning; the rest go under "?"."""
+        self.por_afinacion = not self.por_afinacion
+        self._q("#m-por-afin", Button).set_class(self.por_afinacion, "activo")
+        self.pintar_arbol(reconstruir=True)
+
+    @on(Button.Pressed, "#m-por-afin")
+    def _b_por_afin(self):
+        self.action_por_afinacion()
+
+    def texto_afin_tanda(self, items):
+        """Summary line about the tunings of these songs (D8): how many different ones, and how to group them."""
+        txt, n = c.texto_afinaciones([i.get("afin") for i in items])
+        if not txt:
+            return ""
+        sin = sum(1 for i in items if not i.get("afin"))
+        txt = "\n" + ("[yellow]" if n > 1 else "") + txt + ("[/yellow]" if n > 1 else "")
+        if sin:
+            txt += T(f" [dim](y {sin} sin afinación todavía)[/dim]", f" [dim](and {sin} with no tuning yet)[/dim]")
+        if n > 1 and not self.por_afinacion:
+            txt += T(" · [b]a[/b] o [b]Por afinación[/b] las agrupa para no reafinar entre canciones",
+                     " · [b]a[/b] or [b]By tuning[/b] groups them so you don't retune between songs")
+        return txt
 
     def separacion_completa(self):
         """Whether the batch will use the full separation (MDX and Demucs): the batch option or config.txt."""
@@ -915,6 +989,7 @@ class AutoCdlc(App):
                 txt += T(f" ({nuevas} nuevas, {len(marcadas) - nuevas} se repiten)",
                          f" ({nuevas} new, {len(marcadas) - nuevas} redone)")
             txt += T(" · unos ", " · about ") + c.duracion_txt(seg)
+            txt += self.texto_afin_tanda(marcadas)
         self._q("#tanda-resumen", Label).update(txt)
         self._q("#t-empezar", Button).disabled = not marcadas
 
@@ -1003,6 +1078,8 @@ class AutoCdlc(App):
         if not marcadas:
             self.notify(T("No hay canciones marcadas", "No songs ticked"), severity="warning")
             return
+        if self.por_afinacion:                   # D8: processed in the tree's order, tuning by tuning
+            marcadas.sort(key=self.clave_afinacion)
         orden = [sys.executable, str(c.AQUI / "auto_cdlc.py"), "--no-questions", "--no-update",
                  *[str(i["ruta"]) for i in marcadas]]
         dd = self._q("#t-dd", Input).value.replace("%", "").strip()
@@ -1068,6 +1145,11 @@ class AutoCdlc(App):
             dudosa = re.search(r"fiabilidad|reliability|cuidado|careful", linea, re.I)
             fin = ("[green]" + T("hecha", "done") + "[/green] · " +
                    ("[yellow]" + T("revisar", "check it") + "[/yellow]" if dudosa else T("fiable", "reliable")))
+            if it.get("carpeta") is not None:   # D8: the tuning it just got, from its folder
+                try:
+                    it["afin"] = c.afinacion_cancion(it["carpeta"])
+                except Exception:
+                    pass
         elif linea.startswith(("  ERROR:", "  SIN BAJO:", "  NO BASS:")):
             fin = "[red]" + ("error" if "ERROR" in linea else T("sin bajo", "no bass")) + "[/red]"
         if fin:
@@ -1107,7 +1189,8 @@ class AutoCdlc(App):
         self._q("#tanda-resumen", Label).update(
             T(f"Tanda terminada: {hechas} de {len(self.tanda)} canciones. ", f"Batch finished: {hechas} of {len(self.tanda)} songs. ") +
             T("[b]Ver en Canciones[/b] para revisarlas, [b]Nueva tanda[/b] para otra.",
-              "[b]Show in Songs[/b] to check them, [b]New batch[/b] for another one."))
+              "[b]Show in Songs[/b] to check them, [b]New batch[/b] for another one.")
+            + self.texto_afin_tanda([i for i in self.hechas_tanda if i.get("afin")]))
         self._q("#t-ver", Button).disabled = not hechas
         self.terminada = True
         self._q("#t-empezar", Button).label = T("Nueva tanda", "New batch")
@@ -1121,6 +1204,8 @@ class AutoCdlc(App):
         self._q("TabbedContent").active = "tab-canciones"
         titulos = [i["titulo"] for i in self.hechas_tanda]
         self.filtro_tanda = {normal(t) for t in titulos}
+        if self.por_afinacion:                   # D8: the batch sorted by tuning there too
+            self.orden = [("afinacion", False), ("artista", False), ("album", False), ("titulo", False)]
         self._q("#filtro", Input).value = ""
         self.pintar_tabla()
         self._q("#tabla", DataTable).focus()

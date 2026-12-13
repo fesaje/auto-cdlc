@@ -255,8 +255,13 @@ está haciendo (buscar versión nueva, abrir), y ya abierta, una línea abajo en
 
 - **Canciones**: todas las procesadas por artista, álbum y título (pulsa una cabecera para ordenar por esa
   columna, **/** para filtrar), con fiabilidad, BPM, afinación, tono, púa, velocidad de scroll y
-  arreglo. Al seleccionar una ves su informe, debajo de un mapa de sus compases (verde bien, amarillo o
-  rojo para revisar). Teclas: **v** (o Intro) ver la tablatura y corregirla (ver abajo), **e** retocar
+  arreglo. La columna **Afinación** usa los nombres cortos del juego (E, Eb, Drop D, D, Drop C#, C#, BEAD…) y
+  lleva los cents cuando la grabación está desafinada (`E +35¢`: el Tuning Pitch que pide el juego); pulsando su
+  cabecera se ordenan de la más aguda a la más grave, con las de la misma afinación juntas (otra vez, al revés). El
+  filtro también la busca (`drop`, `eb`). Al seleccionar una ves su afinación, su informe y un mapa de sus
+  compases (verde bien, amarillo o rojo para revisar). La afinación se lee de lo que ya hay en la carpeta de la
+  canción (`analisis.json`, el XML o `diagnostico.json`), sin volver a analizar; las canciones de versiones muy
+  antiguas sin ese dato salen con **?** (siempre al final de la lista). Teclas: **v** (o Intro) ver la tablatura y corregirla (ver abajo), **e** retocar
   (tono, púa, velocidad… ver abajo), **b** volver a compilar el `.psarc`, **o** abrir su carpeta, **c** oír
   los clics, **a** oír el A/B, **r** recargar.
 - **Tanda**: las canciones de `input` y sus subcarpetas, agrupadas por artista y álbum (de las etiquetas),
@@ -264,7 +269,12 @@ está haciendo (buscar versión nueva, abrir), y ya abierta, una línea abajo en
   línea del cursor (un disco o un artista entero de una vez); **Todas**, **Ninguna**, **Solo nuevas** e
   **Invertir** (teclas t, n, v, i) actúan sobre las que se ven. El filtro (tecla /) reduce la lista por
   artista, álbum o título, y **Solo marcadas** (tecla m) esconde las no marcadas; mientras corre una tanda
-  solo se ven las suyas. Una canción ya procesada que marques se repite.
+  solo se ven las suyas. Una canción ya procesada que marques se repite. Las ya procesadas llevan su
+  afinación al lado (la toman al terminar las que hace la tanda), y el resumen de abajo dice cuántas
+  afinaciones distintas hay entre las marcadas (`3 afinaciones distintas: E 4, Drop D 2, Eb 1`). **Por
+  afinación** (tecla a) agrupa la lista por afinación (de la más aguda a la más grave; las nuevas, sin
+  afinación todavía, en **?**), la tanda se procesa en ese orden y **Ver en Canciones** las ordena igual: así
+  tocas seguidas las de la misma afinación sin reafinar entre canciones.
   Elige las opciones de la derecha, mira el resumen de abajo y pulsa **Empezar**: a la derecha sale el
   progreso, y cada canción acaba como hecha (fiable o para revisar), error o sin bajo. **Ver en Canciones**
   abre la pestaña Canciones solo con esa tanda. Es lo mismo que `process.bat`, sin las preguntas (la
