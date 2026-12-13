@@ -2308,6 +2308,9 @@ def cmd_basicpitch(a):
 #      rule) raises notes F (mean per song, as notes_f) by >= 0.01;
 #   2. rule 5: rise_db or bass_minus_rest_db separates "split" from "real" with AUC >= 0.80 (or <= 0.20), pooled.
 # Otherwise B15 closes without code. The validation set only confirms, in totals (rule 6).
+# Measured 13-12-2026 (0.9.3-b2): size met (split 14.8 % of our notes, ceiling +0.055 notes F; validation 18.6 %, +0.067),
+# but nothing separates: rise_db AUC 0.211 (validation 0.228), bass_minus_rest_db 0.540 (0.571); best data measure metric
+# 0.753. B15 closed without code (rule 5).
 PUERTA_B15 = {"auc": 0.80, "parte_min": 0.02, "techo_f": 0.01}
 B15_HUECO_S = 1.0
 B15_CLAVE = ("rise_db", "bass_minus_rest_db")
