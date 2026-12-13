@@ -158,6 +158,14 @@ simple_arrangement = beat
 # Para una canción ya procesada: process.bat --regenerate "output\Artista - Título" --no-bass-version yes
 no_bass_version = no
 
+# Guitarra de acompañamiento (experimental): una guitarra rítmica (Combo, camino Rítmica) en el mismo .psarc
+# que el bajo, para que un guitarrista toque contigo o para elegir bajo y guitarra en el modo de dos jugadores.
+# NO es una transcripción de la guitarra de la canción: los acordes que madmom oye en la mezcla (mayores y
+# menores), un rasgueo hacia abajo por tiempo con formas sencillas. Tarda un minuto más por canción. Se agradecen
+# opiniones de guitarristas.
+# Para una canción ya procesada: process.bat --regenerate "output\Artista - Título" --guitar accompaniment
+guitar_accompaniment = no
+
 # Letra en pantalla mientras tocas, si está en LRCLIB (base libre de letras sincronizadas).
 # Va sincronizada por líneas: dentro de cada línea las palabras van repartidas, no clavadas.
 lyrics = yes

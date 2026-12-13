@@ -331,6 +331,15 @@ class Retocar(ModalScreen):
                           "No-bass version (another .psarc; adding it separates the bass again, it takes a while)"))
             yield Select([(T("sí", "yes"), "yes"), ("no", "no")], value="yes" if f["info"].get("sin_bajo") else "no",
                          id="sin_bajo", allow_blank=False)
+            # roadmap C1: the guitar accompaniment (G1's chords); the G0 test part only shows when the song has it
+            g = f["info"].get("guitarra_modo")
+            yield Label(T("Guitarra de acompañamiento (experimental: acordes de la mezcla, no la guitarra de la "
+                          "canción; la primera vez tarda un minuto)",
+                          "Guitar accompaniment (experimental: chords of the mix, not the song's guitar; the "
+                          "first time takes a minute)"))
+            yield Select([(T("sí (camino Rítmica)", "yes (Rhythm path)"), "chords"), ("no", "no")]
+                         + ([(T("guitarra de prueba (G0)", "test part (G0)"), "test")] if g == "test" else []),
+                         value=g or "no", id="guitarra", allow_blank=False)
             with Horizontal(id="botones"):
                 yield Button(T("Aplicar y crear .psarc", "Apply and build .psarc"), variant="primary", id="aplicar")
                 yield Button(T("Cancelar", "Cancel"), id="cancelar")
@@ -362,6 +371,9 @@ class Retocar(ModalScreen):
         sin_bajo = self.query_one("#sin_bajo", Select).value == "yes"
         if sin_bajo != bool(f["info"].get("sin_bajo")):
             cambios["sin_bajo"] = sin_bajo
+        guitarra = self.query_one("#guitarra", Select).value
+        if guitarra != (f["info"].get("guitarra_modo") or "no"):
+            cambios["guitarra"] = guitarra
         if f["completo"]:
             s = SIMPLE[self.query_one("#simple", Select).value]
             if s != f["simple"]:
@@ -404,6 +416,8 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("scroll_speed", "text", None, ("Velocidad de scroll (número o 'auto 1.3')", "Scroll speed (number or 'auto 1.3')")),
     ("simple_arrangement", "select", list(SIMPLE), ("Arreglo simplificado", "Simplified arrangement")),
     ("no_bass_version", "bool", None, ("Versión sin bajo (otro .psarc)", "No-bass version (another .psarc)")),
+    ("guitar_accompaniment", "bool", None, ("Guitarra de acompañamiento (experimental, un minuto más por canción)",
+                                            "Guitar accompaniment (experimental, about a minute more per song)")),
     ("lyrics", "bool", None, ("Letra en pantalla", "On-screen lyrics")),
     ("split_repeated", "bool", None, ("Partir notas repetidas", "Split repeated notes")),
     ("onset_detector", "select", ["auto", "mixed", "neural", "librosa"], ("Detector de ataques (auto = el recomendado)", "Onset detector (auto = the recommended one)")),
@@ -424,7 +438,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("send_results", "select", ["ask", "yes", "no"], ("Enviar resultados anónimos", "Send anonymous results")),
 ]
 SI = ("yes", "si", "sí", "true", "1", "on")
-NO_POR_DEFECTO = {"five_string", "no_bass_version"}        # yes/no keys that are "no" when missing from config.txt
+NO_POR_DEFECTO = {"five_string", "no_bass_version", "guitar_accompaniment"}        # yes/no keys that are "no" when missing from config.txt
 
 
 # ---------------------------------------------------------------- the app
@@ -773,6 +787,11 @@ class AutoCdlc(App):
                       + (T(" [yellow](sin aplicar: ábrela con v y pulsa g)[/yellow]",
                            " [yellow](not applied: open it with v and press g)[/yellow]")
                          if corr.get("sin_aplicar") else "") + "\n\n")
+        g = f["info"].get("guitarra_modo")
+        if g:
+            texto += (T("[b]Guitarra de acompañamiento[/b] (experimental, camino Rítmica)",
+                        "[b]Guitar accompaniment[/b] (experimental, Rhythm path)") if g == "chords"
+                      else T("[b]Guitarra de prueba[/b] (G0)", "[b]Guitar test part[/b] (G0)")) + "\n\n"
         mapa = mapa_compases((f["info"]["diag"] or {}).get("compases_dudosos"))
         if mapa:
             texto += mapa + "\n\n"

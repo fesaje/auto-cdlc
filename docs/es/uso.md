@@ -107,6 +107,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `scroll_speed` | 0.5–5, o `auto 1.3` | Velocidad de las notas por el mástil (ver abajo). |
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Segundo arreglo simplificado. Se pregunta en cada tanda. |
 | `no_bass_version` | `yes` / `no` (`no`) | Crear también un `.psarc` con la canción sin bajo (ver abajo). |
+| `guitar_accompaniment` | `yes` / `no` (`no`) | Experimental: una guitarra rítmica (acordes de la mezcla, un rasgueo por tiempo) en el `.psarc` de cada canción, en el camino Rítmica. No es una transcripción de la guitarra de la canción (ver abajo). Un minuto más por canción. También `--guitar accompaniment\|no`. |
 | `lyrics` | `yes` / `no` | Letra en pantalla desde LRCLIB. |
 | `question_timeout` | segundos (60) | Tiempo sin respuesta antes de arrancar con los valores por defecto. |
 | `language` | `es` / `en` | Idioma de menús, preguntas e informes. Lo pregunta `install.bat`. |
@@ -345,8 +346,8 @@ como "riff").
 
 ## Retocar una canción sin volver a analizarla
 
-Tono, púa, velocidad de scroll, arreglo simplificado, dificultad inicial y la versión sin bajo se pueden
-cambiar después en unos segundos, sin volver a analizar el audio. Desde la interfaz (**e** sobre la
+Tono, púa, velocidad de scroll, arreglo simplificado, dificultad inicial, la versión sin bajo y la guitarra de
+acompañamiento se pueden cambiar después en unos segundos, sin volver a analizar el audio. Desde la interfaz (**e** sobre la
 canción) o desde la línea de comandos:
 
 ```
@@ -357,8 +358,8 @@ Opciones: `--tone` (`auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `f
 oficial), `--pick yes|no`, `--scroll` (0,5–5), `--simple no|bar|half|beat|eighth`, `--start-difficulty`
 (%), `--dd notes|hand` (cómo se gradúan los niveles de dificultad, desde la 0.9.1), `--mutes on|off` (notas muertas,
 desde la 0.9.2: solo canciones procesadas con la 0.9.2 o posterior; las notas se quedan en su cuerda y traste),
-`--durations on|off` (duración de las notas, desde la 0.9.2: solo canciones procesadas con la 0.9.2 o posterior) y
-`--no-bass-version yes|no`. Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
+`--durations on|off` (duración de las notas, desde la 0.9.2: solo canciones procesadas con la 0.9.2 o posterior),
+`--no-bass-version yes|no` y `--guitar accompaniment|no` (la guitarra de acompañamiento, ver abajo). Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
 el `.psarc`; el cambio queda apuntado al final de `informe.txt`. Si la canción tiene correcciones del visor
 sin aplicar, `--regenerate` sin más opciones las aplica.
 
@@ -368,39 +369,43 @@ ellas solo se pueden cambiar tono, púa y velocidad.
 Las mismas opciones sin `--regenerate` valen para toda una tanda y se saltan esas preguntas:
 `process.bat --tone overdrive --pick no --simple bar`. También `--send yes|no`.
 
+### Guitarra de acompañamiento (experimental)
+
+Con `guitar_accompaniment = yes` en `config.txt` (o en **Ajustes**, o `--guitar accompaniment` para una tanda), el
+`.psarc` de cada canción lleva además una **guitarra rítmica**: un arreglo Combo, en el camino **Rítmica** del juego,
+junto al bajo. Un guitarrista puede tocar contigo, o el modo de dos jugadores puede elegir bajo y guitarra. Para una
+canción ya procesada: `--regenerate "output\Artista - Título" --guitar accompaniment`, o **e** (Retocar) en la interfaz.
+
+Es un **acompañamiento, no una transcripción** de la guitarra de la canción:
+
+- El reconocedor de acordes de madmom escucha la mezcla entera y cada pulso se queda con el acorde que ocupa la mayor
+  parte de él. Solo conoce acordes mayores y menores: las quintas (power chords), los sus y los riffs salen como
+  acordes mayores o menores, y pone acorde en casi todos los pulsos, también donde la guitarra toca un riff de notas
+  sueltas.
+- Cada acorde lleva una forma de verdad en la afinación de la canción — abierta, cejilla en la 6.ª o en la 5.ª — con sus
+  dedos, elegida para que la mano se mueva poco, y una forma de mano por cada tramo del mismo acorde. Un rasgueo hacia
+  abajo en cada tiempo. El generador de DLC Builder hace los niveles de dificultad.
+- En el banco (arreglos de guitarra oficiales de 17 canciones con acordes, 12-12-2026) la fundamental del acorde acierta
+  en el 82 % de los pulsos, pero fundamental y tipo (mayor, menor, quinta…) solo en el 42 %. Dos reglas para distinguir
+  quintas de tríadas y acordes de notas sueltas empeoraban el resultado y están apagadas. Por eso se llama
+  acompañamiento.
+- Tarda alrededor de un minuto más por canción (madmom corre una vez y se guarda en `acordes.json`, así que los retoques
+  siguientes tardan segundos). El informe tiene una línea GUITARRA DE ACOMPAÑAMIENTO.
+- Para pasar el afinador de 6 cuerdas del juego con un bajo: toca Mi, La, Re y Sol en el traste 12 de cada cuerda, el Si
+  en el traste 16 de la Sol y el Mi agudo en su traste 21.
+
+Es experimental, y las opiniones de guitarristas que la prueben son muy bienvenidas (en las issues de GitHub o en los
+posts de Reddit y CustomsForge). Cuando una canción la tiene, se queda al retocarla con otras opciones (`--tone`,
+`--dd`…) y al volver a procesarla con `--force`; `--guitar no` (o "no" en Retocar) la quita. `--guitar chords` es el
+nombre antiguo y sigue valiendo.
+
 ### Guitarra de prueba (roadmap G0, para probar)
 
-Desde la 0.9.3, `--regenerate "output\Artista - Título" --guitar test` añade un arreglo de guitarra (Combo, en el
-camino Rhythm) al `.psarc` de la canción, junto al bajo, para que el modo de dos jugadores del juego pueda elegir
-bajo y guitarra. **No es una transcripción** de la guitarra de la canción: es una parte de prueba hecha a mano
-sobre los compases de la propia canción, para comprobar que los arreglos de guitarra cargan y se tocan en el juego
-antes de que exista la detección de guitarra (roadmap G1 y G2). Cada 4 compases: un acorde de Sol rasgueado en cada
-tiempo (una sola forma: el juego dibuja la forma una vez y luego la repite), lo mismo con Do, un arpegio de La
-menor en corcheas y una línea de pentatónica de La menor en el traste 5. La guitarra va afinada como el bajo (Mi
-bemol sigue en Mi bemol, Drop D en Drop D), con un tono limpio, y el generador de DLC Builder hace sus niveles de
-dificultad. Se queda al regenerar la canción con otras opciones; `--guitar no` la quita.
-
-### Acordes de la guitarra (roadmap G1, experimental)
-
-`--regenerate "output\Artista - Título" --guitar chords` pone en ese mismo arreglo Combo los **acordes de la guitarra de
-la canción** en vez de la parte de prueba. Es el primer paso de la transcripción de guitarra y es experimental: se mide
-frente a los arreglos de guitarra oficiales del banco, no se ha comprobado de oído, y las opiniones de guitarristas son
-bienvenidas.
-
-- El reconocedor de acordes de madmom escucha la mezcla entera (alrededor de un minuto la primera vez; se guarda en
-  `acordes.json`, así que las regeneraciones siguientes tardan segundos) y cada pulso de la canción se queda con el
-  acorde que ocupa la mayor parte de él.
-- madmom solo conoce acordes mayores y menores, y pone acorde en casi todos los pulsos, también donde la guitarra toca
-  un riff de notas sueltas. Dos reglas para arreglarlo (quintas cuando la mezcla suena saturada y la tercera es débil;
-  dejar vacíos los pulsos que suenan a notas sueltas) se midieron en el banco el 12-12-2026, empeoraban el resultado y
-  están **apagadas**: de momento salen los acordes de madmom tal cual. Las partes de notas sueltas llegan más adelante
-  (roadmap G2).
-- Cada acorde lleva una forma de verdad en la afinación de la canción —abierta, con cejilla en la 6.ª o en la 5.ª—,
-  con sus dedos, elegida para que la mano se mueva poco, y una forma de mano por cada tramo del mismo acorde. Un
-  rasgueo (hacia abajo) en cada pulso.
-
-`--guitar test` vuelve a la parte de prueba y `--guitar no` quita la guitarra. La guitarra se queda al regenerar con
-otras opciones (`--tone`, `--dd`…).
+`--regenerate "output\Artista - Título" --guitar test` pone en su lugar una parte de prueba hecha a mano sobre los
+compases de la canción (desde la 0.9.3), para comprobar que los arreglos de guitarra cargan y se tocan en el juego. Cada
+4 compases: un acorde de Sol rasgueado en cada tiempo (una sola forma: el juego dibuja la forma una vez y luego la
+repite), lo mismo con Do, un arpegio de La menor en corcheas y una línea de pentatónica de La menor en el traste 5.
+`--guitar accompaniment` vuelve al acompañamiento y `--guitar no` quita la guitarra.
 
 ### La versión sin bajo
 

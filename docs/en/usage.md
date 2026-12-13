@@ -104,6 +104,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `scroll_speed` | 0.5–5, or `auto 1.3` | How fast notes travel down the highway (see below). |
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Simplified second arrangement. Asked for each batch. |
 | `no_bass_version` | `yes` / `no` (`no`) | Also build a `.psarc` with the song without bass (see below). |
+| `guitar_accompaniment` | `yes` / `no` (`no`) | Experimental: a rhythm guitar part (chords of the mix, one strum per beat) in each song's `.psarc`, on the Rhythm path. Not a transcription of the song's guitar (see below). About a minute more per song. Also `--guitar accompaniment\|no`. |
 | `lyrics` | `yes` / `no` | On-screen lyrics from LRCLIB. |
 | `question_timeout` | seconds (60) | Time without an answer before starting with the defaults. |
 | `language` | `es` / `en` | Language of menus, questions and reports. Asked by `install.bat`. |
@@ -333,7 +334,8 @@ and then every 4 bars inside it (whatever comes before the first section without
 
 ## Retouching a song without analysing it again
 
-Tone, pick, scroll speed, simplified arrangement, starting difficulty and the no-bass version can be changed
+Tone, pick, scroll speed, simplified arrangement, starting difficulty, the no-bass version and the guitar
+accompaniment can be changed
 afterwards in a few seconds, without analysing the audio again. From the interface (**e** on the song) or
 from the command line:
 
@@ -345,7 +347,8 @@ Options: `--tone` (`auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fu
 name), `--pick yes|no`, `--scroll` (0.5–5), `--simple no|bar|half|beat|eighth`, `--start-difficulty`
 (%), `--dd notes|hand` (how the difficulty levels are graded, since 0.9.1), `--mutes on|off` (dead notes, since
 0.9.2: only songs processed with 0.9.2 or later; the notes keep their string and fret), `--durations on|off` (note
-durations, since 0.9.2: only songs processed with 0.9.2 or later) and `--no-bass-version yes|no`. Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
+durations, since 0.9.2: only songs processed with 0.9.2 or later), `--no-bass-version yes|no` and `--guitar
+accompaniment|no` (the guitar accompaniment, see below). Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
 `.psarc` again; the change is noted at the end of `informe.txt`. If the song has viewer corrections not applied
 yet, `--regenerate` with no other options applies them.
 
@@ -355,35 +358,41 @@ and speed can be changed.
 The same options without `--regenerate` apply to a whole batch and skip those questions:
 `process.bat --tone overdrive --pick no --simple bar`. `--send yes|no` too.
 
+### Guitar accompaniment (experimental)
+
+With `guitar_accompaniment = yes` in `config.txt` (or **Settings**, or `--guitar accompaniment` for one batch), each
+song's `.psarc` also gets a **rhythm guitar part**: a Combo arrangement, on the game's **Rhythm** path, next to the
+bass. A guitarist can play along with you, or the game's two-player mode can pick bass and guitar. For a song already
+processed: `--regenerate "output\Artist - Title" --guitar accompaniment`, or **e** (Retouch) in the interface.
+
+It is an **accompaniment, not a transcription** of the song's guitar:
+
+- madmom's chord recognizer listens to the whole mix and every beat gets the chord that covers most of it. It only
+  knows major and minor chords: power chords, sus chords and riffs come out as plain major or minor chords, and it
+  puts a chord on almost every beat, also where the guitar plays a riff of single notes.
+- Each chord gets a real shape in the song's tuning — open, barre on the 6th string or on the 5th — with its fingers,
+  chosen so the hand moves little, and one hand shape for each run of the same chord. One down strum on each beat.
+  DLC Builder's generator makes the difficulty levels.
+- On the bench (official guitar arrangements of 17 songs with chords, 12-12-2026) the chord's root is right on 82 % of
+  the beats, but root and kind (major, minor, power chord…) only on 42 %. Two rules to tell power chords from triads
+  and chords from single notes made it worse and are off. That is why it is called an accompaniment.
+- It takes about a minute more per song (madmom runs once and is kept in `acordes.json`, so later retouches take
+  seconds). The report has a GUITAR ACCOMPANIMENT line.
+- To get past the game's 6-string tuner with a bass: play E, A, D and G at the 12th fret of each string, B at the
+  16th fret of the G string and the high E at its 21st fret.
+
+It is experimental, and the opinions of guitarists who try it are very welcome (on the GitHub issues or the Reddit
+and CustomsForge posts). Once a song has it, it stays through other retouches (`--tone`, `--dd`…) and when the song is
+processed again with `--force`; `--guitar no` (or "no" in Retouch) removes it. `--guitar chords` is the old name and
+still works.
+
 ### Guitar test part (roadmap G0, for testing)
 
-Since 0.9.3, `--regenerate "output\Artist - Title" --guitar test` adds a guitar arrangement (Combo, for the
-Rhythm path) to the song's `.psarc`, next to the bass, so the game's two-player mode can pick bass and guitar. It
-is **not a transcription** of the song's guitar: it is a hand-made test part laid on the song's own bars, to check
-that guitar arrangements load and play in the game before guitar detection exists (roadmap G1 and G2). Every 4
-bars: a G chord strummed on each beat (one hand shape: the game draws the shape once and then repeats it), the
-same with C, an A minor arpeggio in eighths and an A minor pentatonic line at the 5th fret. The guitar is tuned
-like the bass (E flat stays E flat, Drop D stays Drop D), with a clean tone, and DLC Builder's generator makes its
-difficulty levels. It stays when the song is regenerated with other options; `--guitar no` removes it.
-
-### Guitar chords (roadmap G1, experimental)
-
-`--regenerate "output\Artist - Title" --guitar chords` puts the **chords of the song's guitar** in that same Combo
-arrangement instead of the test part. It is the first step of the guitar transcription and it is experimental: it is
-measured against the official guitar arrangements of the bench, not checked by ear, and guitarists' opinions are
-welcome.
-
-- madmom's chord recognizer listens to the whole mix (about a minute the first time; it is kept in `acordes.json`, so
-  later regenerations take seconds) and every beat of the song gets the chord that covers most of it.
-- madmom only knows major and minor chords, and it puts a chord on almost every beat, also where the guitar plays a
-  riff of single notes. Two rules to fix that (power chords when the mix is distorted and the third is weak; leaving
-  empty the beats that sound like single notes) were measured on the bench on 12-12-2026, made things worse, and are
-  **off**: for now you get madmom's chords as they are. Single-note parts come later (roadmap G2).
-- Each chord gets a real shape in the song's tuning — open, barre on the 6th string or on the 5th — with its fingers,
-  chosen so the hand moves little, and one hand shape for each run of the same chord. One strum (down) on each beat.
-
-`--guitar test` goes back to the test part and `--guitar no` removes the guitar. The guitar stays through other
-regenerations (`--tone`, `--dd`…).
+`--regenerate "output\Artist - Title" --guitar test` puts instead a hand-made test part on the song's own bars (since
+0.9.3), to check that guitar arrangements load and play in the game. Every 4 bars: a G chord strummed on each beat
+(one hand shape: the game draws the shape once and then repeats it), the same with C, an A minor arpeggio in eighths
+and an A minor pentatonic line at the 5th fret. `--guitar accompaniment` goes back to the accompaniment and `--guitar
+no` removes the guitar.
 
 ### The no-bass version
 

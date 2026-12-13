@@ -213,10 +213,13 @@ iminashi (licencia MIT):
 2. empaqueta el `.psarc` con los mismos ajustes que el *Build Release* de DLC Builder;
 3. reabre el paquete para verificar lo que ha quedado dentro (niveles, frases, notas, letra).
 
-### Acordes de la guitarra (`--guitar chords`, experimental, roadmap G1)
+### Guitarra de acompañamiento (`guitar_accompaniment`, experimental, roadmap G1 y C1)
 
-Con `--regenerate … --guitar chords` va un arreglo de guitarra Combo en el mismo `.psarc`, montado sobre los pulsos,
-compases y frases del XML del bajo:
+Con `guitar_accompaniment = yes` (o `--guitar accompaniment`, en una tanda o con `--regenerate`) va un arreglo de
+guitarra Combo (camino Rítmica) en el mismo `.psarc`, montado sobre los pulsos, compases y frases del XML del bajo.
+Desde el 13-12-2026 (roadmap C1) se presenta como **acompañamiento**, no como transcripción de la guitarra de la
+canción, porque en el banco acierta la fundamental del acorde en el 82 % de los pulsos pero fundamental y tipo solo en
+el 42 %:
 
 1. El reconocedor de acordes de madmom (rasgos CNN y un CRF; mayor, menor o sin acorde) sobre la mezcla de la canción,
    una vez por canción (`acordes.json`); cada pulso se queda con el acorde que ocupa la mayor parte de él.

@@ -140,8 +140,12 @@ y nunca tu nombre de usuario ni tus carpetas. Es anónimo y voluntario: `send_re
 para siempre.
 
 ### ¿Y para guitarra?
-De momento, no. Separar una guitarra de la voz y de otras guitarras y transcribir acordes (sobre todo con
-distorsión) es mucho más difícil que una línea de bajo. Está en la lista, pero lejos.
+Solo como **guitarra de acompañamiento** experimental: con `guitar_accompaniment = yes` el `.psarc` de cada canción
+lleva también una guitarra rítmica en el camino Rítmica, con los acordes que madmom oye en la mezcla y un rasgueo por
+tiempo. No es una transcripción de la guitarra de la canción: en el banco acierta la fundamental del acorde en el 82 %
+de los pulsos pero el tipo (mayor, menor, quinta) solo en el 42 %, y los riffs salen como acordes. Transcribir la
+guitarra de verdad (riffs, solos, quintas) es mucho más difícil que una línea de bajo y espera a un modelo abierto que
+pase el banco. Mira *Guitarra de acompañamiento* en la guía de uso; las opiniones de guitarristas son bienvenidas.
 
 ### ¿Mac o Linux?
 No, de momento solo Windows: Rocksmith 2014, Wwise y la herramienta de empaquetado están montados para

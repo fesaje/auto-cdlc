@@ -7,6 +7,21 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **Sin publicar** (roadmap 1.0, fase C1: la guitarra pasa a ser una *guitarra de acompañamiento* experimental; 13-12-2026).
+  - Lo que escribía `--guitar chords` (los acordes de madmom sobre la mezcla, un rasgueo hacia abajo por tiempo, formas
+    de verdad en la afinación de la canción) se ofrece ahora como **guitarra de acompañamiento**, no como transcripción
+    de la guitarra de la canción: en el banco acierta la fundamental del acorde en el 82 % de los pulsos, pero
+    fundamental y tipo solo en el 42 %. Nombres, mensajes, informe y documentación lo dicen así.
+  - Clave nueva de `config.txt` `guitar_accompaniment` (no por defecto; también en Ajustes): activada, cada canción de la
+    tanda la lleva en su `.psarc` (Combo, camino Rítmica), alrededor de un minuto más por canción; si madmom falla, la
+    canción sigue sin ella. `--guitar accompaniment|no` hace lo mismo para una tanda. Una canción que ya tiene guitarra
+    la conserva al volver a procesarla con `--force`.
+  - Con `--regenerate`: `--guitar accompaniment` la añade (`chords` sigue valiendo como nombre antiguo), `no` la quita y
+    `test` pone la parte de prueba de G0. También en la ventana de Retocar (**e**), y el panel de la canción dice si la
+    tiene.
+  - Línea nueva del informe GUITARRA DE ACOMPAÑAMIENTO, `guitarra` en `diagnostico.json` y sus segundos en TIEMPO POR FASE
+    (dentro de "resto"). El bajo no cambia.
+
 - **0.9.4** (mantenimiento: un Tuning Pitch por disco; 13-12-2026).
   - El Tuning Pitch de cada canción se decidía por separado: en un disco grabado unos 30 cents bajo, las que medían -27 o -29
     se quedaban en 440 y las demás en -30, así que el juego te hacía reafinar entre canciones del mismo disco. Ahora las

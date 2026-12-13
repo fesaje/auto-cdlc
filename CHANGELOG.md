@@ -7,6 +7,19 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **Unreleased** (roadmap 1.0, phase C1: the guitar becomes an experimental *guitar accompaniment*; 13-12-2026).
+  - What `--guitar chords` wrote (madmom's chords of the mix, one down strum per beat, real shapes in the song's tuning)
+    is now offered as a **guitar accompaniment**, not as a transcription of the song's guitar: on the bench its chord
+    root is right on 82 % of the beats but root and kind only on 42 %. Names, messages, report and documentation say so.
+  - New `config.txt` key `guitar_accompaniment` (no by default; also in Settings): when on, every song of a batch gets
+    it in its `.psarc` (Combo, Rhythm path), about a minute more per song; if madmom fails the song goes on without it.
+    `--guitar accompaniment|no` does the same for one batch. A song that already has a guitar keeps it when processed
+    again with `--force`.
+  - With `--regenerate`: `--guitar accompaniment` adds it (`chords` still works as its old name), `no` removes it,
+    `test` puts G0's test part. Also in the Retouch window (**e**), and the song's panel says when it has one.
+  - New report line GUITAR ACCOMPANIMENT, `guitarra` in `diagnostico.json`, and its seconds in TIME PER PHASE (inside
+    "rest"). The bass doesn't change.
+
 - **0.9.4** (maintenance: one Tuning Pitch per album; 13-12-2026).
   - Each song's Tuning Pitch was decided on its own: in an album recorded about 30 cents flat, songs measuring -27 or -29
     stayed at 440 and the rest got -30, so the game asked you to retune between songs of the same album. Now the songs of an

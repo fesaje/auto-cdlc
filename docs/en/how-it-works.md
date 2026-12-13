@@ -202,10 +202,12 @@ licence):
 2. it packages the `.psarc` with the same settings as DLC Builder's *Build Release*;
 3. it reopens the package to check what ended up inside (levels, phrases, notes, lyrics).
 
-### Guitar chords (`--guitar chords`, experimental, roadmap G1)
+### Guitar accompaniment (`guitar_accompaniment`, experimental, roadmap G1 and C1)
 
-With `--regenerate … --guitar chords` a Combo guitar arrangement goes into the same `.psarc`, built on the bass XML's
-beats, bars and phrases:
+With `guitar_accompaniment = yes` (or `--guitar accompaniment`, in a batch or with `--regenerate`) a Combo guitar
+arrangement (Rhythm path) goes into the same `.psarc`, built on the bass XML's beats, bars and phrases. Since
+13-12-2026 (roadmap C1) it is presented as an **accompaniment**, not as a transcription of the song's guitar, because
+the bench gets the chord's root right on 82 % of the beats but root and kind only on 42 %:
 
 1. madmom's chord recognizer (CNN features and a CRF; major, minor or no chord) on the song's mix, once per song
    (`acordes.json`); each beat gets the chord that covers most of it.

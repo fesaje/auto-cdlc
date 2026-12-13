@@ -140,8 +140,12 @@ never your user name or folders. It's anonymous and optional: `send_results = no
 good.
 
 ### Guitar?
-Not for now. Separating a guitar from voices and other guitars and transcribing chords (especially
-distorted ones) is much harder than a bass line. It's on the list, but far away.
+Only as an experimental **guitar accompaniment**: with `guitar_accompaniment = yes` each song's `.psarc` also gets a
+rhythm guitar part on the Rhythm path, with the chords madmom hears in the mix and one strum per beat. It is not a
+transcription of the song's guitar: on the bench it gets the chord's root right on 82 % of the beats but the kind
+(major, minor, power chord) only on 42 %, and riffs come out as chords. Transcribing the real guitar (riffs, solos,
+power chords) is much harder than a bass line and waits for an open model that passes the bench. See *Guitar
+accompaniment* in the usage guide; guitarists' opinions are welcome.
 
 ### Mac or Linux?
 No, Windows only for now: Rocksmith 2014, Wwise and the packaging tool are set up for Windows.

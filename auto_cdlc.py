@@ -81,7 +81,9 @@ def texto_fases(f):
     partes += [T(f"pulso {f['pulso']:.0f} s (a la vez que la separación; añade {f['pulso_en_total']:.0f} s)",
                  f"beats {f['pulso']:.0f} s (alongside the separation; adds {f['pulso_en_total']:.0f} s)"),
                f"{T('transcripción', 'transcription')} {f['transcripcion']:.0f} s",
-               f"{T('resto', 'rest')} {f['resto']:.0f} s"]
+               f"{T('resto', 'rest')} {f['resto']:.0f} s"
+               + (T(f" (con la guitarra de acompañamiento, {f['guitarra']:.0f} s)",
+                    f" (with the guitar accompaniment, {f['guitarra']:.0f} s)") if f.get("guitarra") else "")]
     return " | ".join(partes)
 
 
@@ -366,6 +368,7 @@ AFINACIONES = [
 BEAD = "BEAD"
 CINCO_CUERDAS = False      # 5-string bass: BEAD whenever the song goes below E1, no retuning; config.txt: five_string
 VERSION_SIN_BAJO = False   # extra .psarc with the song without bass, to play along with it; config.txt: no_bass_version
+GUITARRA_ACOMP = False     # roadmap C1: guitar accompaniment (G1's chords) in each song's .psarc; config.txt: guitar_accompaniment
 SUFIJO_SIN_BAJO = "_nobass"   # its audio and project in the song's folder: <name>_nobass.ogg / .rs2dlc
 # Índice de púa (contraste agudo ataque/sostenido, dB). Umbral calibrado con canciones conocidas:
 # con púa 'Qué puedo hacer' 10.3 y 'Un buen día' 7.1 (Los Planetas); con dedos 'Me agarraste' 6.3 (Quique González).
@@ -4799,7 +4802,10 @@ def comprobar_guitarra(proyecto_path):
     return problemas
 
 
-# ---------------- guitar chords (roadmap G1, step 1) ----------------
+# ---------------- guitar chords (roadmap G1, step 1; since C1 the "guitar accompaniment") ----------------
+# Roadmap C1 (13-12-2026): after the bench showed that the rules below don't help and the chord kind stays at ~42 %,
+# this is offered as an experimental *guitar accompaniment* (guitar_accompaniment in config.txt, --guitar
+# accompaniment for a batch or with --regenerate; "chords" is the old name), not as a transcription of the guitar.
 # --regenerate "output\..." --guitar chords: madmom's chord recognizer (CNN features + CRF, major/minor, already a
 # dependency) on the song's mix, put on the song's beat grid (the bass XML's beats: one chord per beat, the one that
 # covers most of it), then two rules on top (G1_PARAMS) and real chord shapes, written as the Combo arrangement in the
@@ -5193,8 +5199,8 @@ def analizar_acordes(carpeta, nombre, beats):
     if guardado.get("huella") == huella and guardado.get("segmentos") is not None:
         seg = [(a, b, tuple(e) if e else None) for a, b, e in guardado["segmentos"]]
     else:
-        log(T("  Acordes de la guitarra (madmom, alrededor de un minuto)...",
-              "  Guitar chords (madmom, about a minute)..."))
+        log(T("  Acordes del acompañamiento (madmom, alrededor de un minuto)...",
+              "  Accompaniment chords (madmom, about a minute)..."))
         seg = acordes_madmom_cnn(ogg)
         guardado = {"huella": huella, "segmentos": seg}
     clave_beats = [round(b, 3) for b in beats]
@@ -5231,17 +5237,23 @@ def escribir_xml_guitarra_acordes(xml_bajo, ruta, carpeta, nombre, params=None):
     return {**c1, **c2, "formas": len(formas), "compases": len(compases_t), "saturacion_db": sat}
 
 
-def texto_guitarra_acordes(c):
-    """One line for the report and the regeneration log."""
-    sat = c.get("saturacion_db")
-    return T(f"guitarra (acordes, experimental): {c['acordes']} acordes en {c['tramos']} formas ({c['abiertas']} "
-             f"tríadas abiertas, {c['cejillas']} con cejilla, {c['quintas']} quintas); de {c['madmom']} pulsos con acorde de "
-             f"madmom, {c['quintas_pulsos']} pasan a quinta y {c['notas']} quedan para notas sueltas (sin escribir); "
-             f"saturación de la mezcla {sat} dB",
-             f"guitar (chords, experimental): {c['acordes']} chords in {c['tramos']} shapes ({c['abiertas']} open "
-             f"triads, {c['cejillas']} barre, {c['quintas']} fifths); of {c['madmom']} beats with a madmom chord, "
-             f"{c['quintas_pulsos']} become fifths and {c['notas']} are left to single notes (not written); mix "
-             f"distortion {sat} dB")
+def texto_guitarra_acordes(c, con_nombre=True):
+    """One line for the report and the regeneration log (roadmap C1: it is an accompaniment, not a transcription).
+    con_nombre=False for the report, whose line already says GUITAR ACCOMPANIMENT."""
+    reglas = ""
+    if c.get("quintas_pulsos") or c.get("notas"):      # only when the G1 rules are switched on (G1_PARAMS)
+        reglas = T(f"; de {c['madmom']} pulsos con acorde de madmom, {c['quintas_pulsos']} pasan a quinta y {c['notas']} "
+                   f"quedan para notas sueltas (sin escribir)",
+                   f"; of {c['madmom']} beats with a madmom chord, {c['quintas_pulsos']} become fifths and {c['notas']} "
+                   f"are left to single notes (not written)")
+    return T(("guitarra de acompañamiento " if con_nombre else "sí ") +
+             f"(experimental, camino Rítmica): {c['acordes']} acordes en {c['tramos']} formas "
+             f"({c['abiertas']} abiertas, {c['cejillas']} con cejilla, {c['quintas']} quintas), un rasgueo por tiempo; "
+             f"no es una transcripción de la guitarra de la canción" + reglas,
+             ("guitar accompaniment " if con_nombre else "yes ") +
+             f"(experimental, Rhythm path): {c['acordes']} chords in {c['tramos']} shapes "
+             f"({c['abiertas']} open, {c['cejillas']} barre, {c['quintas']} fifths), one strum per beat; it is not a "
+             f"transcription of the song's guitar" + reglas)
 
 
 def modo_guitarra(carpeta, nombre):
@@ -5264,6 +5276,31 @@ def _anotar_modo_guitarra(carpeta, modo):
         d = {}
     d["modo"] = modo
     ruta.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+
+
+def guitarra_en_tanda(proyecto):
+    """Roadmap C1: in a batch, puts the guitar accompaniment into the song's fresh project when guitar_accompaniment
+    is on, or when the song already had a guitar from an earlier run (it is kept, in its mode). Never stops the
+    song: if madmom fails, the song goes on without guitar. Returns the report line."""
+    carpeta, nombre = proyecto.parent, proyecto.stem
+    antes = modo_guitarra(carpeta, nombre)
+    modo = "chords" if GUITARRA_ACOMP else antes
+    if not modo:
+        DIAG["guitarra"] = None
+        return T("no (actívala con guitar_accompaniment = yes en config.txt, o con --regenerate --guitar accompaniment)",
+                 "no (turn it on with guitar_accompaniment = yes in config.txt, or --regenerate --guitar accompaniment)")
+    log(T("  Guitarra de acompañamiento (experimental)...", "  Guitar accompaniment (experimental)..."))
+    try:
+        with fase("guitarra"):
+            cuenta = poner_guitarra(proyecto, modo=modo)
+    except Exception as ex:
+        DIAG["guitarra"] = {"modo": modo, "error": str(ex)[:300]}
+        log(T(f"  (sin guitarra de acompañamiento: {ex})", f"  (no guitar accompaniment: {ex})"))
+        return T(f"no se pudo hacer: {ex}", f"couldn't be made: {ex}")
+    DIAG["guitarra"] = {"modo": modo, **{k: v for k, v in (cuenta or {}).items() if isinstance(v, (int, float))}}
+    if modo == "test":
+        return T("guitarra de prueba (G0), de una tanda anterior", "test part (G0), from an earlier run")
+    return texto_guitarra_acordes(cuenta, con_nombre=False)
 
 
 # ---------------- no-bass version (roadmap A1) ----------------
@@ -6054,6 +6091,7 @@ def procesar(ruta, salida, forzar):
                           dest / f"{nombre}_preview.ogg", inicio_prev, portada, cuerdas, cents_aplicado,
                           es_pua(pua), tono,
                           xml_simple=xml_simple, xml_letra=xml_letra, velocidad=velocidad)
+        txt_guitarra = guitarra_en_tanda(dest / f"{nombre}.rs2dlc")
         problemas = comprobar_dlc_builder(dest / f"{nombre}.rs2dlc")
         proyecto_sb = escribir_proyecto_sin_bajo(dest / f"{nombre}.rs2dlc") if ogg_sin_bajo.exists() else None
         guardar_analisis(dest, {
@@ -6186,6 +6224,7 @@ def procesar(ruta, salida, forzar):
                + T("ARREGLO SIMPLIFICADO", "SIMPLIFIED ARRANGEMENT") + f": {txt_simple}\n"
                + T("SEPARACIÓN DEL BAJO", "BASS SEPARATION") + f": {texto_separacion()}\n"
                + T("VERSIÓN SIN BAJO", "NO-BASS VERSION") + f": {texto_sin_bajo(proyecto_sb, psarcs_sb, error_sb)}\n"
+               + T("GUITARRA DE ACOMPAÑAMIENTO", "GUITAR ACCOMPANIMENT") + f": {txt_guitarra}\n"
                + T("LETRA", "LYRICS") + f": {txt_letra}\n"
                + T("TÉCNICAS", "TECHNIQUES") + f": {texto_tecnicas(DIAG.get('tecnicas'))}\n"
                + T("NOTAS MUERTAS", "DEAD NOTES") + f": {texto_muertas(DIAG.get('muertas'))}\n"
@@ -6237,6 +6276,8 @@ def procesar(ruta, salida, forzar):
     extra += " | psarc OK" if psarcs else (T(" | sin psarc: ", " | no psarc: ") + f"{error_psarc}" if COMPILAR else "")
     if psarcs_sb:
         extra += T(" | + versión sin bajo", " | + no-bass version")
+    if (DIAG.get("guitarra") or {}).get("acordes"):
+        extra += T(" | + guitarra de acompañamiento", " | + guitar accompaniment")
     if motivos:
         nivel = {"media": T("media", "medium"), "baja": T("baja", "low")}[DIAG["fiabilidad"]["nivel"]]
         extra += T(f" | fiabilidad {nivel}: ", f" | {nivel} reliability: ") + ", ".join(motivos)
@@ -6900,6 +6941,7 @@ class Registro:
                               f"wwise={WWISE or 'automático'} | partir_repetidas={'si' if PARTIR_REPETIDAS else 'no'} | ataques={DETECTOR_ATAQUES} | digitacion={DIGITACION} "
                               f"({UMBRAL_REATAQUE_DB} dB) | tono_crepe={'si' if TONO_CREPE else 'no'} | tono_bajo={TONO_MODO} | velocidad_scroll={('auto ' if VELOCIDAD_AUTO else '') + str(VELOCIDAD_SCROLL)} | letra={'si' if LETRA else 'no'} | arreglo_simple={NOMBRES_SIMPLE.get(ARREGLO_SIMPLE, 'no')}"
                               f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'} | version_sin_bajo={'si' if VERSION_SIN_BAJO else 'no'}"
+                              f" | guitarra_acomp={'si' if GUITARRA_ACOMP else 'no'}"
                               f" | separacion={'auto' if SEPARACION_AUTO else Path(MODELO_BAJO).stem}"
                               f" | cuantizacion={CUANTIZACION} | tecnicas={TECNICAS_MODO} | muertas={MUERTAS_MODO} | duraciones={DURACIONES_MODO} | secciones={SECCIONES_MODO} | dd={DD_GRADO}\n")
         except Exception:
@@ -7233,6 +7275,9 @@ def planificar(archivos, salida, forzar, preguntar):
     log(T("Separación del bajo: ", "Bass separation: ")
         + (T("completa (MDX y Demucs)", "full (MDX and Demucs)") if SEPARACION_AUTO
            else "Demucs" if MODELO_BAJO == MODELOS_SEPARACION["demucs"] else T("rápida (solo MDX)", "fast (MDX only)")))
+    if GUITARRA_ACOMP:
+        log(T("Guitarra de acompañamiento (experimental): sí, un minuto más por canción",
+              "Guitar accompaniment (experimental): yes, about a minute more per song"))
     if ENVIOS_URL:
         log(T("Envío de resultados: ", "Sending results: ") + (T("sí", "yes") if ENVIAR else "no"))
     for k in orden:
@@ -7573,10 +7618,13 @@ def main():
                    help="note durations: each note up to the next (off) or cut where the bass loudness falls (on; see "
                         "durations in config.txt). With --regenerate it changes them without analysing again (songs "
                         "processed with 0.9.2 or later)")
-    g.add_argument("--guitar", choices=["chords", "test", "no"],
-                   help="with --regenerate: add a guitar part (Combo) to the song's .psarc: 'chords', the chords of the "
-                        "mix (madmom, with fifths and the beats left to single notes; experimental, roadmap G1), "
-                        "'test', a hand-made test part on the song's own bars (roadmap G0), or 'no' to remove it")
+    g.add_argument("--guitar", choices=["accompaniment", "chords", "test", "no"],
+                   help="guitar accompaniment (experimental, roadmap C1): a rhythm guitar part (Combo, Rhythm path) in "
+                        "the song's .psarc with the chords madmom hears in the mix, one strum per beat; not a "
+                        "transcription of the song's guitar. For a batch: 'accompaniment' or 'no' (see "
+                        "guitar_accompaniment in config.txt). With --regenerate: 'accompaniment' adds it, 'no' removes "
+                        "it and 'test' puts the hand-made test part (roadmap G0). 'chords' is the old name of "
+                        "'accompaniment'")
     g.add_argument("--sections", choices=["auto", "fixed", "named"],
                    help="named sections (intro, verse, chorus...) and the preview at the chorus (see sections in config.txt)")
     g.add_argument("--dd", choices=["auto", "notes", "hand", "riff"],
@@ -7627,6 +7675,8 @@ def main():
     global CENTS_DISCO
     CENTS_DISCO = si("album_cents")
     VERSION_SIN_BAJO = conf.get("no_bass_version", "no").strip().lower() not in no
+    global GUITARRA_ACOMP
+    GUITARRA_ACOMP = conf.get("guitar_accompaniment", "no").strip().lower() not in no
     global DIGITACION
     DIGITACION = conf.get("fingering", "auto").strip().lower()
     if DIGITACION not in ("classic", "hand"):
@@ -7705,6 +7755,12 @@ def main():
             CONF_ENVIO = "si" if a.send == "yes" else "no"
         if a.no_bass_version:
             VERSION_SIN_BAJO = a.no_bass_version == "yes"
+        if a.guitar == "test":
+            log(T("--guitar test solo vale con --regenerate (la guitarra de prueba de G0)",
+                  "--guitar test only works with --regenerate (G0's test part)"))
+            sys.exit(2)
+        if a.guitar:
+            GUITARRA_ACOMP = a.guitar != "no"
         if a.onset_detector:
             DETECTOR_ATAQUES = DETECTOR_POR_DEFECTO if a.onset_detector == "auto" else a.onset_detector
         if a.separation:
@@ -7773,7 +7829,7 @@ def main():
                                               (MUERTAS_POR_DEFECTO if a.mutes == "auto" else a.mutes),
                                               duraciones=None if a.durations is None else
                                               (DURACIONES_POR_DEFECTO if a.durations == "auto" else a.durations),
-                                              guitarra=a.guitar)
+                                              guitarra="chords" if a.guitar == "accompaniment" else a.guitar)
             if cambios:
                 log("  " + "; ".join(cambios))
             for r in rutas:
@@ -8200,8 +8256,9 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                                                                 [needs analisis.json and duraciones.json]
       sin_bajo:   True / False: add or remove the no-bass version (adding it separates the song again
                   when it has no _nobass.ogg). None: keep it as it is (and rebuild it along with the song)
-      guitarra:   "chords": add the guitar chords (G1: madmom on the mix, fifths, beats left to single notes; madmom
-                  runs once and is kept in acordes.json); "test": the hand-made test part (G0); "no": remove it;
+      guitarra:   "accompaniment" (or "chords", its old name): add the guitar accompaniment (C1: G1's chords, madmom
+                  on the mix; madmom runs once and is kept in acordes.json); "test": the hand-made test part (G0);
+                  "no": remove it;
                   None: keep it as it is (it is rewritten from the bass XML, so it follows the song's bars)
       correcciones: the tab viewer's corrections (see aplicar_correcciones), saved in analisis.json; {} removes
                   them. Saved corrections not applied yet are applied by any regeneration  [needs analisis.json]
@@ -8388,7 +8445,9 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                 an["velocidad"] = velocidad
             an["pua"] = pua
             guardar_analisis(carpeta, an)
-    # G0 / G1: the guitar, rewritten after the bass (the bass project may have been written from scratch)
+    # G0 / G1 / C1: the guitar, rewritten after the bass (the bass project may have been written from scratch)
+    if guitarra == "accompaniment":          # C1's name for G1's chords
+        guitarra = "chords"
     modo_g = modo_guitarra(carpeta, nombre)
     if guitarra == "no" and modo_g:
         poner_guitarra(info["proyecto"], quitar=True)
@@ -8397,8 +8456,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         try:
             cuenta = poner_guitarra(info["proyecto"], modo="chords")
         except Exception as ex:
-            return [], T(f"no se pudieron sacar los acordes de la guitarra: {ex}",
-                         f"couldn't get the guitar chords: {ex}"), cambios
+            return [], T(f"no se pudo hacer la guitarra de acompañamiento: {ex}",
+                         f"couldn't make the guitar accompaniment: {ex}"), cambios
         if guitarra == "chords":
             cambios.append(texto_guitarra_acordes(cuenta))
     elif guitarra == "test" or (modo_g == "test" and guitarra != "no"):
