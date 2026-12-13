@@ -15,7 +15,8 @@ files: code, configuration, README and installers.
     with its tuning in words. Songs without the value ("?") now stay at the end of the list in both directions, in every
     column.
   - Batch tab: processed songs show their tuning in the tree (the batch's own songs as they finish), the summary says how
-    many different tunings the ticked songs have, and **By tuning** (key a) groups the tree by tuning, runs the batch in
+    many different tunings the ticked songs have (tunings 10 cents or less apart count as one, shown as `E -30 to -38¢`),
+    and **By tuning** (key a) groups the tree by tuning, runs the batch in
     that order and makes **Show in Songs** sort by tuning, so the songs that share a tuning can be played one after another.
   - The tuning is read from what each song's folder already has (`analisis.json`, else the bass XML, else
     `diagnostico.json`), without analysing anything; songs with none of them show "?". New automatic check

@@ -266,7 +266,8 @@ doing (checking for a new version, opening), and once open a line at the bottom 
   **Only ticked** (key m) hides the unticked ones; while a batch runs, only its songs are shown. A ticked song that was already processed is done again.
   Processed songs show their tuning next to them (the batch's own songs get it when they finish), and the
   summary at the bottom says how many different tunings the ticked songs have (`3 different tunings: E 4,
-  Drop D 2, Eb 1`). **By tuning** (key a) groups the list by tuning (highest first; new songs, with no tuning
+  Drop D 2, Eb 1`); tunings only 10 cents or less apart count as one (`E -30 to -38¢`), since nobody retunes for
+  so little. **By tuning** (key a) groups the list by tuning (highest first; new songs, with no tuning
   yet, under **?**), the batch runs in that order and **Show in Songs** sorts them the same way: so you play the
   songs that share a tuning one after another without retuning. Choose the options on the
   right, check the summary at the bottom and press **Start**: the right side then shows the progress, and

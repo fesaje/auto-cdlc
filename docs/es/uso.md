@@ -271,7 +271,8 @@ está haciendo (buscar versión nueva, abrir), y ya abierta, una línea abajo en
   artista, álbum o título, y **Solo marcadas** (tecla m) esconde las no marcadas; mientras corre una tanda
   solo se ven las suyas. Una canción ya procesada que marques se repite. Las ya procesadas llevan su
   afinación al lado (la toman al terminar las que hace la tanda), y el resumen de abajo dice cuántas
-  afinaciones distintas hay entre las marcadas (`3 afinaciones distintas: E 4, Drop D 2, Eb 1`). **Por
+  afinaciones distintas hay entre las marcadas (`3 afinaciones distintas: E 4, Drop D 2, Eb 1`); las que solo se
+  separan 10 cents o menos cuentan como una (`E -30 a -38¢`), porque no se reafina por tan poco. **Por
   afinación** (tecla a) agrupa la lista por afinación (de la más aguda a la más grave; las nuevas, sin
   afinación todavía, en **?**), la tanda se procesa en ese orden y **Ver en Canciones** las ordena igual: así
   tocas seguidas las de la misma afinación sin reafinar entre canciones.

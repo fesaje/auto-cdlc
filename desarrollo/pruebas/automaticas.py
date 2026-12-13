@@ -291,6 +291,17 @@ def prueba_afinacion_de_la_carpeta():
     txt, n = c.texto_afinaciones([afins[0], afins[0], afins[2], None])
     c.IDIOMA = "en"
     assert (txt, n) == ("2 afinaciones distintas: E 2, Eb 1", 2), (txt, n)
+    # tunings within 10 cents of their group's highest count as one (no retuning between them)
+    e = []
+    for cents in (-30, -30, -31, -33, -38, -43, 0, 8):
+        (d / "analisis.json").write_text(json.dumps({"cuerdas": [28, 33, 38, 43], "cents": cents}), encoding="utf-8")
+        e.append(c.afinacion_cancion(d))
+    c.IDIOMA = "es"
+    grupos = [g["corta"] for g in c.agrupar_afinaciones(e + [None])[:-1]]
+    txt, n = c.texto_afinaciones(e + [None])
+    c.IDIOMA = "en"
+    assert grupos == ["E -30 a -38¢"] * 5 + ["E -43¢", "E +8 a 0¢", "E +8 a 0¢"], grupos
+    assert (txt, n) == ("3 afinaciones distintas: E +8 a 0¢ 2, E -30 a -38¢ 5, E -43¢ 1", 3), (txt, n)
     shutil.rmtree(d.parent, ignore_errors=True)
 
 

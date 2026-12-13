@@ -15,7 +15,8 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     busca y el panel de la canción empieza con su afinación en palabras. Las canciones sin el dato ("?") quedan ahora al final
     de la lista en los dos sentidos, en cualquier columna.
   - Pestaña Tanda: las canciones procesadas llevan su afinación en el árbol (las de la propia tanda, al terminar), el resumen
-    dice cuántas afinaciones distintas tienen las marcadas, y **Por afinación** (tecla a) agrupa el árbol por afinación,
+    dice cuántas afinaciones distintas tienen las marcadas (las que se separan 10 cents o menos cuentan como una, `E -30 a
+    -38¢`), y **Por afinación** (tecla a) agrupa el árbol por afinación,
     procesa la tanda en ese orden y hace que **Ver en Canciones** ordene por afinación, para tocar seguidas las que la
     comparten.
   - La afinación se lee de lo que ya hay en la carpeta de cada canción (`analisis.json`, si no el XML del bajo, si no

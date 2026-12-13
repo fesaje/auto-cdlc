@@ -503,13 +503,54 @@ def afinacion_cancion(carpeta, analisis=None, diag=None):
             "orden": round(-(sum(cuerdas) + 4 * cents / 100), 2)}
 
 
-def texto_afinaciones(afins):
-    """'3 tunings: E 4, Drop D 2, Eb 1' for a list of afinacion_cancion results (None = unknown, counted apart),
-    in sort order. ("", 0) if none is known; also returns how many different tunings there are."""
-    cuenta = {}
+MARGEN_CENTS = 10   # D8: tunings this close in cents count as one (no one retunes the bass for 3 cents)
+
+
+def _rango_cents(base, hi, lo):
+    if hi == lo:
+        return base + (f" {hi:+d}¢" if hi else "")
+    fmt = lambda x: f"{x:+d}" if x else "0"
+    return f"{base} {fmt(hi)} " + T("a", "to") + f" {fmt(lo)}¢"
+
+
+def agrupar_afinaciones(afins, margen=MARGEN_CENTS):
+    """Groups of tunings you play without retuning (D8): the same strings and cents within `margen` of the group's
+    highest one (from the highest down, so a group spans at most `margen` cents). Returns, aligned with `afins`
+    (afinacion_cancion results; None stays None), dicts with orden (the group's highest tuning), corta ("E -30 a -38¢")
+    and larga (with the tuning's full name)."""
+    por_cuerdas = {}
     for a in afins:
         if a:
-            k = (a["orden"], a["corta"])
+            por_cuerdas.setdefault(tuple(a["cuerdas"]), set()).add(a["cents"])
+    grupo_de = {}
+    for cuerdas, centss in por_cuerdas.items():
+        grupo = None
+        for cents in sorted(centss, reverse=True):
+            if grupo is None or grupo[0] - cents > margen:
+                grupo = [cents, cents]
+            grupo[1] = cents
+            grupo_de[(cuerdas, cents)] = grupo
+    salida = []
+    for a in afins:
+        if not a:
+            salida.append(None)
+            continue
+        hi, lo = grupo_de[(tuple(a["cuerdas"]), a["cents"])]
+        larga_base = afin_txt(a["nombre"]) if a["nombre"] else a["base"]
+        salida.append({"orden": round(-(sum(a["cuerdas"]) + 4 * hi / 100), 2),
+                       "corta": _rango_cents(a["base"], hi, lo), "larga": _rango_cents(larga_base, hi, lo)})
+    return salida
+
+
+def texto_afinaciones(afins, grupos=None):
+    """'3 tunings: E 4, Drop D 2, Eb 1' for a list of afinacion_cancion results (None = unknown, counted apart),
+    in sort order, counting as one the tunings within MARGEN_CENTS (agrupar_afinaciones; `grupos` if already
+    computed). ("", 0) if none is known; also returns how many different tunings there are."""
+    grupos = agrupar_afinaciones(afins) if grupos is None else grupos
+    cuenta = {}
+    for a, g in zip(afins, grupos):
+        if a and g:
+            k = (g["orden"], g["corta"])
             cuenta[k] = cuenta.get(k, 0) + 1
     if not cuenta:
         return "", 0

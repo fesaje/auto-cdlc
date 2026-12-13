@@ -881,8 +881,9 @@ class AutoCdlc(App):
             arbol.show_root = False
             grupos = {}
             if self.por_afinacion:       # D8: tuning > artist > song, highest tuning first, "?" (not processed) last
+                self.grupos_afin()
                 for it in sorted(self.visibles(), key=self.clave_afinacion):
-                    grupos.setdefault(self.nombre_grupo_afin(it["afin"]), {}).setdefault(it["artista"], []).append(it)
+                    grupos.setdefault(self.nombre_grupo_afin(it), {}).setdefault(it["artista"], []).append(it)
             else:
                 for it in sorted(self.visibles(), key=lambda x: (normal(x["artista"]), normal(x["album"]), normal(x["titulo"]))):
                     grupos.setdefault(it["artista"], {}).setdefault(it["album"], []).append(it)
@@ -902,7 +903,9 @@ class AutoCdlc(App):
                 it = d["item"]
                 est = it["resultado"] or ("[dim]" + T(*ESTADOS[it["estado"]]) + "[/dim]")
                 dur = f"  [dim]{int(it['dur'] // 60)}:{int(it['dur'] % 60):02d}[/dim]" if it["dur"] else ""
-                afin = f"  [cyan]{escape(it['afin']['corta'])}[/cyan]" if it.get("afin") and not self.por_afinacion else ""
+                # in a tuning group the song shows its own cents only when the group spans several
+                afin = f"  [cyan]{escape(it['afin']['corta'])}[/cyan]" if it.get("afin") and (
+                    not self.por_afinacion or (it.get("grupo_afin") or {}).get("corta") != it["afin"]["corta"]) else ""
                 nodo.set_label(f"{caja(it['marcada'])}{escape(it['titulo'])}  {est}{afin}{dur}")
             elif "grupo" in d:
                 ms = [i["marcada"] for i in d["grupo"]]
@@ -913,17 +916,22 @@ class AutoCdlc(App):
         pintar(arbol.root)
         self.actualizar_resumen()
 
+    def grupos_afin(self):
+        """D8: each song's tuning group (it["grupo_afin"]): the same tuning within MARGEN_CENTS counts as one, worked
+        out over all the songs in input so the tree, the summary and the batch order agree."""
+        for it, g in zip(self.items, c.agrupar_afinaciones([i.get("afin") for i in self.items])):
+            it["grupo_afin"] = g
+
     @staticmethod
     def clave_afinacion(it):
-        a = it.get("afin")
-        return (a is None, a["orden"] if a else 0, a["corta"] if a else "",
+        a, g = it.get("afin"), it.get("grupo_afin")
+        return (a is None or g is None, g["orden"] if g else 0, g["corta"] if g else "", a["orden"] if a else 0,
                 normal(it["artista"]), normal(it["album"]), normal(it["titulo"]))
 
     @staticmethod
-    def nombre_grupo_afin(afin):
-        if afin:
-            return c.afin_txt(afin["nombre"]) + (f" {afin['cents']:+d}¢" if afin["cents"] else "") \
-                if afin["nombre"] else afin["corta"]
+    def nombre_grupo_afin(it):
+        if it.get("afin") and it.get("grupo_afin"):
+            return it["grupo_afin"]["larga"]
         return T("? (sin procesar todavía o de una versión antigua)", "? (not processed yet, or from an old version)")
 
     def action_por_afinacion(self):
@@ -939,7 +947,8 @@ class AutoCdlc(App):
 
     def texto_afin_tanda(self, items):
         """Summary line about the tunings of these songs (D8): how many different ones, and how to group them."""
-        txt, n = c.texto_afinaciones([i.get("afin") for i in items])
+        self.grupos_afin()
+        txt, n = c.texto_afinaciones([i.get("afin") for i in items], [i.get("grupo_afin") for i in items])
         if not txt:
             return ""
         sin = sum(1 for i in items if not i.get("afin"))
@@ -1079,6 +1088,7 @@ class AutoCdlc(App):
             self.notify(T("No hay canciones marcadas", "No songs ticked"), severity="warning")
             return
         if self.por_afinacion:                   # D8: processed in the tree's order, tuning by tuning
+            self.grupos_afin()
             marcadas.sort(key=self.clave_afinacion)
         orden = [sys.executable, str(c.AQUI / "auto_cdlc.py"), "--no-questions", "--no-update",
                  *[str(i["ruta"]) for i in marcadas]]
