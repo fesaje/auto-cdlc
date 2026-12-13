@@ -143,7 +143,8 @@ def sin_canciones(x):
     """A result without anything song by song (rule 6): lists of rows with a 'song' and keys that hold songs are dropped."""
     if isinstance(x, dict):
         return {k: sin_canciones(v) for k, v in x.items()
-                if not (k == "songs" or k.endswith("_songs") or k in ("per_song", "gate_songs"))
+                if not ((k == "songs" or k.endswith("_songs") or k in ("per_song", "gate_songs"))
+                        and isinstance(v, (list, dict)))     # a count of songs ("songs": 47) stays
                 and not (isinstance(v, list) and v and all(isinstance(e, dict) and "song" in e for e in v))}
     if isinstance(x, list):
         return [sin_canciones(e) for e in x]
@@ -1535,7 +1536,7 @@ def motivo_ausente(ref, salida):
 
 DIAG_CLAVES = ("afinacion", "transcripcion", "sonoridad", "fiabilidad", "cuantizacion", "beats", "compases_dudosos",
                "jugabilidad", "pua", "tiempos_s", "modelo_separacion", "separacion_auto", "frases", "dificultad",
-               "muertas", "duraciones", "fases_s", "gpu")
+               "muertas", "duraciones", "fases_s", "gpu", "demucs_semilla")
 
 
 FASES_A5 = ("separacion_mdx", "separacion_demucs", "pulso_en_total", "transcripcion", "resto")

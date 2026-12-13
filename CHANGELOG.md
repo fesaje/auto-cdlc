@@ -31,6 +31,8 @@ files: code, configuration, README and installers.
     `sections`, `fingering`, `guitar`) take `--set` too and show the validation set only as totals, on screen and in
     their result files, unless `--show-validation`. `chords` and `chordrules --source other` use the stems the run kept
     instead of separating again. New command `same` compares two runs of the same songs (stems and notes).
+    After the first measurement (13-12-2026): the validation result keeps its number of songs, and each song's result
+    records the Demucs seed.
 
 - **Unreleased** (roadmap 1.0, G1 step 1: chords; 12-12-2026):
   - G1: **guitar chords**, experimental and only on request: `--regenerate "output\…" --guitar chords` writes the

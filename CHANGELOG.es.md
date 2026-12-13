@@ -32,7 +32,8 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     `techniques`, `sections`, `fingering`, `guitar`) aceptan también `--set` y enseñan la validación solo en totales, en
     pantalla y en sus archivos de resultados, salvo con `--show-validation`. `chords` y `chordrules --source other` usan
     los stems que guardó la medida en vez de volver a separar. Comando nuevo `same`: compara dos pasadas de las mismas
-    canciones (stems y notas).
+    canciones (stems y notas). Tras la primera medida (13-12-2026): el resultado de validación conserva su número de
+    canciones, y el resultado de cada canción guarda la semilla de Demucs.
 
 - **Sin publicar** (roadmap 1.0, G1 paso 1: acordes; 12-12-2026):
   - G1: **acordes de la guitarra**, experimental y solo si se pide: `--regenerate "output\…" --guitar chords` escribe los

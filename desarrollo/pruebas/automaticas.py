@@ -229,12 +229,12 @@ def prueba_semilla_demucs():
 def prueba_banco_validacion_solo_totales():
     """Banco 2 (rule 6): a validation result loses everything song by song, and the screen filter leaves out the lines that
     name a validation song."""
-    res = {"label": "x", "total": {"score": 70.0}, "songs": [{"song": "A - B", "score": 1}],
+    res = {"label": "x", "total": {"score": 70.0, "songs": 47}, "songs": [{"song": "A - B", "score": 1}],
            "variants": [{"variant": "v", "total": {"score": 1}, "songs": [{"song": "A - B"}]}],
            "classic_songs": {"A - B": 0.5}, "gate_songs": ["A - B"]}
     limpio = b.sin_canciones(res)
     assert "A - B" not in json.dumps(limpio), limpio
-    assert limpio["total"] == {"score": 70.0} and limpio["variants"][0]["total"] == {"score": 1}
+    assert limpio["total"] == {"score": 70.0, "songs": 47} and limpio["variants"][0]["total"] == {"score": 1}
     salida = io.StringIO()
     f = b.SoloTotales(salida, ["Muse - Hysteria"])
     f.write("TOTAL score 70\n  Muse - Hysteria   71.2\nlast")
