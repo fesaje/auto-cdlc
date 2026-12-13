@@ -24,6 +24,12 @@ wwise =
 # Below it, 440 is kept so you don't have to retune for every song. 100 cents = 1 semitone.
 cents_threshold = 30
 
+# Same Tuning Pitch for the songs of an album that measure alike (within 10 cents of the album's
+# median): they take the album's median if it reaches the threshold above, and 440 if not, so you
+# don't retune between songs of the same album. Applied after each batch and when retouching a song;
+# to even out songs already done: process.bat --album-cents. yes / no
+album_cents = yes
+
 # Dynamic difficulty (DD), which levels up as you play well:
 #   own        = up to 10 levels per phrase, like official songs: it starts with one note every two
 #                bars and adds more (bar, half bar, beat, eighth, complete; each step first in the odd

@@ -25,6 +25,12 @@ wwise =
 # Por debajo se deja en 440 y no tienes que reafinar en cada canción. 100 cents = 1 semitono.
 cents_threshold = 30
 
+# Mismo Tuning Pitch para las canciones de un disco que miden parecido (a 10 cents o menos de la
+# mediana del disco): toman la mediana del disco si llega al umbral de arriba y 440 si no, para no
+# reafinar entre canciones del mismo disco. Se aplica al acabar cada tanda y al retocar una canción;
+# para igualar las ya hechas: process.bat --album-cents. yes / no
+album_cents = yes
+
 # Dificultad dinámica (DD), la que va subiendo de nivel según tocas bien:
 #   own        = hasta 10 niveles por frase, como en las canciones oficiales: se empieza con una nota
 #                cada dos compases y se van añadiendo (compás, medio compás, tiempo, corchea, completa;

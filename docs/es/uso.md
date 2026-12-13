@@ -88,6 +88,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `online` | `yes` / `no` | Con `no` no se conecta a internet: sin carátulas, tonos oficiales, letra ni actualizaciones. |
 | `wwise` | ruta | Carpeta de Wwise o ruta de `WwiseConsole.exe`, solo si no lo encuentra solo (mira Program Files y `WWISEROOT`). |
 | `cents_threshold` | número (30) | Desvío mínimo de la grabación respecto a La = 440 para cambiar el *Tuning Pitch*. |
+| `album_cents` | `yes` / `no` | Mismo *Tuning Pitch* para las canciones de un disco que miden parecido (a 10 cents o menos de su mediana). |
 | `difficulty` | `own` (propia) / `dlcbuilder` / `none` (ninguna) | Tipo de dificultad dinámica (ver abajo). |
 | `start_difficulty` | 0–95 | % de notas con que empieza cada frase. Se pregunta en cada tanda. |
 | `dd` | `auto` / `notes` / `hand` / `riff` | Cómo se gradúan los niveles de `difficulty = own`. `auto` (por defecto): `hand` desde la 0.9.1. `notes`: solo por el pulso, como hasta la 0.9.0. `hand`: los mismos pasos, pero las notas que hacen saltar la mano, cambiar de cuerda o van rápidas esperan a los niveles difíciles; los fáciles se quedan con los tiempos fuertes y la mano quieta. `riff` (en pruebas, desde la 0.9.1): los niveles fáciles se quedan con el ritmo que se repite en el riff, también fuera de tiempo, y cada nivel tiene más o menos las notas de las canciones oficiales. Las canciones hechas antes de la 0.9.1 siguen con `notes` al regenerarlas; para cambiar una sin volver a analizarla: `process.bat --regenerate "output\Artista - Título" --dd hand` (y `--dd notes` para volver). La tecla **l** del visor enseña cada nivel. También `--dd`. |
@@ -211,7 +212,13 @@ Nunca se envían el audio ni la letra, y las rutas de tu ordenador se quitan ant
 - **Bajo de 5 cuerdas**: con `five_string = yes`, toda canción que baje de Mi sale en BEAD, que tocas en tus
   cuerdas B, E, A y D sin reafinar.
 - **Referencia de afinación de la grabación**: muchos discos no están a La = 440 Hz. Si el desvío es
-  grande (`cents_threshold`), se pone como *Tuning Pitch*.
+  grande (`cents_threshold`), se pone como *Tuning Pitch*. Las canciones de un mismo disco que miden parecido
+  (a 10 cents o menos de la mediana del disco) llevan todas el mismo: la mediana del disco si llega al umbral y
+  440 si no, para no reafinar entre canciones del mismo disco (`album_cents = yes`, por defecto). Se aplica al
+  terminar cada tanda, también a las canciones del disco hechas antes, y al retocar una canción. Para igualar de
+  una vez lo que ya tienes: `process.bat --album-cents` (solo reescribe el Tuning Pitch y vuelve a crear el
+  `.psarc` de las que cambian, sin analizar; dice qué canciones cambia). Si tenías el `.psarc` antiguo en la
+  carpeta `dlc` del juego, se sustituye por el nuevo, que se llama igual.
 - **Púa o dedos**, por el "clic" del ataque. Se puede fijar por disco.
 - **Compás**: 4/4 o 3/4 (también 6/8), con compases sueltos de 2 a 6 tiempos. El informe da el minuto
   de cada compás irregular.

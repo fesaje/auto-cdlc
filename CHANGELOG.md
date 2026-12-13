@@ -7,6 +7,17 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **Unreleased** (maintenance: one Tuning Pitch per album; 13-12-2026).
+  - Each song's Tuning Pitch was decided on its own: in an album recorded about 30 cents flat, songs measuring -27 or -29
+    stayed at 440 and the rest got -30, so the game asked you to retune between songs of the same album. Now the songs of an
+    album that measure within 10 cents of its median all get the same one: the median if it reaches `cents_threshold`, 440
+    if not. A song that measures unlike its album keeps its own. The notes don't change (each song's own measure was
+    already used to recognise them).
+  - Applied after each batch (also to the album's songs from earlier batches) and when retouching a song. `process.bat
+    --album-cents` evens out everything already in `output` at once (or only the folders given): it rewrites only the Tuning
+    Pitch, without analysing, rebuilds those songs' `.psarc` and says which songs it changed. New `config.txt` key
+    `album_cents` (yes by default; also in Settings). New automatic check `cents_del_disco`.
+
 - **Unreleased** (roadmap 1.0, phase B3: maintenance D8, tuning visible and sortable; 13-12-2026). Interface only: the
   detection doesn't change.
   - Songs tab: the **Tuning** column uses the game's short names (E, Eb, Drop D, D, Drop C#, C#, BEAD…) with the cents when

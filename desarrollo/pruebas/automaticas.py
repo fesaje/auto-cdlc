@@ -305,6 +305,72 @@ def prueba_afinacion_de_la_carpeta():
     shutil.rmtree(d.parent, ignore_errors=True)
 
 
+def prueba_cents_del_disco():
+    """album_cents: the songs of an album that measure within 10 cents of its median take one Tuning Pitch (the median
+    if it reaches the threshold, 440 if not), written in analisis.json, the XML, the project and diagnostico.json;
+    a song that measures unlike the album keeps its own; an album below the threshold stays at 440."""
+    import re
+    base = Path(tempfile.mkdtemp(prefix="auto-cdlc-disco-")) / "output"
+    base.mkdir()
+    molde = cancion_de_prueba()
+    canciones = {"Sexy Zebras - A": ("Bravo", -38, -38.2), "Sexy Zebras - B": ("Bravo", -29, 0),
+                 "Sexy Zebras - C": ("Bravo", -31, -31), "Sexy Zebras - D": ("Bravo", -27, 0),
+                 "Sexy Zebras - E": ("Bravo", -30, -30.2), "Sexy Zebras - F": ("Bravo", -60, -60),
+                 "Sexy Zebras - G": ("Otro", -20, 0), "Sexy Zebras - H": ("Otro", -25, 0)}
+    for carpeta, (album, medido, escrito) in canciones.items():
+        d = base / carpeta
+        shutil.copytree(molde, d)
+        an = json.loads((d / "analisis.json").read_text(encoding="utf-8"))
+        an["meta"].update({"artista": "Sexy Zebras", "album": album})
+        an["cents"] = escrito
+        (d / "analisis.json").write_text(json.dumps(an), encoding="utf-8")
+        diag = json.loads((d / "diagnostico.json").read_text(encoding="utf-8"))
+        diag.setdefault("transcripcion", {})["cents"] = medido
+        diag.setdefault("resultado", {})["cents_aplicados"] = escrito
+        (d / "diagnostico.json").write_text(json.dumps(diag), encoding="utf-8")
+    assert c.cents_del_disco(base / "Sexy Zebras - B") == {"objetivo": -30.0, "mediana": -30.0, "canciones": 5}
+    assert c.cents_del_disco(base / "Sexy Zebras - F") is None          # 30 cents from the album: keeps its own
+    assert c.cents_del_disco(base / "Sexy Zebras - G")["objetivo"] == 0.0
+    with contextlib.redirect_stdout(io.StringIO()):
+        hechos = c.igualar_cents_discos(base, None, compilar=False)
+    assert sorted(d.name for d, _, _ in hechos) == ["Sexy Zebras - A", "Sexy Zebras - B", "Sexy Zebras - C",
+                                                    "Sexy Zebras - D"], hechos
+    tp = round(440 * 2 ** (-30 / 1200), 2)
+    for carpeta, (_, _, escrito) in canciones.items():
+        d = base / carpeta
+        quiere = -30.0 if carpeta[-1] in "ABCD" else escrito       # E (-30.2) is close enough: left alone
+        an = json.loads((d / "analisis.json").read_text(encoding="utf-8"))
+        assert an["cents"] == quiere, (carpeta, an["cents"])
+        if carpeta[-1] in "ABCD":         # rewritten (the others' fixture XML was never written with their cents)
+            xml = (d / f"{NOMBRE}_bass_RS2.xml").read_text(encoding="utf-8")
+            assert re.search(r"<centOffset>(-?\d+)</centOffset>", xml).group(1) == "-30", carpeta
+        diag = json.loads((d / "diagnostico.json").read_text(encoding="utf-8"))
+        assert diag["resultado"]["cents_aplicados"] == quiere, carpeta
+        assert c.afinacion_cancion(d)["cents"] == round(quiere)
+        if carpeta[-1] in "ABCD":
+            proy = json.loads((d / f"{NOMBRE}.rs2dlc").read_text(encoding="utf-8"))
+            tps = [a["Fields"][0].get("TuningPitch") for a in proy["Arrangements"] if a["Case"] == "Instrumental"]
+            assert tps and all(t == tp for t in tps), (carpeta, tps)
+    # a second pass changes nothing; a retouch of a song that lost the album's value gets it back (album_cents on)
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert c.igualar_cents_discos(base, None, compilar=False) == []
+    d = base / "Sexy Zebras - B"
+    an = json.loads((d / "analisis.json").read_text(encoding="utf-8"))
+    an["cents"] = 0
+    (d / "analisis.json").write_text(json.dumps(an), encoding="utf-8")
+    guardado, c.CENTS_DISCO = c.CENTS_DISCO, False
+    try:
+        regenerar(d, correcciones={})
+        assert json.loads((d / "analisis.json").read_text(encoding="utf-8"))["cents"] == 0      # off: untouched
+        c.CENTS_DISCO = True
+        hechos = regenerar(d)
+        assert json.loads((d / "analisis.json").read_text(encoding="utf-8"))["cents"] == -30.0, hechos
+    finally:
+        c.CENTS_DISCO = guardado
+    shutil.rmtree(base.parent, ignore_errors=True)
+    shutil.rmtree(molde.parent, ignore_errors=True)
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""

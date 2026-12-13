@@ -290,6 +290,8 @@ DD_MANO_PULSO = 0.5       # hand grading: weight of each step off the strong bea
 DD_RIFF = {"ritmo": 1.0, "pulso": 0.5, "duracion": 0.5, "tono": 0.3, "silencio": 0.3, "vecinos": 2,
            "curva": [0.06, 0.12, 0.20, 0.27, 0.34, 0.40, 0.55, 0.70, 0.85, 1.0], "por_compas": True}
 UMBRAL_CENTS = 30.0       # minimum deviation (cents) to change the Tuning Pitch; config.txt: cents_threshold
+CENTS_DISCO = True        # the songs of an album that measure alike share one Tuning Pitch; config.txt: album_cents
+CENTS_DISCO_MARGEN = 10.0  # cents from the album's median to count as "alike"
 EXTENSIONES = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".opus", ".wma"}
 
 # ---------------- parámetros (los que funcionaron en las pruebas) ----------------
@@ -6336,6 +6338,12 @@ def entorno_basico():
     COMPILAR = conf.get("build_psarc", "yes").strip().lower() not in no and ruta_cdlc_pack().exists()
     if COMPILAR:
         CARPETA_PSARC.mkdir(parents=True, exist_ok=True)
+    global UMBRAL_CENTS, CENTS_DISCO
+    CENTS_DISCO = conf.get("album_cents", "yes").strip().lower() not in no
+    try:
+        UMBRAL_CENTS = float(conf.get("cents_threshold", UMBRAL_CENTS))
+    except ValueError:
+        pass
     return conf
 
 
@@ -7581,6 +7589,9 @@ def main():
     ap.add_argument("--setup", metavar="LANG", help=argparse.SUPPRESS)   # used by install.bat
     ap.add_argument("--update-only", action="store_true",
                     help="only check for a new version and install it (used by auto-cdlc.bat)")
+    ap.add_argument("--album-cents", dest="cents_disco", action="store_true",
+                    help="give the songs of each album that measure alike the same Tuning Pitch (the album's), "
+                         "rewriting only that and rebuilding their .psarc; pass song folders or nothing for all of output")
     ap.add_argument("--find-rocksmith", action="store_true",
                     help="look for Rocksmith installs on this PC and choose where the .psarc files go")
     a = ap.parse_args()
@@ -7613,6 +7624,8 @@ def main():
     TONO_CREPE = si("crepe_pitch")
     global CINCO_CUERDAS, VERSION_SIN_BAJO
     CINCO_CUERDAS = conf.get("five_string", "no").strip().lower() not in no
+    global CENTS_DISCO
+    CENTS_DISCO = si("album_cents")
     VERSION_SIN_BAJO = conf.get("no_bass_version", "no").strip().lower() not in no
     global DIGITACION
     DIGITACION = conf.get("fingering", "auto").strip().lower()
@@ -7738,6 +7751,10 @@ def main():
                   "  If it's already in another folder, set the wwise key in config.txt to it or to WwiseConsole.exe."))
     if a.reempaquetar:
         sys.exit(reempaquetar(a.entradas, a.salida))
+    if a.cents_disco:
+        carpetas = [Path(e) for e in a.entradas] or None
+        cambios = igualar_cents_discos(Path(a.salida), carpetas, compilar=COMPILAR, todas=True)
+        sys.exit(1 if any(e for _, _, e in cambios) else 0)
     if a.regenerar:
         if not a.entradas:
             log(T('Indica las carpetas de las canciones. Ejemplo: process.bat --regenerate "output\\Artista - Título" --tone overdrive',
@@ -7845,6 +7862,13 @@ def main():
                 DIAG, ensure_ascii=False, separators=(",", ":"), default=str)
             registro.cancion(i, r, "error", str(ex), time.time() - t0, None, traza)
             enviar_cancion(r, "error", str(ex), carpeta if carpeta.is_dir() else None, traza)
+    if CENTS_DISCO and ok:
+        try:      # the album's songs that measure alike get one Tuning Pitch (also those of earlier batches)
+            hechas = [destino(r, salida)[1] for r, _, _ in cola]
+            igualar_cents_discos(salida, [c for c in hechas if (c / ANALISIS).exists()], compilar=COMPILAR)
+        except Exception as ex:
+            log(T(f"Aviso: no se pudo igualar el Tuning Pitch de los discos: {ex}",
+                  f"Warning: couldn't even out the albums' Tuning Pitch: {ex}"))
     registro.cerrar(ok, len(fallos), len(sin_bajo))
     sin = len(SIN_PSARC)
     nb = len(sin_bajo)
@@ -8161,7 +8185,7 @@ def enviar_correcciones(carpeta):
 
 
 def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True,
-              sin_bajo=None, correcciones=None, dd=None, muertas=None, duraciones=None, guitarra=None):
+              sin_bajo=None, correcciones=None, dd=None, muertas=None, duraciones=None, guitarra=None, cents=None):
     """Rewrites a processed song's arrangement and project with other settings and rebuilds its .psarc,
     without analysing the audio again (seconds instead of minutes).
       tono:       bass_tone value (auto, clean, overdrive... or an official tone name)
@@ -8181,6 +8205,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                   None: keep it as it is (it is rewritten from the bass XML, so it follows the song's bars)
       correcciones: the tab viewer's corrections (see aplicar_correcciones), saved in analisis.json; {} removes
                   them. Saved corrections not applied yet are applied by any regeneration  [needs analisis.json]
+      cents:      Tuning Pitch to write, in cents (the album's, see cents_del_disco). None: with album_cents on, the
+                  album's when the song measures like it, else the song's own              [needs analisis.json]
     Returns (psarc_paths, error, changes)."""
     import json, re as _re
     global PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO, DURACIONES_MODO
@@ -8200,6 +8226,23 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         an["correcciones"] = {**corr, "sin_aplicar": True} if corr else None
         cambios.append(T("correcciones: ", "corrections: ") + texto_correcciones(corr))
     corregir = an is not None and bool((an.get("correcciones") or {}).get("sin_aplicar") or correcciones is not None)
+    if an is not None:
+        disco = None
+        if cents is None and CENTS_DISCO:
+            try:
+                disco = cents_del_disco(carpeta)
+            except Exception:
+                disco = None
+            if disco is not None:
+                cents = disco["objetivo"]
+        if cents is not None and abs(float(cents) - float(an.get("cents") or 0)) < 0.5:
+            cents = None                            # already written like that
+        if cents is not None:
+            antes = float(an.get("cents") or 0)
+            an["cents"] = round(float(cents), 1)
+            cambios.append(T(f"Tuning Pitch del disco: {texto_cents(an['cents'])} (antes {texto_cents(antes)})",
+                             f"album's Tuning Pitch: {texto_cents(an['cents'], 'en')} (before {texto_cents(antes, 'en')})"))
+            _poner_cents_diag(carpeta, an["cents"])
     meta = (an or {}).get("meta") or {"artista": proyecto["ArtistName"]["Value"], "titulo": proyecto["Title"]["Value"]}
     if pua is None:
         pua = info["pua"]
@@ -8236,7 +8279,7 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                      "this song was processed before 0.9.2 (it has no duraciones.json): for the note durations it has "
                      "to be processed again (--force)"), []
     if an is not None and (simple != "igual" or dd_inicial is not None or pua != info["pua"] or corregir
-                           or dd is not None or muertas is not None or duraciones is not None):
+                           or dd is not None or muertas is not None or duraciones is not None or cents is not None):
         # rewrite the XMLs from the saved analysis with the new settings
         guardados = PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO, DURACIONES_MODO
         try:
@@ -8398,6 +8441,135 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         if error_sb and not error:
             error = T("versión sin bajo: ", "no-bass version: ") + error_sb
     return rutas, error, cambios
+
+
+def texto_cents(cents, idioma=None):
+    """'-30 cents' / '440 (0 cents)' for a Tuning Pitch."""
+    if not round(float(cents)):
+        return "440 (0 cents)"
+    return f"{float(cents):+.0f} cents"
+
+
+def _poner_cents_diag(carpeta, cents):
+    """diagnostico.json -> resultado.cents_aplicados, so the report and the interface read the written Tuning Pitch."""
+    import json
+    ruta = Path(carpeta) / "diagnostico.json"
+    try:
+        d = json.loads(ruta.read_text(encoding="utf-8"))
+        d.setdefault("resultado", {})["cents_aplicados"] = round(float(cents), 1)
+        ruta.write_text(json.dumps(d, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _cancion_disco(carpeta):
+    """(artist, album, measured cents, written cents) of a processed song, or None (no analisis.json, no album or no
+    measured cents: songs from old versions keep their own)."""
+    import json
+    carpeta = Path(carpeta)
+    try:
+        an = json.loads((carpeta / ANALISIS).read_text(encoding="utf-8"))
+        d = json.loads((carpeta / "diagnostico.json").read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    meta = an.get("meta") or {}
+    album = normalizar_txt(meta.get("album") or "")
+    medido = (d.get("transcripcion") or {}).get("cents")
+    if not album or medido is None:
+        return None
+    return normalizar_txt(meta.get("artista") or ""), album, float(medido), float(an.get("cents") or 0)
+
+
+def normalizar_txt(t):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(t)).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", " ", t).strip()
+
+
+def discos_de(salida, carpetas=None):
+    """{(artist, album): [(folder, measured, written)]} of the processed songs in `salida`; with `carpetas`, only the
+    albums of those songs (their siblings are found among the folders of the same artist, 'Artist - ...')."""
+    salida = Path(salida)
+    if carpetas is None:
+        candidatas = [d for d in salida.iterdir() if d.is_dir()] if salida.is_dir() else []
+    else:
+        prefijos = {Path(c).name.split(" - ")[0] + " - " for c in carpetas}
+        candidatas = [d for d in salida.iterdir() if d.is_dir() and any(d.name.startswith(p) for p in prefijos)]
+        candidatas += [Path(c) for c in carpetas if Path(c).parent.resolve() != salida.resolve()]
+    discos = {}
+    for d in candidatas:
+        x = _cancion_disco(d)
+        if x:
+            discos.setdefault((x[0], x[1]), []).append((d, x[2], x[3]))
+    if carpetas is not None:
+        quiero = {(x[0], x[1]) for x in (_cancion_disco(c) for c in carpetas) if x}
+        discos = {k: v for k, v in discos.items() if k in quiero}
+    return discos
+
+
+def objetivo_disco(medidos, margen=CENTS_DISCO_MARGEN, umbral=None):
+    """The album's Tuning Pitch: the median of its songs' measured cents (only the songs within `margen` of it count
+    and get it), written when it reaches the threshold, 440 if not. Returns (objetivo, median, indices of the songs
+    that take it) or None for fewer than 2 such songs."""
+    umbral = UMBRAL_CENTS if umbral is None else umbral
+    if len(medidos) < 2:
+        return None
+    m = float(np.median(medidos))
+    dentro = [i for i, c in enumerate(medidos) if abs(c - m) <= margen]
+    if len(dentro) < 2:
+        return None
+    m = float(np.median([medidos[i] for i in dentro]))
+    return (round(m, 1) if abs(m) >= umbral else 0.0), round(m, 1), dentro
+
+
+def cents_del_disco(carpeta, margen=CENTS_DISCO_MARGEN):
+    """The Tuning Pitch a song takes from its album (album_cents): {"objetivo", "mediana", "canciones"}, or None if
+    the song has no album, measures unlike it (more than `margen` from its median) or is alone."""
+    carpeta = Path(carpeta)
+    for (_, _), canciones in discos_de(carpeta.parent, [carpeta]).items():
+        r = objetivo_disco([m for _, m, _ in canciones], margen)
+        if r is None:
+            return None
+        nombres = [canciones[i][0].resolve() for i in r[2]]
+        if carpeta.resolve() not in nombres:
+            return None
+        return {"objetivo": r[0], "mediana": r[1], "canciones": len(r[2])}
+    return None
+
+
+def igualar_cents_discos(salida, carpetas=None, compilar=True, todas=False, margen=CENTS_DISCO_MARGEN):
+    """album_cents: the songs of each album (of `carpetas`, or all of `salida`) that measure alike get the album's
+    Tuning Pitch (objetivo_disco), rewriting only that (regenerar(cents=...)) and rebuilding their .psarc. Songs that
+    already have it are left alone. Logs one line per album changed (todas: also 'nothing to change').
+    Returns [(folder, change, error)]."""
+    hechos = []
+    for (artista, album), canciones in sorted(discos_de(salida, carpetas).items()):
+        r = objetivo_disco([m for _, m, _ in canciones], margen)
+        if r is None:
+            continue
+        objetivo, mediana, dentro = r
+        cambiar = [canciones[i] for i in dentro if abs(canciones[i][2] - objetivo) >= 0.5]
+        if not cambiar:
+            continue
+        try:                                   # the album's name as written (the key is normalised)
+            import json
+            album = (json.loads((canciones[0][0] / ANALISIS).read_text(encoding="utf-8")).get("meta") or {}).get(
+                "album") or album
+        except Exception:
+            pass
+        log(T(f"Tuning Pitch del disco ({canciones[0][0].name.split(' - ')[0]} › {album}): {texto_cents(objetivo)} "
+              f"(mediana de {len(dentro)} canciones: {mediana:+.0f}); se cambian {len(cambiar)}:",
+              f"Album Tuning Pitch ({canciones[0][0].name.split(' - ')[0]} › {album}): {texto_cents(objetivo, 'en')} "
+              f"(median of {len(dentro)} songs: {mediana:+.0f}); changing {len(cambiar)}:"))
+        for d, medido, escrito in cambiar:
+            rutas, error, _ = regenerar(d, compilar=compilar, cents=objetivo)
+            log(f"  {d.name}: {texto_cents(escrito)} -> {texto_cents(objetivo)}"
+                + T(f" (medida {medido:+.0f})", f" (measured {medido:+.0f})") + (f"  ERROR: {error}" if error and compilar else ""))
+            hechos.append((d, objetivo, error if compilar else None))
+    if todas and not hechos:
+        log(T("Ningún disco que igualar: cada uno ya tiene un solo Tuning Pitch.",
+              "No album to even out: each already has one Tuning Pitch."))
+    return hechos
 
 
 def preparar_duraciones(carpeta, modo):

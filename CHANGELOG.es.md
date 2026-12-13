@@ -7,6 +7,17 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **Sin publicar** (mantenimiento: un Tuning Pitch por disco; 13-12-2026).
+  - El Tuning Pitch de cada canción se decidía por separado: en un disco grabado unos 30 cents bajo, las que medían -27 o -29
+    se quedaban en 440 y las demás en -30, así que el juego te hacía reafinar entre canciones del mismo disco. Ahora las
+    canciones de un disco que miden a 10 cents o menos de su mediana llevan todas el mismo: la mediana si llega a
+    `cents_threshold` y 440 si no. Una canción que mide distinto que su disco se queda con el suyo. Las notas no cambian (ya
+    se reconocieron con lo que medía cada canción).
+  - Se aplica al terminar cada tanda (también a las canciones del disco de tandas anteriores) y al retocar una canción.
+    `process.bat --album-cents` iguala de una vez todo lo que ya hay en `output` (o solo las carpetas que se le pasen): solo
+    reescribe el Tuning Pitch, sin analizar, vuelve a crear el `.psarc` de esas canciones y dice cuáles ha cambiado. Clave
+    nueva de `config.txt` `album_cents` (yes por defecto; también en Ajustes). Prueba automática nueva `cents_del_disco`.
+
 - **Sin publicar** (roadmap 1.0, fase B3: mantenimiento D8, afinación visible y ordenable; 13-12-2026). Solo la interfaz:
   la detección no cambia.
   - Pestaña Canciones: la columna **Afinación** usa los nombres cortos del juego (E, Eb, Drop D, D, Drop C#, C#, BEAD…) con

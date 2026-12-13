@@ -85,6 +85,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `online` | `yes` / `no` | With `no` it never goes online: no album art, official tones, lyrics or updates. |
 | `wwise` | path | Wwise folder or path to `WwiseConsole.exe`, only if it isn't found automatically (it checks Program Files and `WWISEROOT`). |
 | `cents_threshold` | number (30) | Minimum deviation of the recording from A = 440 before the *Tuning Pitch* is changed. |
+| `album_cents` | `yes` / `no` | Same *Tuning Pitch* for the songs of an album that measure alike (within 10 cents of its median). |
 | `difficulty` | `own` / `dlcbuilder` / `none` | Type of dynamic difficulty (see below). |
 | `start_difficulty` | 0–95 | % of notes each phrase starts with. Asked for each batch. |
 | `dd` | `auto` / `notes` / `hand` / `riff` | How the levels of `difficulty = own` are graded. `auto` (default): `hand` since 0.9.1. `notes`: by the beat only, as up to 0.9.0. `hand`: the same steps, but the notes that make the hand jump, cross strings or come fast wait for the harder levels, so the easy ones keep the strong beats with the hand still. `riff` (being tested, since 0.9.1): the easy levels keep the rhythm that repeats in the riff, also off the beat, and each level has about as many notes as the official songs. Songs made before 0.9.1 keep `notes` when regenerated; to change one without analysing it again: `process.bat --regenerate "output\Artist - Title" --dd hand` (and `--dd notes` to go back). The viewer's **l** key shows each level. Also `--dd`. |
@@ -206,7 +207,13 @@ about 10 KB per song. It helps find the cases where the program fails and improv
 - **5-string bass**: with `five_string = yes`, every song that goes below E comes out in BEAD, which you play
   on your B, E, A and D strings without retuning.
 - **Recording's tuning reference**: many records aren't at A = 440 Hz. If the deviation is large
-  (`cents_threshold`), it's set as the *Tuning Pitch*.
+  (`cents_threshold`), it's set as the *Tuning Pitch*. The songs of one album that measure alike (within 10
+  cents of the album's median) all get the same one: the album's median if it reaches the threshold, and 440 if
+  not, so you don't retune between songs of the same album (`album_cents = yes`, the default). It's applied after
+  each batch, also to the album's songs done earlier, and when you retouch a song. To even out what you already
+  have in one go: `process.bat --album-cents` (it only rewrites the Tuning Pitch and builds the `.psarc` again
+  for the songs that change, without analysing; it says which songs it changes). The new `.psarc` has the same
+  name as the old one, so it replaces it in the game's `dlc` folder.
 - **Pick or fingers**, from the "click" of the attack. It can be set per album.
 - **Time signature**: 4/4 or 3/4 (also 6/8), with odd bars of 2 to 6 beats. The report gives the
   minute of each odd bar.
