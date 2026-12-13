@@ -45,8 +45,10 @@ class Saltada(Exception):
 
 
 def lineas_xml(ruta):
-    """An arrangement XML's lines without the conversion date (and with any line ending)."""
-    return [l for l in Path(ruta).read_text(encoding="utf-8").splitlines() if "lastConversionDateTime" not in l]
+    """An arrangement XML's lines without the conversion date and the version comment (each release changes it), and
+    with any line ending."""
+    return [l for l in Path(ruta).read_text(encoding="utf-8").splitlines()
+            if "lastConversionDateTime" not in l and not l.strip().startswith("<!-- auto-cdlc ")]
 
 
 def cancion_de_prueba():
