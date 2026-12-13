@@ -2060,7 +2060,7 @@ def stem_bajo(carpeta, diag):
     if not d.is_dir():
         return None
     modelo = "demucs" if str(diag.get("modelo_separacion", "")).endswith(".yaml") else "mdx"
-    cands = sorted(d.glob(f"{modelo}*_bass.ogg"))
+    cands = sorted(p for p in d.glob(f"{modelo}*_bass.ogg") if not p.name.endswith("_no_bass.ogg"))  # not MDX's rest
     canal = [p for p in cands if "_canal" in p.name]
     return (canal or cands or [None])[-1]
 
@@ -2069,10 +2069,12 @@ def salida_bp(carpeta, diag, forzar=False):
     """Basic Pitch's output (note and onset activations, frames x 88 from A0, and the time of each frame) on the kept bass
     stem of a song, kept in its folder as basicpitch.npz (seconds the first time, then read)."""
     cache = Path(carpeta) / "basicpitch.npz"
+    stem = stem_bajo(carpeta, diag)
     if cache.exists() and not forzar:
         z = np.load(cache)
-        return {"note": z["note"].astype(np.float32), "onset": z["onset"].astype(np.float32), "times": z["times"]}
-    stem = stem_bajo(carpeta, diag)
+        # caches written before 13-12-2026 (noon) may hold MDX's no-bass stem: they don't say which stem they read
+        if "stem" in z.files and stem is not None and str(z["stem"]) == stem.name:
+            return {"note": z["note"].astype(np.float32), "onset": z["onset"].astype(np.float32), "times": z["times"]}
     if stem is None:
         return None
     inf, nc, modelo = basic_pitch()
@@ -2081,7 +2083,8 @@ def salida_bp(carpeta, diag, forzar=False):
     times = nc.model_frames_to_time(out["note"].shape[0])
     n_bp = BP_NOTAS_GUARDADAS          # only the low end (A0 to C5): the bass range and an octave of room
     np.savez_compressed(cache, note=out["note"][:, :n_bp].astype(np.float16),
-                        onset=out["onset"][:, :n_bp].astype(np.float16), times=times.astype(np.float32))
+                        onset=out["onset"][:, :n_bp].astype(np.float16), times=times.astype(np.float32),
+                        stem=np.array(stem.name))
     return {"note": out["note"][:, :n_bp], "onset": out["onset"][:, :n_bp], "times": times}
 
 
