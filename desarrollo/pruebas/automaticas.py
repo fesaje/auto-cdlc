@@ -425,6 +425,61 @@ def prueba_valoracion_en_los_envios():
         shutil.rmtree(d.parent, ignore_errors=True)
 
 
+def prueba_marca_de_fiabilidad():
+    """C3: the reliability tag goes at the end of the game's title ("[?]" medium, "[??]" low, nothing high) with the
+    plain title as its SortValue, so neither the alphabetical order, the DLC key nor the .psarc name change; the bass
+    XML stays the same; a regeneration keeps the song's choice and follows its level; the no-bass version never
+    has it; taking it away leaves the project as it was."""
+    assert c.titulo_en_juego("Cerca del mar", "media") == "Cerca del mar [?]"
+    assert c.titulo_en_juego("Cerca del mar [?]", "baja") == "Cerca del mar [??]"
+    assert c.titulo_en_juego("Cerca del mar [??]", "alta") == "Cerca del mar"
+    assert c.titulo_en_juego("Cerca del mar [?]", "media", marca=False) == "Cerca del mar"
+    assert c.quitar_marca_fiabilidad("What? [??]") == "What?"
+    d = cancion_de_prueba()
+    proyecto = d / f"{NOMBRE}.rs2dlc"
+    regenerar(d, correcciones={})                       # the project as a regeneration writes it, without the tag
+    antes = json.loads(proyecto.read_text(encoding="utf-8"))
+    xml_antes = lineas_xml(d / f"{NOMBRE}_bass_RS2.xml")
+    titulo = antes["Title"]["Value"]
+    def poner_nivel(nivel):
+        diag = json.loads((d / "diagnostico.json").read_text(encoding="utf-8"))
+        diag["fiabilidad"] = {"nivel": nivel, "motivos": ["x"] * ("alta", "media", "baja").index(nivel)}
+        (d / "diagnostico.json").write_text(json.dumps(diag), encoding="utf-8")
+    poner_nivel("media")
+    assert c.leer_cancion(d)["marca"] is False and c.leer_cancion(d)["fiabilidad"] == "media"
+    hechos = regenerar(d, marca=True)
+    pr = json.loads(proyecto.read_text(encoding="utf-8"))
+    assert pr["Title"] == {"Value": titulo + " [?]", "SortValue": antes["Title"]["SortValue"]}, (pr["Title"], hechos)
+    assert pr["DLCKey"] == antes["DLCKey"]
+    assert lineas_xml(d / f"{NOMBRE}_bass_RS2.xml") == xml_antes
+    assert json.loads((d / "analisis.json").read_text(encoding="utf-8"))["marca_fiabilidad"] is True
+    assert c.leer_cancion(d)["marca"] is True
+    # kept by a regeneration that doesn't ask for it, and it follows the level
+    poner_nivel("baja")
+    regenerar(d, dd="notes")
+    assert json.loads(proyecto.read_text(encoding="utf-8"))["Title"]["Value"] == titulo + " [??]"
+    poner_nivel("alta")
+    regenerar(d)
+    assert json.loads(proyecto.read_text(encoding="utf-8"))["Title"]["Value"] == titulo
+    poner_nivel("media")
+    regenerar(d)
+    # the no-bass version: its own title and key from the plain title
+    shutil.copy(d / f"{NOMBRE}.ogg", d / f"{NOMBRE}{c.SUFIJO_SIN_BAJO}.ogg")
+    sb = json.loads(c.escribir_proyecto_sin_bajo(proyecto).read_text(encoding="utf-8"))
+    assert "[?" not in sb["Title"]["Value"] and sb["Title"]["Value"].startswith(titulo + " ("), sb["Title"]
+    (d / f"{NOMBRE}{c.SUFIJO_SIN_BAJO}.ogg").unlink()
+    (d / f"{NOMBRE}{c.SUFIJO_SIN_BAJO}.rs2dlc").unlink()
+    # an old song (no marca_fiabilidad in analisis.json): its title says it
+    an = json.loads((d / "analisis.json").read_text(encoding="utf-8"))
+    del an["marca_fiabilidad"]
+    (d / "analisis.json").write_text(json.dumps(an), encoding="utf-8")
+    assert c.leer_cancion(d)["marca"] is True
+    # taken away: the project is the same as before
+    regenerar(d, marca=False)
+    assert json.loads(proyecto.read_text(encoding="utf-8")) == antes
+    assert c.leer_cancion(d)["marca"] is False
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""

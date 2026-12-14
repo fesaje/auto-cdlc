@@ -163,6 +163,12 @@ no_bass_version = no
 # For a song already processed: process.bat --regenerate "output\Artist - Title" --guitar accompaniment
 guitar_accompaniment = no
 
+# Tag in the game's title the songs whose tab may be unreliable (the same reliability as in the report and
+# in auto-cdlc.bat): "Title [?]" medium, "Title [??]" low; high reliability gets no tag. The songs keep
+# their alphabetical order in the game. For songs already processed (no analysis, seconds):
+# process.bat --regenerate "output\Artist - Title" --reliability-mark yes   (or Retouch, key e)
+reliability_mark = no
+
 # On-screen lyrics while you play, if they're on LRCLIB (free database of synced lyrics).
 # They're synced by line: within each line the words are spread out, not exact.
 lyrics = yes

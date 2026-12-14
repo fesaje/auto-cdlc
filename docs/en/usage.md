@@ -105,6 +105,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Simplified second arrangement. Asked for each batch. |
 | `no_bass_version` | `yes` / `no` (`no`) | Also build a `.psarc` with the song without bass (see below). |
 | `guitar_accompaniment` | `yes` / `no` (`no`) | Experimental: a rhythm guitar part (chords of the mix, one strum per beat) in each song's `.psarc`, on the Rhythm path. Not a transcription of the song's guitar (see below). About a minute more per song. Also `--guitar accompaniment\|no`. |
+| `reliability_mark` | `yes` / `no` (`no`) | Tag in the game's title the songs whose tab may be unreliable: `Title [?]` (medium) or `Title [??]` (low); high reliability gets no tag. Their place in the game's alphabetical list doesn't change. Also `--reliability-mark yes\|no`, and per song with Retouch (see "The reliability traffic light"). |
 | `lyrics` | `yes` / `no` | On-screen lyrics from LRCLIB. |
 | `question_timeout` | seconds (60) | Time without an answer before starting with the defaults. |
 | `language` | `es` / `en` | Language of menus, questions and reports. Asked by `install.bat`. |
@@ -254,6 +255,8 @@ the folder.
   are, it suggests the simplified arrangement. If many notes of those phrases come from splitting repeated
   notes, it says so: if the record has one long note there, try `split_repeated = no` or a higher
   `reattack_threshold_db`.
+- **Reliability** of the whole song: high, medium or low, with the reasons (see "The reliability traffic light"
+  below).
 - **Bars worth checking**: the bars where something looks wrong, with their minute in the original song:
   unsure beat (uneven, or filled in because the beat tracker went quiet), doubtful downbeat (another beat of
   the bar is stronger), odd bar, notes off the grid (most halfway between two 16ths, typical of swing and
@@ -266,6 +269,28 @@ the folder.
    - only the left side sounds → a note is **missing**;
    - only the right side sounds → there's an **extra** note;
    - both sound but clash → wrong note or wrong octave.
+
+### The reliability traffic light
+
+Every song gets a reliability level from the warnings of its analysis (unsteady beat, doubtful downbeat, many
+odd bars, notes off the grid, unclear bass pitch): **high** with none, **medium** with one, **low** with two or
+more. Since roadmap phase C3 it shows at a glance:
+
+- In the **Songs** tab, the **Rel.** column: three bars and the word, in colour — `■■■ high` (green), `■■□
+  medium` (yellow), `■□□ low` (red), `?` for songs from very old versions. The bars read without colour too.
+  Clicking the header sorts the ones worth checking first (again, the other way; `?` always last). **f** (or the
+  **Rel.** button next to the filter) cycles through *all* → *medium and low* → *low only* → *high only*. The
+  text filter also takes `fiab:baja` / `rel:low` (and the other levels).
+- In the **Batch** tab, processed songs carry the same bars next to them, and the batch's own songs get theirs
+  when they finish; **f** (or the **Rel.** button) filters the tree the same way.
+- **In the game**, if you want: with `reliability_mark = yes` (Settings, or `--reliability-mark yes` for one
+  batch) the songs of medium or low reliability get a short tag at the end of their title: `Cerca del mar [?]`
+  or `Cerca del mar [??]`. Only the shown title changes: the game still sorts them by the plain title, so they
+  keep their place in the list, and the DLC key and the `.psarc` file name don't change (the old one is
+  replaced). Songs already processed: **Retouch** (key e, *Reliability tag in the game's title*) or
+  `process.bat --regenerate "output\Artist - Title" --reliability-mark yes|no`, in seconds, without analysing
+  again. The tag follows the song's level if a later version measures it again, and the no-bass version never
+  has it.
 
 ## In Rocksmith
 
@@ -282,7 +307,8 @@ doing (checking for a new version, opening), and once open a line at the bottom 
 (processed songs, the `input` folder) until the lists are complete.
 
 - **Songs**: every processed song by artist, album and title (click a column header to sort by it, press
-  **/** to filter) with its reliability, BPM, tuning, tone, pick, scroll speed and
+  **/** to filter) with its reliability (coloured bars, see "The reliability traffic light"; **f** filters by
+  it), BPM, tuning, tone, pick, scroll speed and
   arrangement. The **Tuning** column uses the game's short names (E, Eb, Drop D, D, Drop C#, C#, BEAD…) and
   carries the cents when the recording is out of tune (`E +35¢`: the Tuning Pitch the game asks for); clicking
   its header sorts them from the highest tuning to the lowest, with each tuning together (again, the other
@@ -302,7 +328,8 @@ doing (checking for a new version, opening), and once open a line at the bottom 
   Drop D 2, Eb 1`); tunings only 10 cents or less apart count as one (`E -30 to -38¢`), since nobody retunes for
   so little. **By tuning** (key a) groups the list by tuning (highest first; new songs, with no tuning
   yet, under **?**), the batch runs in that order and **Show in Songs** sorts them the same way: so you play the
-  songs that share a tuning one after another without retuning. Choose the options on the
+  songs that share a tuning one after another without retuning. Processed songs also show their reliability
+  bars, and **f** filters the tree by reliability. Choose the options on the
   right, check the summary at the bottom and press **Start**: the right side then shows the progress, and
   each song ends as done (reliable or worth checking), error or no bass. **Show in Songs** opens the
   Songs tab with just that batch. It's the same as `process.bat`, without the questions (full or fast
@@ -359,8 +386,8 @@ and then every 4 bars inside it (whatever comes before the first section without
 
 ## Retouching a song without analysing it again
 
-Tone, pick, scroll speed, simplified arrangement, starting difficulty, the no-bass version and the guitar
-accompaniment can be changed
+Tone, pick, scroll speed, simplified arrangement, starting difficulty, the no-bass version, the guitar
+accompaniment and the reliability tag in the game's title can be changed
 afterwards in a few seconds, without analysing the audio again. From the interface (**e** on the song) or
 from the command line:
 
@@ -374,7 +401,8 @@ name), `--pick yes|no`, `--scroll` (0.5–5), `--simple no|bar|half|beat|eighth`
 0.9.2: only songs processed with 0.9.2 or later; the notes keep their string and fret), `--durations on|off` (note
 durations, since 0.9.2: only songs processed with 0.9.2 or later), `--no-bass-version yes|no` and `--guitar
 accompaniment|no` (the guitar accompaniment, see below). Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
-`.psarc` again; the change is noted at the end of `informe.txt`. If the song has viewer corrections not applied
+`.psarc` again; the change is noted at the end of `informe.txt`. `--reliability-mark yes|no` puts or removes the
+reliability tag in the game's title (see "The reliability traffic light"). If the song has viewer corrections not applied
 yet, `--regenerate` with no other options applies them.
 
 Songs processed before 0.5.1 don't have the saved analysis (`analisis.json`), so for those only tone, pick

@@ -7,6 +7,23 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **Unreleased** (roadmap 1.0, phase C3: the reliability traffic light; 14-12-2026).
+  - Each song's reliability (high, medium, low) now shows at a glance, with colour and with bars that read without it:
+    `■■■ high`, `■■□ medium`, `■□□ low` (`?` for songs from very old versions). In the **Songs** tab, the **Rel.** column
+    sorts the ones worth checking first, and **f** (or the **Rel.** button next to the filter) shows all / medium and low
+    / low only / high only; the text filter takes `fiab:baja` or `rel:low` too. In the **Batch** tab, processed songs carry
+    the same bars (the batch's own songs get them when they finish), and **f** filters the tree the same way. The song's
+    panel says it in words. All read from each song's folder, without analysing again.
+  - New `config.txt` key `reliability_mark` (no by default; also in Settings, and `--reliability-mark yes|no` for one
+    batch): the songs of medium or low reliability get a short tag at the end of their title in the game, `Title [?]` or
+    `Title [??]`. The game still sorts them by the plain title, so they keep their place in the list; the DLC key and the
+    `.psarc` name don't change. For songs already processed, in seconds and without analysing again: **Retouch** (key e)
+    or `process.bat --regenerate "output\Artist - Title" --reliability-mark yes|no`. The no-bass version never has it.
+  - The rating window now opens in the middle of the screen.
+  - For the maintainer (`desarrollo/`, not in the downloads): `capturas.py` makes screenshots of the interface with
+    invented songs (Songs with the traffic light, Batch, progress, viewer, Retouch, rating), for the documentation and
+    the demo video; one more automatic test (`marca_de_fiabilidad`).
+
 - **0.9.5** (roadmap 1.0, phase C2: rate each song from 1 to 5; 14-12-2026).
   - After each song you can rate each arrangement from 1 (bad) to 5 (very good) — the bass and, if the song has one,
     the guitar accompaniment — with a short optional comment. In `process.bat` it is asked after each song of the batch

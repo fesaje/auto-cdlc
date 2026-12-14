@@ -33,7 +33,7 @@ uploaded anywhere.
 | 🎚️ The **tuning** (E, Eb, Drop D, D… down to BEAD, also for 5-string basses) and a **fingering** that keeps your hand still | 📦 A ready **`.psarc`**, built without opening DLC Builder, straight into Rocksmith's `dlc` folder |
 | ✏️ A **tab viewer** that plays along with the song: **fix** wrong notes and bars and **name the sections** in seconds | 🗺️ A **bar-by-bar map** of where the tab may be wrong, and how demanding each phrase is |
 | 🖥️ A **text interface** to browse your songs, launch batches, change settings and **retouch** tone, pick, scroll speed or difficulty without analysing again | 🔇 An optional **no-bass version** of each song, to play the bass line with the band |
-| ✅ A **reliability rating** for every song, and the ones worth checking listed apart | 🔄 **Self-updating**, in English and Spanish |
+| ✅ A **reliability traffic light** for every song (sort and filter by it, optionally tagged in the game's title), and the ones worth checking listed apart | 🔄 **Self-updating**, in English and Spanish |
 | 🎸 An optional, experimental **guitar accompaniment** (chords of the mix, Rhythm path) in the same `.psarc`, so a guitarist can play along — not a transcription of the song's guitar | |
 
 ## 🚀 Quick start

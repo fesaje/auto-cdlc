@@ -166,6 +166,13 @@ no_bass_version = no
 # Para una canción ya procesada: process.bat --regenerate "output\Artista - Título" --guitar accompaniment
 guitar_accompaniment = no
 
+# Marcar en el título del juego las canciones cuya tablatura puede no ser fiable (la misma fiabilidad del
+# informe y de auto-cdlc.bat): "Título [?]" media, "Título [??]" baja; la fiabilidad alta no lleva marca.
+# Las canciones no cambian de sitio en el orden alfabético del juego. Para las ya procesadas (sin
+# reanalizar, segundos): process.bat --regenerate "output\Artista - Título" --reliability-mark yes
+# (o Retocar, tecla e)
+reliability_mark = no
+
 # Letra en pantalla mientras tocas, si está en LRCLIB (base libre de letras sincronizadas).
 # Va sincronizada por líneas: dentro de cada línea las palabras van repartidas, no clavadas.
 lyrics = yes

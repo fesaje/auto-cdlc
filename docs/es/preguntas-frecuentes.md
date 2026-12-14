@@ -42,7 +42,9 @@ Sí: `language = en` en `config.txt`. El instalador lo pregunta la primera vez.
 ### ¿Cómo de buenas salen las tablaturas?
 Es una transcripción automática. Las líneas de bajo claras y sencillas salen muy tocables; las muy movidas,
 sincopadas o con la mezcla embarrada tendrán fallos. Cada canción lleva una **fiabilidad** (alta, media,
-baja) con los motivos, y al final de la tanda sale una lista de "Conviene revisar".
+baja) con los motivos, y al final de la tanda sale una lista de "Conviene revisar". La interfaz la enseña como un
+semáforo por el que puedes ordenar y filtrar (tecla **f**), y con `reliability_mark = yes` también lo dice el
+título del juego: `Título [?]` (media) o `Título [??]` (baja), sin cambiar el sitio de la canción en la lista.
 
 ### ¿Cómo reviso una canción sin tocarla?
 En su carpeta dentro de `output`:

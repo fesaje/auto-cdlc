@@ -32,7 +32,7 @@ por canción y sin subir tu música a ningún sitio.
 | 🎚️ La **afinación** (E, Eb, Drop D, D… hasta BEAD, también para bajos de 5 cuerdas) y una **digitación** que mueve la mano lo mínimo | 📦 El **`.psarc`** listo, sin abrir DLC Builder, directo a la carpeta `dlc` de Rocksmith |
 | ✏️ Un **visor de la tablatura** que suena con la canción: **corrige** notas y compases y **pon nombre a las secciones** en segundos | 🗺️ Un **mapa compás a compás** de dónde puede fallar la tablatura, y lo exigente de cada frase |
 | 🖥️ Una **interfaz de texto** para ver tus canciones, lanzar tandas, cambiar ajustes y **retocar** tono, púa, velocidad o dificultad sin volver a analizar | 🔇 Una **versión sin bajo** opcional de cada canción, para tocar la línea de bajo con el grupo |
-| ✅ Una **nota de fiabilidad** para cada canción, y las que conviene revisar aparte | 🔄 **Se actualiza solo**, en español e inglés |
+| ✅ Un **semáforo de fiabilidad** para cada canción (para ordenar y filtrar, y si quieres marcado en el título del juego), y las que conviene revisar aparte | 🔄 **Se actualiza solo**, en español e inglés |
 | 🎸 Una **guitarra de acompañamiento** opcional y experimental (acordes de la mezcla, camino Rítmica) en el mismo `.psarc`, para que un guitarrista toque contigo — no es una transcripción de la guitarra de la canción | |
 
 ## 🚀 Para empezar

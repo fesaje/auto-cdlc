@@ -175,7 +175,12 @@ The preview starts 2 s before the first chorus (the length of its fade-in); with
 ## 8. Reliability, playability and the bar map
 
 - **Reliability** of the whole song (high, medium or low) from the warnings in the diagnostics: unsteady
-  beat, doubtful downbeat, 5 or more odd bars, notes that don't fit the grid, barely measurable pitch.
+  beat, doubtful downbeat, 5 or more odd bars, notes that don't fit the grid, barely measurable pitch. None:
+  high; one: medium; two or more: low. The interface shows it as a traffic light (`■■■`, `■■□`, `■□□`, read
+  from `diagnostico.json` → `fiabilidad`) and, with `reliability_mark`, the game's title carries `[?]` or `[??]`
+  at its end: only the project's `Title.Value` changes; its `SortValue` (the game's sort order and the `.psarc`
+  name), the DLC key and the arrangements stay the same. `analisis.json` → `marca_fiabilidad` keeps the song's
+  choice for later regenerations.
 - **Bar map** (`compases_dudosos` in `diagnostico.json`): the same warnings bar by bar. Unsure beat: a beat
   interval more than 20 % off the local one, beats added to fill a gap, or notes where no beat was
   detected. Doubtful downbeat: the downbeat activation of another beat of the bar is higher (not checked

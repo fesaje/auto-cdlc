@@ -42,7 +42,9 @@ Yes: `language = en` in `config.txt`. The installer asks the first time.
 ### How good are the tabs?
 It's an automatic transcription. Clean, simple basslines come out very playable; busy, syncopated or muddy
 basslines will have mistakes. Each song gets a **reliability** level (high, medium, low) with the reasons,
-and at the end of the batch you get a "Worth checking" list.
+and at the end of the batch you get a "Worth checking" list. The interface shows it as a traffic light you can
+sort and filter by (key **f**), and with `reliability_mark = yes` the game's title says it too: `Title [?]`
+(medium) or `Title [??]` (low), without changing the song's place in the list.
 
 ### How do I check a song without playing it?
 In its folder inside `output`:

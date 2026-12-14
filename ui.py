@@ -40,6 +40,37 @@ NOMBRE_SIMPLE = {"no": ("no", "no"), "bar": ("bar (1 nota por compás)", "bar (1
                  "eighth": ("eighth (1 nota por corchea)", "eighth (1 note per eighth)")}
 SIMPLE_INV = {v: k for k, v in SIMPLE.items()}
 NIVEL = {"alta": ("high", "green"), "media": ("medium", "yellow"), "baja": ("low", "red")}
+# Roadmap C3 (A16): the reliability traffic light. The bars read without colour too (full = high, empty = low);
+# ■ and □ are in every console font (WGL4), the same ■ as the per-bar map.
+SIMBOLO_FIAB = {"alta": "■■■", "media": "■■□", "baja": "■□□"}
+# Reliability filter (key f, and the "Rel." button): all -> to check (medium and low) -> low -> high -> all
+FILTROS_FIAB = [None, "revisar", "baja", "alta"]
+NOMBRE_FILTRO_FIAB = {None: ("todas", "all"), "revisar": ("media y baja", "medium and low"),
+                      "baja": ("solo baja", "low only"), "alta": ("solo alta", "high only")}
+
+
+def fiab_txt(nivel, palabra=True):
+    """Reliability as the table and the tree show it: coloured bars (and the word), '?' when unknown."""
+    if nivel not in SIMBOLO_FIAB:
+        return "[dim]?[/dim]"
+    color = NIVEL[nivel][1]
+    return f"[{color}]{SIMBOLO_FIAB[nivel]}" + (f" {T(nivel, NIVEL[nivel][0])}" if palabra else "") + f"[/{color}]"
+
+
+def pasa_fiab(nivel, filtro):
+    """True if a song of this reliability passes the reliability filter."""
+    if filtro is None:
+        return True
+    if filtro == "revisar":
+        return nivel in ("media", "baja")
+    return nivel == filtro
+
+
+def palabras_fiab(nivel):
+    """Words the text filters accept for a reliability: 'fiab:baja' / 'rel:low' (and the other levels)."""
+    if nivel not in NIVEL:
+        return ""
+    return f" fiab:{nivel} rel:{NIVEL[nivel][0]}"
 
 
 def abrir(ruta):
@@ -75,7 +106,8 @@ def canciones(salida, progreso=None):
             "nombre": carpeta.name,
             "artista": campo("ArtistName") or carpeta.name.split(" - ")[0],
             "album": campo("AlbumName"),
-            "titulo": campo("Title") or carpeta.name.split(" - ", 1)[-1],
+            "titulo": c.quitar_marca_fiabilidad(campo("Title")) or carpeta.name.split(" - ", 1)[-1],
+            "titulo_juego": campo("Title"),                   # C3: with the reliability tag when it is on
             "fiabilidad": (d.get("fiabilidad") or {}).get("nivel"),
             "motivos": (d.get("fiabilidad") or {}).get("motivos") or [],
             "bpm": b.get("tempo_mediano"),
@@ -132,8 +164,8 @@ def clave_orden(col):
     """Sort key for a column: text case- and accent-insensitive, numbers as numbers, blanks last."""
     def k(f):
         v = f.get(col)
-        if col == "fiabilidad":
-            v = ORDEN_FIABILIDAD.get(v, 9)
+        if col == "fiabilidad":                  # unknown ("?") is a blank: last both ways
+            v = ORDEN_FIABILIDAD.get(v)
         elif col == "afinacion":                 # D8: by pitch, highest first (E, Drop D, Eb, Drop C#, D...)
             v = (f.get("afin") or {}).get("orden")
         elif col == "tono":
@@ -168,7 +200,8 @@ def afin_larga(afin):
 def coincide(f, palabras):
     """True if every word of the filter appears in the song's artist, album, title, tuning or tone."""
     texto = normal(" ".join(str(f.get(k) or "") for k in ("artista", "album", "titulo", "tono"))
-                   + " " + afin_corta(f.get("afin")) + " " + (c.afin_txt(f["afinacion"]) if f.get("afinacion") else ""))
+                   + " " + afin_corta(f.get("afin")) + " " + (c.afin_txt(f["afinacion"]) if f.get("afinacion") else "")
+                   + palabras_fiab(f.get("fiabilidad")))
     return all(p in texto for p in palabras)
 
 
@@ -209,20 +242,22 @@ def leer_archivos(salida, progreso=None):
     for n_, p in enumerate(archivos):
         if progreso:
             progreso(n_, len(archivos))
-        carpeta, afin = None, None
+        carpeta, afin, fiab = None, None, None
         try:
             artista, titulo, _, et = c.metadatos(p)
             album = c._album_de(p, et)
             nombre, carpeta = c.destino(p, salida)[:2]
             hecha = (carpeta / f"{nombre}.gp5").exists()
             afin = c.afinacion_cancion(carpeta) if hecha else None     # D8: read from its folder, no analysis
+            fiab = c.fiabilidad_cancion(carpeta) if hecha else None    # C3: its reliability, from diagnostico.json
         except Exception:
             artista, titulo, album, hecha = T("Desconocido", "Unknown"), p.stem, "", False
         estado = ("procesada" if hecha else "sin_bajo" if p.name in sin_bajo
                   else "fallo" if p.name in fallidas else "nueva")
         items.append({"ruta": p, "artista": artista, "album": album or T("(sin álbum)", "(no album)"),
                       "titulo": titulo, "estado": estado, "marcada": estado == "nueva",
-                      "dur": duracion_audio(p), "resultado": None, "carpeta": carpeta, "afin": afin})
+                      "dur": duracion_audio(p), "resultado": None, "carpeta": carpeta, "afin": afin,
+                      "fiab": fiab})
     return items
 
 
@@ -237,6 +272,7 @@ class ArbolTanda(Tree):
         Binding("i", "app.marcar_invertir", T("Invertir", "Invert")),
         Binding("m", "app.ver_marcadas", T("Ver solo marcadas", "Show only ticked")),
         Binding("a", "app.por_afinacion", T("Por afinación", "By tuning")),
+        Binding("f", "app.filtro_fiab", T("Fiabilidad", "Reliability")),
     ]
 
     def action_marcar(self):
@@ -406,6 +442,14 @@ class Retocar(ModalScreen):
             yield Select([(T("sí (camino Rítmica)", "yes (Rhythm path)"), "chords"), ("no", "no")]
                          + ([(T("guitarra de prueba (G0)", "test part (G0)"), "test")] if g == "test" else []),
                          value=g or "no", id="guitarra", allow_blank=False)
+            # roadmap C3: the reliability tag at the end of the title in the game
+            niv = f["info"].get("fiabilidad")
+            yield Label(T("Marca de fiabilidad en el título del juego", "Reliability tag in the game's title") + "\n[dim]"
+                        + T("[?] media, [??] baja, nada si es alta · esta canción: ",
+                            "[?] medium, [??] low, none if high · this song: ")
+                        + (T(niv, NIVEL[niv][0]) if niv else T("sin dato", "no data")) + "[/dim]")
+            yield Select([(T("sí", "yes"), "yes"), ("no", "no")], value="yes" if f["info"].get("marca") else "no",
+                         id="marca", allow_blank=False)
             with Horizontal(id="botones"):
                 yield Button(T("Aplicar y crear .psarc", "Apply and build .psarc"), variant="primary", id="aplicar")
                 yield Button(T("Cancelar", "Cancel"), id="cancelar")
@@ -440,6 +484,9 @@ class Retocar(ModalScreen):
         guitarra = self.query_one("#guitarra", Select).value
         if guitarra != (f["info"].get("guitarra_modo") or "no"):
             cambios["guitarra"] = guitarra
+        marca = self.query_one("#marca", Select).value == "yes"
+        if marca != bool(f["info"].get("marca")):
+            cambios["marca"] = marca
         if f["completo"]:
             s = SIMPLE[self.query_one("#simple", Select).value]
             if s != f["simple"]:
@@ -484,6 +531,8 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("no_bass_version", "bool", None, ("Versión sin bajo (otro .psarc)", "No-bass version (another .psarc)")),
     ("guitar_accompaniment", "bool", None, ("Guitarra de acompañamiento (experimental, un minuto más por canción)",
                                             "Guitar accompaniment (experimental, about a minute more per song)")),
+    ("reliability_mark", "bool", None, ("Marcar en el título del juego la fiabilidad media [?] o baja [??]",
+                                        "Tag medium [?] or low [??] reliability in the game's title")),
     ("lyrics", "bool", None, ("Letra en pantalla", "On-screen lyrics")),
     ("split_repeated", "bool", None, ("Partir notas repetidas", "Split repeated notes")),
     ("onset_detector", "select", ["auto", "mixed", "neural", "librosa"], ("Detector de ataques (auto = el recomendado)", "Onset detector (auto = the recommended one)")),
@@ -504,7 +553,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("send_results", "select", ["ask", "yes", "no"], ("Enviar resultados anónimos", "Send anonymous results")),
 ]
 SI = ("yes", "si", "sí", "true", "1", "on")
-NO_POR_DEFECTO = {"five_string", "no_bass_version", "guitar_accompaniment"}        # yes/no keys that are "no" when missing from config.txt
+NO_POR_DEFECTO = {"five_string", "no_bass_version", "guitar_accompaniment", "reliability_mark"}        # yes/no keys that are "no" when missing from config.txt
 
 
 # ---------------------------------------------------------------- the app
@@ -525,8 +574,12 @@ class AutoCdlc(App):
     #arbol { height: 1fr; margin-top: 1; }
     #tanda-ver { height: auto; margin-top: 1; }
     #tanda-filtro { width: 1fr; }
-    #m-ver-marcadas, #m-por-afin { margin-left: 1; }
-    #m-ver-marcadas.activo, #m-por-afin.activo { background: $accent; color: $text; }
+    #m-ver-marcadas, #m-por-afin, #m-fiab { margin-left: 1; }
+    #m-ver-marcadas.activo, #m-por-afin.activo, #m-fiab.activo, #c-fiab.activo { background: $accent; color: $text; }
+    #canciones-filtros { height: auto; }
+    #filtro { width: 1fr; }
+    #c-fiab { margin-left: 1; }
+    #c-fiab, #m-fiab { width: 22; }
     #tanda-derecha { width: 2fr; border-left: solid $primary; padding: 0 1; }
     #tanda-opciones Label { margin-top: 1; }
     #tanda-opciones Select, #tanda-opciones Input { width: 100%; }
@@ -542,7 +595,7 @@ class AutoCdlc(App):
     #ajustes Horizontal { height: auto; }
     #ajustes Label { width: 50; padding: 1 1 0 0; }
     #ajustes Input, #ajustes Select { width: 1fr; }
-    Retocar, ElegirDlc { align: center middle; }
+    Retocar, ElegirDlc, Valorar { align: center middle; }
     #dlcs { height: auto; max-height: 12; margin-top: 1; }
     ElegirDlc #dialogo { width: 90%; max-width: 120; }
     Retocar #dialogo { max-height: 100%; overflow-y: auto; }
@@ -566,6 +619,7 @@ class AutoCdlc(App):
         Binding("a", "ab", T("Oír A/B", "Play A/B")),
         Binding("r", "refrescar", T("Refrescar", "Refresh")),
         Binding("slash", "filtrar", T("Filtrar", "Filter")),
+        Binding("f", "filtro_fiab", T("Fiabilidad", "Reliability")),
         Binding("escape", "quitar_filtro", T("Quitar filtro", "Clear filter"), show=False),
     ]
 
@@ -581,6 +635,7 @@ class AutoCdlc(App):
         self.terminada = False
         self.solo_marcadas = False
         self.por_afinacion = False       # D8: batch tree grouped (and the batch run) by tuning
+        self.filtro_fiab = None          # C3: reliability filter of the songs table and the batch tree (FILTROS_FIAB)
         self.cola_valorar, self.valorando = [], False      # C2: songs of the batch waiting for their rating
         self.envio_tanda, self.valorar_tanda = False, False
         c.log = self._log_hilo           # messages from auto_cdlc go to the log panel, not to the terminal
@@ -604,9 +659,11 @@ class AutoCdlc(App):
                 with Vertical():
                     with Horizontal(id="canciones-panel"):
                         with Vertical(id="lista"):
-                            yield Input(placeholder=T("Filtrar: artista, álbum, canción, afinación, tono…  (tecla /)",
-                                                      "Filter: artist, album, song, tuning, tone…  (key /)"),
-                                        id="filtro")
+                            with Horizontal(id="canciones-filtros"):
+                                yield Input(placeholder=T("Filtrar: artista, álbum, canción, afinación, tono…  (tecla /)",
+                                                          "Filter: artist, album, song, tuning, tone…  (key /)"),
+                                            id="filtro", compact=True)
+                                yield Button(self.texto_boton_fiab(), id="c-fiab", compact=True)
                             yield DataTable(id="tabla", cursor_type="row", zebra_stripes=True)
                         yield VerticalScroll(Static(id="informe"), id="detalle")
                     yield RichLog(id="registro", wrap=True, markup=True, max_lines=500)
@@ -626,6 +683,7 @@ class AutoCdlc(App):
                                             compact=True)
                                 yield Button(T("Solo marcadas", "Only ticked"), id="m-ver-marcadas", compact=True)
                                 yield Button(T("Por afinación", "By tuning"), id="m-por-afin", compact=True)
+                                yield Button(self.texto_boton_fiab(), id="m-fiab", compact=True)
                             yield ArbolTanda("input", id="arbol")
                         with ContentSwitcher(initial="tanda-opciones", id="tanda-derecha"):
                             with VerticalScroll(id="tanda-opciones"):
@@ -778,7 +836,7 @@ class AutoCdlc(App):
         antes = self.fila_actual()
         antes = antes["carpeta"] if antes else None
         palabras = normal(self._q("#filtro", Input).value).split()
-        filas = [f for f in self.todas if coincide(f, palabras)]
+        filas = [f for f in self.todas if coincide(f, palabras) and pasa_fiab(f["fiabilidad"], self.filtro_fiab)]
         if self.filtro_tanda:                              # "Show in Songs" after a batch
             filas = [f for f in filas if normal(f["titulo"]) in self.filtro_tanda]
         for col, desc in reversed(self.orden):          # stable sorts: the first column in self.orden wins
@@ -793,9 +851,7 @@ class AutoCdlc(App):
             nombre = T(es, en) + ((" ▼" if desc else " ▲") if clave == principal else "")
             t.add_column(nombre, key=clave, width=ANCHO.get(clave))
         for f in self.filas:
-            nivel, color = NIVEL.get(f["fiabilidad"], ("?", "white"))
-            nivel = T(f["fiabilidad"] or "?", nivel)
-            t.add_row(f["artista"], f["album"], f["titulo"], f"[{color}]{nivel}[/{color}]",
+            t.add_row(f["artista"], f["album"], f["titulo"], fiab_txt(f["fiabilidad"]),
                       f"{f['bpm']:.0f}" if f["bpm"] else "?", f["metro"] or "?",
                       afin_corta(f.get("afin")),
                       c.NOMBRE_PRESET.get((f["tono"] or "?").split(" (")[0], (f["tono"] or "?").split(" (")[0]),
@@ -809,7 +865,10 @@ class AutoCdlc(App):
             self.mostrar(self.filas[pos])
         elif self.todas:
             self._q("#informe", Static).update(T("Ninguna canción coincide con el filtro.",
-                                                        "No song matches the filter."))
+                                                        "No song matches the filter.")
+                                               + (T(" (fiabilidad: ", " (reliability: ")
+                                                  + T(*NOMBRE_FILTRO_FIAB[self.filtro_fiab]) + T("; tecla f)", "; key f)")
+                                                  if self.filtro_fiab else ""))
         else:
             self._q("#informe", Static).update(T("Todavía no hay canciones procesadas en output.",
                                                         "No processed songs in output yet."))
@@ -849,7 +908,8 @@ class AutoCdlc(App):
         """Click a column header to sort by it; click it again to reverse. Ties keep artist/album/song order."""
         col = str(ev.column_key.value)
         principal, desc = self.orden[0]
-        desc = (not desc) if col == principal else col in ("fecha", "bpm")   # dates and tempo: highest first
+        # dates and tempo: highest first; reliability (C3): the ones to check first
+        desc = (not desc) if col == principal else col in ("fecha", "bpm", "fiabilidad")
         base = [("artista", False), ("album", False), ("titulo", False)]
         self.orden = [(col, desc)] + [o for o in base if o[0] != col]
         self.pintar_tabla()
@@ -861,7 +921,13 @@ class AutoCdlc(App):
         return self.filas[t.cursor_row]
 
     def mostrar(self, f):
-        texto = T("[b]Afinación[/b]: ", "[b]Tuning[/b]: ") + afin_larga(f.get("afin")) + "\n\n"
+        texto = T("[b]Afinación[/b]: ", "[b]Tuning[/b]: ") + afin_larga(f.get("afin")) + "\n"
+        texto += T("[b]Fiabilidad[/b]: ", "[b]Reliability[/b]: ") + fiab_txt(f["fiabilidad"]) + (
+            "" if f["fiabilidad"] else T(" [dim](sin dato: versión antigua)[/dim]", " [dim](no data: old version)[/dim]"))
+        if f["info"].get("marca"):                       # C3: the tag in the game's title
+            texto += T(f"  · en el juego: [b]{escape(f.get('titulo_juego') or '')}[/b]",
+                       f"  · in the game: [b]{escape(f.get('titulo_juego') or '')}[/b]")
+        texto += "\n\n"
         if f["motivos"]:
             texto += "[yellow]" + T("Revisar: ", "Check: ") + ", ".join(f["motivos"]) + "[/yellow]\n\n"
         corr = (f["info"]["analisis"] or {}).get("correcciones") or {}
@@ -1079,7 +1145,8 @@ class AutoCdlc(App):
                 # in a tuning group the song shows its own cents only when the group spans several
                 afin = f"  [cyan]{escape(it['afin']['corta'])}[/cyan]" if it.get("afin") and (
                     not self.por_afinacion or (it.get("grupo_afin") or {}).get("corta") != it["afin"]["corta"]) else ""
-                nodo.set_label(f"{caja(it['marcada'])}{escape(it['titulo'])}  {est}{afin}{dur}")
+                fiab = f"  {fiab_txt(it['fiab'], palabra=False)}" if it.get("fiab") and not it["resultado"] else ""  # C3
+                nodo.set_label(f"{caja(it['marcada'])}{escape(it['titulo'])}  {est}{fiab}{afin}{dur}")
             elif "grupo" in d:
                 ms = [i["marcada"] for i in d["grupo"]]
                 m = True if all(ms) else False if not any(ms) else None
@@ -1106,6 +1173,24 @@ class AutoCdlc(App):
         if it.get("afin") and it.get("grupo_afin"):
             return it["grupo_afin"]["larga"]
         return T("? (sin procesar todavía o de una versión antigua)", "? (not processed yet, or from an old version)")
+
+    # ----- C3: reliability filter, the same for the songs table and the batch tree
+    def texto_boton_fiab(self):
+        return T("Fiab.: ", "Rel.: ") + T(*NOMBRE_FILTRO_FIAB[getattr(self, "filtro_fiab", None)])
+
+    def action_filtro_fiab(self):
+        self.filtro_fiab = FILTROS_FIAB[(FILTROS_FIAB.index(self.filtro_fiab) + 1) % len(FILTROS_FIAB)]
+        for b in ("#c-fiab", "#m-fiab"):
+            boton = self._q(b, Button)
+            boton.label = self.texto_boton_fiab()
+            boton.set_class(self.filtro_fiab is not None, "activo")
+        self.pintar_tabla()
+        self.pintar_arbol(reconstruir=True)
+
+    @on(Button.Pressed, "#c-fiab")
+    @on(Button.Pressed, "#m-fiab")
+    def _b_fiab(self):
+        self.action_filtro_fiab()
 
     def action_por_afinacion(self):
         """D8: the batch tree grouped by tuning (and the batch run in that order), so the songs that share a tuning go
@@ -1201,7 +1286,9 @@ class AutoCdlc(App):
         palabras = normal(self._q("#tanda-filtro", Input).value).split()
         return [i for i in self.items
                 if (not self.solo_marcadas or i["marcada"])
-                and all(p in normal(f"{i['artista']} {i['album']} {i['titulo']}") for p in palabras)]
+                and pasa_fiab(i.get("fiab"), self.filtro_fiab)
+                and all(p in normal(f"{i['artista']} {i['album']} {i['titulo']}" + palabras_fiab(i.get("fiab")))
+                        for p in palabras)]
 
     def _marcar(self, regla):
         """All / None / Only new / Invert: they act on the songs shown (all of them when nothing filters)."""
@@ -1345,6 +1432,9 @@ class AutoCdlc(App):
                     it["afin"] = c.afinacion_cancion(it["carpeta"])
                 except Exception:
                     pass
+                it["fiab"] = c.fiabilidad_cancion(it["carpeta"])     # C3: and its reliability
+            if it.get("fiab"):
+                fin = "[green]" + T("hecha", "done") + "[/green] · " + fiab_txt(it["fiab"])
             if self.valorar_tanda:              # roadmap C2: rating dialog, the batch keeps going meanwhile
                 self._pedir_valoracion_tanda(it)
         elif linea.startswith(("  ERROR:", "  SIN BAJO:", "  NO BASS:")):

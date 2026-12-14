@@ -186,7 +186,11 @@ en los 28 s con más energía, como antes.
 
 - **Fiabilidad** de la canción entera (alta, media o baja) por los avisos del diagnóstico: pulso
   inestable, tiempo 1 dudoso, 5 o más compases irregulares, notas que no encajan en la rejilla, tono apenas
-  medible.
+  medible. Ninguno: alta; uno: media; dos o más: baja. La interfaz la enseña como un semáforo (`■■■`, `■■□`,
+  `■□□`, leído de `diagnostico.json` → `fiabilidad`) y, con `reliability_mark`, el título del juego lleva `[?]` o
+  `[??]` al final: solo cambia el `Title.Value` del proyecto; su `SortValue` (el orden del juego y el nombre del
+  `.psarc`), la clave DLC y los arreglos no cambian. `analisis.json` → `marca_fiabilidad` guarda lo elegido para
+  la canción en las regeneraciones siguientes.
 - **Mapa de compases** (`compases_dudosos` en `diagnostico.json`): los mismos avisos, compás a compás. Pulso
   dudoso: un intervalo entre beats que se aparta más de un 20 % del de alrededor, beats añadidos para
   rellenar un hueco, o notas donde no se detectó ningún beat. Tiempo 1 dudoso: la activación de tiempo 1

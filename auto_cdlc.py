@@ -126,6 +126,71 @@ def motivos_revisar(diag):
     if t.get("tramas_con_tono_fiable_pct", 100) < 5:
         m.append(T("tono del bajo poco claro", "unclear bass pitch"))
     return m
+
+
+def nivel_fiabilidad(motivos):
+    """alta / media / baja from the reasons of motivos_revisar (none, one, two or more)."""
+    return ("alta", "media", "baja")[min(2, len(motivos))]
+
+
+# ---------------- reliability mark in the game's title (roadmap C3, A16) ----------------
+# With reliability_mark = yes (or --reliability-mark yes, also per song with --regenerate and Retouch) a song of
+# medium or low reliability gets a short tag at the END of its title in the game: "Title [?]" or "Title [??]".
+# The title's SortValue keeps the plain title, so the game's alphabetical order doesn't change, and neither does
+# the DLC key nor the .psarc's name (cdlc-pack names it from the SortValue). High reliability: no tag.
+MARCAS_FIABILIDAD = {"media": " [?]", "baja": " [??]"}
+
+
+def quitar_marca_fiabilidad(titulo):
+    """The title without the reliability tag, if it has one."""
+    titulo = titulo or ""
+    for m in sorted(MARCAS_FIABILIDAD.values(), key=len, reverse=True):
+        if titulo.endswith(m):
+            return titulo[:-len(m)]
+    return titulo
+
+
+def titulo_en_juego(titulo, nivel, marca=True):
+    """The title the game shows: with the tag of a medium or low reliability if marca, else the plain one."""
+    titulo = quitar_marca_fiabilidad(titulo)
+    return titulo + MARCAS_FIABILIDAD.get(nivel, "") if marca else titulo
+
+
+def fiabilidad_cancion(carpeta, diag=None):
+    """Reliability level (alta / media / baja) of a processed song, from its diagnostico.json; None if unknown
+    (songs from before 0.5)."""
+    import json
+    if diag is None:
+        try:
+            diag = json.loads((Path(carpeta) / "diagnostico.json").read_text(encoding="utf-8"))
+        except Exception:
+            return None
+    nivel = (diag.get("fiabilidad") or {}).get("nivel")
+    return nivel if nivel in ("alta", "media", "baja") else None
+
+
+def poner_marca_fiabilidad(proyecto_path, marca, nivel):
+    """Puts (marca True) or takes away the reliability tag in the project's title. Returns the title it leaves."""
+    import json
+    proyecto_path = Path(proyecto_path)
+    pr = json.loads(proyecto_path.read_text(encoding="utf-8"))
+    limpio = quitar_marca_fiabilidad(pr["Title"]["Value"])
+    nuevo = titulo_en_juego(limpio, nivel, marca)
+    titulo = {"Value": nuevo, "SortValue": a_ascii(limpio)}
+    if pr["Title"] != titulo:
+        pr["Title"] = titulo
+        proyecto_path.write_text(json.dumps(pr, ensure_ascii=False, indent=2), encoding="utf-8")
+    return nuevo
+
+
+def marca_de_cancion(carpeta, analisis=None, proyecto=None):
+    """Whether a processed song has the reliability tag on: analisis.json's marca_fiabilidad, else its title."""
+    if analisis and "marca_fiabilidad" in analisis:
+        return bool(analisis["marca_fiabilidad"])
+    if proyecto:
+        t = (proyecto.get("Title") or {}).get("Value") or ""
+        return quitar_marca_fiabilidad(t) != t
+    return False
 ATAQUE_POR_PICO = True     # ritmo de cada nota desde el pico del ataque (ver transcribir)
 PARTIR_REPETIDAS = True    # split long notes where the bass plucks again; config.txt: split_repeated
 UMBRAL_REATAQUE_DB = 3.0   # minimum energy rise to count as a new pluck; config.txt: reattack_threshold_db
@@ -369,6 +434,7 @@ BEAD = "BEAD"
 CINCO_CUERDAS = False      # 5-string bass: BEAD whenever the song goes below E1, no retuning; config.txt: five_string
 VERSION_SIN_BAJO = False   # extra .psarc with the song without bass, to play along with it; config.txt: no_bass_version
 GUITARRA_ACOMP = False     # roadmap C1: guitar accompaniment (G1's chords) in each song's .psarc; config.txt: guitar_accompaniment
+MARCA_FIABILIDAD = False   # roadmap C3 (A16): medium/low reliability marked in the game's title; config.txt: reliability_mark
 SUFIJO_SIN_BAJO = "_nobass"   # its audio and project in the song's folder: <name>_nobass.ogg / .rs2dlc
 # Índice de púa (contraste agudo ataque/sostenido, dB). Umbral calibrado con canciones conocidas:
 # con púa 'Qué puedo hacer' 10.3 y 'Un buen día' 7.1 (Los Planetas); con dedos 'Me agarraste' 6.3 (Quique González).
@@ -5319,7 +5385,7 @@ def escribir_proyecto_sin_bajo(proyecto_path):
         return None
     destino = proyecto_path.with_name(proyecto_path.stem + SUFIJO_SIN_BAJO + ".rs2dlc")
     pr = json.loads(proyecto_path.read_text(encoding="utf-8"))
-    titulo = pr["Title"]["Value"] + T(" (sin bajo)", " (no bass)")
+    titulo = quitar_marca_fiabilidad(pr["Title"]["Value"]) + T(" (sin bajo)", " (no bass)")   # never the C3 tag
     pr["Title"] = {"Value": titulo, "SortValue": a_ascii(titulo)}
     pr["AudioFile"] = {"Path": ogg.name, "Volume": volumen_rocksmith(ogg)}
     meta = {"artista": pr["ArtistName"]["Value"], "titulo": titulo, "album": (pr.get("AlbumName") or {}).get("Value", "")}
@@ -6092,6 +6158,8 @@ def procesar(ruta, salida, forzar):
                           dest / f"{nombre}_preview.ogg", inicio_prev, portada, cuerdas, cents_aplicado,
                           es_pua(pua), tono,
                           xml_simple=xml_simple, xml_letra=xml_letra, velocidad=velocidad)
+        if MARCA_FIABILIDAD:                     # roadmap C3: "[?]" / "[??]" at the end of the title in the game
+            poner_marca_fiabilidad(dest / f"{nombre}.rs2dlc", True, nivel_fiabilidad(motivos_revisar(DIAG)))
         txt_guitarra = guitarra_en_tanda(dest / f"{nombre}.rs2dlc")
         problemas = comprobar_dlc_builder(dest / f"{nombre}.rs2dlc")
         proyecto_sb = escribir_proyecto_sin_bajo(dest / f"{nombre}.rs2dlc") if ogg_sin_bajo.exists() else None
@@ -6105,7 +6173,7 @@ def procesar(ruta, salida, forzar):
             "pad": pad, "sin_bajo": proyecto_sb is not None,
             "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None,
             "tecnicas_modo": TECNICAS_MODO, "tecnicas": {str(k): v for k, v in TECNICAS.items()},
-            "muertas_modo": MUERTAS_MODO, "duraciones_modo": DURACIONES_MODO,
+            "muertas_modo": MUERTAS_MODO, "duraciones_modo": DURACIONES_MODO, "marca_fiabilidad": MARCA_FIABILIDAD,
             "estructura": {"secciones": estructura["secciones"]} if estructura else None})
         marca("escribir_archivos")
         psarcs, error_psarc = [], T("desactivada (--no-psarc)", "disabled (--no-psarc)")
@@ -6260,7 +6328,8 @@ def procesar(ruta, salida, forzar):
     DIAG["tiempos_s"]["total"] = round(time.time() - t_ini, 1)
     cerrar_fases(time.time() - t_ini)
     motivos = motivos_revisar(DIAG)
-    DIAG["fiabilidad"] = {"nivel": ("alta", "media", "baja")[min(2, len(motivos))], "motivos": motivos}
+    DIAG["fiabilidad"] = {"nivel": nivel_fiabilidad(motivos), "motivos": motivos,
+                          "en_el_titulo": MARCA_FIABILIDAD and bool(motivos)}
     import json
     (dest / "diagnostico.json").write_text(json.dumps(DIAG, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     _PROCESADAS.clear()
@@ -6840,7 +6909,7 @@ def _sufijo_psarc(proyecto):
     import json
     try:
         pr = json.loads(Path(proyecto).read_text(encoding="utf-8"))
-        clave, art, tit = pr["DLCKey"], pr["ArtistName"]["Value"], pr["Title"]["Value"]
+        clave, art, tit = pr["DLCKey"], pr["ArtistName"]["Value"], quitar_marca_fiabilidad(pr["Title"]["Value"])
     except Exception:
         return ""
     vieja = "cb" + StringValidator_dlckey(a_ascii(art))[:5] + StringValidator_dlckey(a_ascii(tit))[:5]
@@ -6852,7 +6921,7 @@ def _sufijo_psarc(proyecto):
             continue
         try:
             o = json.loads(otro.read_text(encoding="utf-8"))
-            if (_normalizar(o["ArtistName"]["Value"]), _normalizar(o["Title"]["Value"])) == yo:
+            if (_normalizar(o["ArtistName"]["Value"]), _normalizar(quitar_marca_fiabilidad(o["Title"]["Value"]))) == yo:
                 return "_" + clave[-6:]
         except Exception:
             pass
@@ -7279,6 +7348,9 @@ def planificar(archivos, salida, forzar, preguntar):
     if GUITARRA_ACOMP:
         log(T("Guitarra de acompañamiento (experimental): sí, un minuto más por canción",
               "Guitar accompaniment (experimental): yes, about a minute more per song"))
+    if MARCA_FIABILIDAD:
+        log(T("Marca de fiabilidad en el título del juego: sí (\"[?]\" media, \"[??]\" baja)",
+              "Reliability tag in the game's title: yes (\"[?]\" medium, \"[??]\" low)"))
     if ENVIOS_URL:
         log(T("Envío de resultados: ", "Sending results: ") + (T("sí", "yes") if ENVIAR else "no"))
     for k in orden:
@@ -7381,7 +7453,7 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
                                "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION, "tecnicas": TECNICAS_MODO, "muertas": MUERTAS_MODO, "duraciones": DURACIONES_MODO, "secciones": SECCIONES_MODO, "dd": DD_GRADO,
                                "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO,
-                               "guitarra_acompanamiento": GUITARRA_ACOMP},
+                               "guitarra_acompanamiento": GUITARRA_ACOMP, "marca_fiabilidad": MARCA_FIABILIDAD},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     valoracion = None
     try:
@@ -7821,6 +7893,11 @@ def main():
                         "guitar_accompaniment in config.txt). With --regenerate: 'accompaniment' adds it, 'no' removes "
                         "it and 'test' puts the hand-made test part (roadmap G0). 'chords' is the old name of "
                         "'accompaniment'")
+    g.add_argument("--reliability-mark", choices=["yes", "no"],
+                   help="tag the songs of medium or low reliability at the end of their title in the game: "
+                        "'Title [?]' (medium) or 'Title [??]' (low); the alphabetical order doesn't change (see "
+                        "reliability_mark in config.txt). With --regenerate it puts or removes the tag without "
+                        "analysing again")
     g.add_argument("--sections", choices=["auto", "fixed", "named"],
                    help="named sections (intro, verse, chorus...) and the preview at the chorus (see sections in config.txt)")
     g.add_argument("--dd", choices=["auto", "notes", "hand", "riff"],
@@ -7873,6 +7950,8 @@ def main():
     VERSION_SIN_BAJO = conf.get("no_bass_version", "no").strip().lower() not in no
     global GUITARRA_ACOMP
     GUITARRA_ACOMP = conf.get("guitar_accompaniment", "no").strip().lower() not in no
+    global MARCA_FIABILIDAD
+    MARCA_FIABILIDAD = conf.get("reliability_mark", "no").strip().lower() not in no
     global DIGITACION
     DIGITACION = conf.get("fingering", "auto").strip().lower()
     if DIGITACION not in ("classic", "hand"):
@@ -7957,6 +8036,8 @@ def main():
             sys.exit(2)
         if a.guitar:
             GUITARRA_ACOMP = a.guitar != "no"
+        if a.reliability_mark:
+            MARCA_FIABILIDAD = a.reliability_mark == "yes"
         if a.onset_detector:
             DETECTOR_ATAQUES = DETECTOR_POR_DEFECTO if a.onset_detector == "auto" else a.onset_detector
         if a.separation:
@@ -8025,7 +8106,8 @@ def main():
                                               (MUERTAS_POR_DEFECTO if a.mutes == "auto" else a.mutes),
                                               duraciones=None if a.durations is None else
                                               (DURACIONES_POR_DEFECTO if a.durations == "auto" else a.durations),
-                                              guitarra="chords" if a.guitar == "accompaniment" else a.guitar)
+                                              guitarra="chords" if a.guitar == "accompaniment" else a.guitar,
+                                              marca=None if a.reliability_mark is None else a.reliability_mark == "yes")
             if cambios:
                 log("  " + "; ".join(cambios))
             for r in rutas:
@@ -8250,7 +8332,9 @@ def leer_cancion(carpeta):
             "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists(),
             "guitarra": (carpeta / f"{pr.stem}{SUFIJO_GUITARRA}").exists(),
             "guitarra_modo": modo_guitarra(carpeta, pr.stem),
-            "valoracion": leer_valoracion(carpeta)}
+            "valoracion": leer_valoracion(carpeta),
+            "fiabilidad": fiabilidad_cancion(carpeta, diag or None),
+            "marca": marca_de_cancion(carpeta, analisis, proyecto)}
 
 
 # ---------------- corrections from the tab viewer (roadmap A2+A3) ----------------
@@ -8442,7 +8526,8 @@ def enviar_correcciones(carpeta):
 
 
 def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True,
-              sin_bajo=None, correcciones=None, dd=None, muertas=None, duraciones=None, guitarra=None, cents=None):
+              sin_bajo=None, correcciones=None, dd=None, muertas=None, duraciones=None, guitarra=None, cents=None,
+              marca=None):
     """Rewrites a processed song's arrangement and project with other settings and rebuilds its .psarc,
     without analysing the audio again (seconds instead of minutes).
       tono:       bass_tone value (auto, clean, overdrive... or an official tone name)
@@ -8465,6 +8550,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                   them. Saved corrections not applied yet are applied by any regeneration  [needs analisis.json]
       cents:      Tuning Pitch to write, in cents (the album's, see cents_del_disco). None: with album_cents on, the
                   album's when the song measures like it, else the song's own              [needs analisis.json]
+      marca:      True / False: the reliability tag in the game's title (C3: "[?]" medium, "[??]" low; see
+                  MARCAS_FIABILIDAD). None keeps the song's
     Returns (psarc_paths, error, changes)."""
     import json, re as _re
     global PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO, DURACIONES_MODO
@@ -8501,7 +8588,10 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             cambios.append(T(f"Tuning Pitch del disco: {texto_cents(an['cents'])} (antes {texto_cents(antes)})",
                              f"album's Tuning Pitch: {texto_cents(an['cents'], 'en')} (before {texto_cents(antes, 'en')})"))
             _poner_cents_diag(carpeta, an["cents"])
-    meta = (an or {}).get("meta") or {"artista": proyecto["ArtistName"]["Value"], "titulo": proyecto["Title"]["Value"]}
+    marca_antes = marca_de_cancion(carpeta, an, proyecto)
+    titulo_antes = (proyecto.get("Title") or {}).get("Value")
+    meta = (an or {}).get("meta") or {"artista": proyecto["ArtistName"]["Value"],
+                                      "titulo": quitar_marca_fiabilidad(proyecto["Title"]["Value"])}
     if pua is None:
         pua = info["pua"]
     elif pua != info["pua"]:
@@ -8646,6 +8736,18 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                 an["velocidad"] = velocidad
             an["pua"] = pua
             guardar_analisis(carpeta, an)
+    # C3: the reliability tag in the title, put again after the bass project (it may have been written from scratch)
+    marca_ahora = marca_antes if marca is None else bool(marca)
+    nivel = fiabilidad_cancion(carpeta, info["diag"] or None)
+    titulo_juego = poner_marca_fiabilidad(info["proyecto"], marca_ahora, nivel)
+    if marca_ahora != marca_antes or (marca_ahora and titulo_juego != titulo_antes):
+        cambios.append(T("marca de fiabilidad en el título: ", "reliability tag in the title: ")
+                       + (T(f"sí ('{titulo_juego}' en el juego", f"yes ('{titulo_juego}' in the game")
+                          + (T(", fiabilidad alta: sin marca)", ", high reliability: no tag)") if nivel == "alta" else
+                             T(", fiabilidad desconocida: sin marca)", ", unknown reliability: no tag)") if nivel is None
+                             else ")") if marca_ahora else "no"))
+    if an is not None and an.get("marca_fiabilidad") != marca_ahora:
+        _anotar_analisis(carpeta, marca_fiabilidad=marca_ahora)
     # G0 / G1 / C1: the guitar, rewritten after the bass (the bass project may have been written from scratch)
     if guitarra == "accompaniment":          # C1's name for G1's chords
         guitarra = "chords"

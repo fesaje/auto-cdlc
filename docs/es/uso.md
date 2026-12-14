@@ -108,6 +108,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Segundo arreglo simplificado. Se pregunta en cada tanda. |
 | `no_bass_version` | `yes` / `no` (`no`) | Crear también un `.psarc` con la canción sin bajo (ver abajo). |
 | `guitar_accompaniment` | `yes` / `no` (`no`) | Experimental: una guitarra rítmica (acordes de la mezcla, un rasgueo por tiempo) en el `.psarc` de cada canción, en el camino Rítmica. No es una transcripción de la guitarra de la canción (ver abajo). Un minuto más por canción. También `--guitar accompaniment\|no`. |
+| `reliability_mark` | `yes` / `no` (`no`) | Marcar en el título del juego las canciones cuya tablatura puede no ser fiable: `Título [?]` (media) o `Título [??]` (baja); la fiabilidad alta no lleva marca. No cambian de sitio en la lista alfabética del juego. También `--reliability-mark yes\|no`, y por canción con Retocar (ver "El semáforo de fiabilidad"). |
 | `lyrics` | `yes` / `no` | Letra en pantalla desde LRCLIB. |
 | `question_timeout` | segundos (60) | Tiempo sin respuesta antes de arrancar con los valores por defecto. |
 | `language` | `es` / `en` | Idioma de menús, preguntas e informes. Lo pregunta `install.bat`. |
@@ -260,6 +261,8 @@ solo se guarda en la carpeta.
   parte de las frases o más, sugiere el arreglo simplificado. Si muchas notas de esas frases salen de partir
   notas repetidas, lo dice: si en el disco suena una nota larga, prueba `split_repeated = no` o sube
   `reattack_threshold_db`.
+- **Fiabilidad** de toda la canción: alta, media o baja, con los motivos (ver "El semáforo de fiabilidad", más
+  abajo).
 - **Compases que conviene revisar**: los compases donde algo no cuadra, con su minuto en la canción
   original: pulso dudoso (irregular, o rellenado porque el detector se calló), tiempo 1 dudoso (otro tiempo
   del compás pesa más), compás irregular, notas fuera de la rejilla (la mayoría entre dos semicorcheas,
@@ -272,6 +275,27 @@ solo se guarda en la carpeta.
    - suena solo la izquierda → **falta** una nota;
    - suena solo la derecha → **sobra** una nota;
    - suenan las dos pero desafinan → nota equivocada o en otra octava.
+
+### El semáforo de fiabilidad
+
+Cada canción lleva una fiabilidad que sale de los avisos de su análisis (pulso inestable, tiempo 1 dudoso, muchos
+compases irregulares, notas fuera de la rejilla, tono del bajo poco claro): **alta** sin ninguno, **media** con
+uno, **baja** con dos o más. Desde la fase C3 del roadmap se ve de un vistazo:
+
+- En la pestaña **Canciones**, la columna **Fiab.**: tres barras y la palabra, en color — `■■■ alta` (verde),
+  `■■□ media` (amarillo), `■□□ baja` (rojo), `?` en canciones de versiones muy antiguas. Las barras se entienden
+  también sin color. Pulsando la cabecera salen primero las que conviene revisar (otra vez, al revés; `?` siempre
+  al final). **f** (o el botón **Fiab.** junto al filtro) va pasando por *todas* → *media y baja* → *solo baja* →
+  *solo alta*. El filtro de texto acepta también `fiab:baja` / `rel:low` (y los otros niveles).
+- En la pestaña **Tanda**, las canciones procesadas llevan al lado las mismas barras, y las de la tanda las toman
+  al terminar; **f** (o el botón **Fiab.**) filtra el árbol igual.
+- **En el juego**, si quieres: con `reliability_mark = yes` (Ajustes, o `--reliability-mark yes` para una tanda) las
+  canciones de fiabilidad media o baja llevan una marca corta al final del título: `Cerca del mar [?]` o `Cerca del
+  mar [??]`. Solo cambia el título que se ve: el juego las sigue ordenando por el título sin marca, así que no
+  cambian de sitio en la lista, y la clave DLC y el nombre del `.psarc` no cambian (se sustituye el anterior).
+  Canciones ya procesadas: **Retocar** (tecla e, *Marca de fiabilidad en el título del juego*) o `process.bat
+  --regenerate "output\Artista - Título" --reliability-mark yes|no`, en segundos, sin volver a analizar. La marca
+  sigue el nivel de la canción si una versión posterior lo mide otra vez, y la versión sin bajo no la lleva nunca.
 
 ## En Rocksmith
 
@@ -287,7 +311,8 @@ está haciendo (buscar versión nueva, abrir), y ya abierta, una línea abajo en
 (canciones procesadas, la carpeta `input`) hasta que las listas están completas.
 
 - **Canciones**: todas las procesadas por artista, álbum y título (pulsa una cabecera para ordenar por esa
-  columna, **/** para filtrar), con fiabilidad, BPM, afinación, tono, púa, velocidad de scroll y
+  columna, **/** para filtrar), con fiabilidad (barras de color, ver "El semáforo de fiabilidad"; **f** filtra por
+  ella), BPM, afinación, tono, púa, velocidad de scroll y
   arreglo. La columna **Afinación** usa los nombres cortos del juego (E, Eb, Drop D, D, Drop C#, C#, BEAD…) y
   lleva los cents cuando la grabación está desafinada (`E +35¢`: el Tuning Pitch que pide el juego); pulsando su
   cabecera se ordenan de la más aguda a la más grave, con las de la misma afinación juntas (otra vez, al revés). El
@@ -308,7 +333,8 @@ está haciendo (buscar versión nueva, abrir), y ya abierta, una línea abajo en
   separan 10 cents o menos cuentan como una (`E -30 a -38¢`), porque no se reafina por tan poco. **Por
   afinación** (tecla a) agrupa la lista por afinación (de la más aguda a la más grave; las nuevas, sin
   afinación todavía, en **?**), la tanda se procesa en ese orden y **Ver en Canciones** las ordena igual: así
-  tocas seguidas las de la misma afinación sin reafinar entre canciones.
+  tocas seguidas las de la misma afinación sin reafinar entre canciones. Las canciones procesadas llevan también
+  sus barras de fiabilidad, y **f** filtra el árbol por fiabilidad.
   Elige las opciones de la derecha, mira el resumen de abajo y pulsa **Empezar**: a la derecha sale el
   progreso, y cada canción acaba como hecha (fiable o para revisar), error o sin bajo. **Ver en Canciones**
   abre la pestaña Canciones solo con esa tanda. Es lo mismo que `process.bat`, sin las preguntas (la
@@ -371,8 +397,8 @@ como "riff").
 
 ## Retocar una canción sin volver a analizarla
 
-Tono, púa, velocidad de scroll, arreglo simplificado, dificultad inicial, la versión sin bajo y la guitarra de
-acompañamiento se pueden cambiar después en unos segundos, sin volver a analizar el audio. Desde la interfaz (**e** sobre la
+Tono, púa, velocidad de scroll, arreglo simplificado, dificultad inicial, la versión sin bajo, la guitarra de
+acompañamiento y la marca de fiabilidad en el título del juego se pueden cambiar después en unos segundos, sin volver a analizar el audio. Desde la interfaz (**e** sobre la
 canción) o desde la línea de comandos:
 
 ```
@@ -385,7 +411,8 @@ oficial), `--pick yes|no`, `--scroll` (0,5–5), `--simple no|bar|half|beat|eigh
 desde la 0.9.2: solo canciones procesadas con la 0.9.2 o posterior; las notas se quedan en su cuerda y traste),
 `--durations on|off` (duración de las notas, desde la 0.9.2: solo canciones procesadas con la 0.9.2 o posterior),
 `--no-bass-version yes|no` y `--guitar accompaniment|no` (la guitarra de acompañamiento, ver abajo). Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
-el `.psarc`; el cambio queda apuntado al final de `informe.txt`. Si la canción tiene correcciones del visor
+el `.psarc`; el cambio queda apuntado al final de `informe.txt`. `--reliability-mark yes|no` pone o quita la marca
+de fiabilidad en el título del juego (ver "El semáforo de fiabilidad"). Si la canción tiene correcciones del visor
 sin aplicar, `--regenerate` sin más opciones las aplica.
 
 Las canciones procesadas antes de la 0.5.1 no tienen el análisis guardado (`analisis.json`), así que en

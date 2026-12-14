@@ -7,6 +7,25 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **Sin publicar** (roadmap 1.0, fase C3: el semáforo de fiabilidad; 14-12-2026).
+  - La fiabilidad de cada canción (alta, media, baja) se ve ahora de un vistazo, con color y con unas barras que se
+    entienden sin él: `■■■ alta`, `■■□ media`, `■□□ baja` (`?` en canciones de versiones muy antiguas). En la pestaña
+    **Canciones**, la columna **Fiab.** pone primero las que conviene revisar, y **f** (o el botón **Fiab.** junto al
+    filtro) enseña todas / media y baja / solo baja / solo alta; el filtro de texto acepta también `fiab:baja` o
+    `rel:low`. En la pestaña **Tanda**, las canciones procesadas llevan las mismas barras (las de la tanda, al terminar),
+    y **f** filtra el árbol igual. El panel de la canción lo dice en palabras. Todo se lee de la carpeta de cada canción,
+    sin volver a analizar.
+  - Clave nueva de `config.txt` `reliability_mark` (no por defecto; también en Ajustes, y `--reliability-mark yes|no`
+    para una tanda): las canciones de fiabilidad media o baja llevan una marca corta al final de su título en el juego,
+    `Título [?]` o `Título [??]`. El juego las sigue ordenando por el título sin marca, así que no cambian de sitio en la
+    lista; la clave DLC y el nombre del `.psarc` no cambian. Para las ya procesadas, en segundos y sin volver a
+    analizar: **Retocar** (tecla e) o `process.bat --regenerate "output\Artista - Título" --reliability-mark yes|no`.
+    La versión sin bajo no la lleva nunca.
+  - La ventana de valorar sale ahora en el centro de la pantalla.
+  - Para el mantenedor (`desarrollo/`, no va en las descargas): `capturas.py` hace capturas de la interfaz con canciones
+    inventadas (Canciones con el semáforo, Tanda, progreso, visor, Retocar, valoración), para la documentación y el vídeo
+    de demostración; una prueba automática más (`marca_de_fiabilidad`).
+
 - **0.9.5** (roadmap 1.0, fase C2: valorar cada canción de 1 a 5; 14-12-2026).
   - Después de cada canción puedes puntuar cada arreglo de 1 (mal) a 5 (muy bien) — el bajo y, si la canción la tiene,
     la guitarra de acompañamiento — con un comentario corto opcional. En `process.bat` se pregunta al acabar cada
