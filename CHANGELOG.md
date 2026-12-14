@@ -7,6 +7,22 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **Unreleased** (roadmap 1.0, phase C2: rate each song from 1 to 5; 14-12-2026).
+  - After each song you can rate each arrangement from 1 (bad) to 5 (very good) — the bass and, if the song has one,
+    the guitar accompaniment — with a short optional comment. In `process.bat` it is asked after each song of the batch
+    (Enter skips, `no` stops asking; with no answer within `question_timeout`, 60 s at most, the batch goes on and
+    stops asking); in the interface, a small window opens when each song of the batch finishes (switch **Ask for a
+    rating after each song** in the Batch tab), and key **p** in Songs rates a song later. Without a rating nothing
+    changes.
+  - The rating is kept in the song's folder (`valoracion.json`; processing the song again removes it) and the Songs
+    panel shows it. It travels with the song's anonymous results when `send_results` allows it (queued in
+    `pending_uploads` if the server can't be reached); a rating given later is sent on its own.
+  - The anonymous results of a song with a guitar now carry its guitar tab too, and say whether the guitar
+    accompaniment was on.
+  - For the maintainer (`desarrollo/`, not in the downloads): the upload server's Telegram notice shows the rating and
+    marks the songs with a guitar; `descargar_envios.py` prints a summary of what it downloads (uploads by kind,
+    version and installation, failures, reliability, separator, versions that aren't ours, and the ratings).
+
 - **Unreleased** (roadmap 1.0, phase C1: the guitar becomes an experimental *guitar accompaniment*; 13-12-2026).
   - What `--guitar chords` wrote (madmom's chords of the mix, one down strum per beat, real shapes in the song's tuning)
     is now offered as a **guitar accompaniment**, not as a transcription of the song's guitar: on the bench its chord

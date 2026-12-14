@@ -274,6 +274,72 @@ class ElegirDlc(ModalScreen):
         self.dismiss(None)
 
 
+# ---------------------------------------------------------------- rating dialog (roadmap C2)
+OPCIONES_NOTA = [(T("sin valorar", "not rated"), "")] + [
+    (f"{n} – {T(*c.NOTAS_VALORACION[n])}", str(n)) for n in range(5, 0, -1)]
+
+
+class Valorar(ModalScreen):
+    """1-5 rating of each arrangement (bass and, if the song has it, guitar) and a short optional comment. Saved in
+    the song's folder; sent with the anonymous results if the switch is on (queued if the server can't be reached).
+    Returns {"bajo", "guitarra", "comentario", "enviar"} or None (Esc: nothing changes)."""
+    BINDINGS = [Binding("escape", "cancelar", T("Sin valorar", "Skip"))]
+
+    def __init__(self, nombre, carpeta, puede_enviar, enviar_por_defecto, de_tanda=False):
+        super().__init__()
+        self.nombre, self.carpeta = nombre, Path(carpeta)
+        self.puede_enviar, self.por_defecto, self.de_tanda = puede_enviar, enviar_por_defecto, de_tanda
+
+    def compose(self) -> ComposeResult:
+        v = c.leer_valoracion(self.carpeta) or {}
+        con_guitarra = any(self.carpeta.glob(f"*{c.SUFIJO_GUITARRA}"))
+        with Vertical(id="dialogo"):
+            yield Label(T("[b]Valorar:[/b]\u00a0", "[b]Rate:[/b]\u00a0") + escape(self.nombre))
+            yield Label(T("[dim]¿Qué tal ha salido? 1 mal … 5 muy bien. Ayuda a mejorar la detección; sin valoración "
+                          "todo sigue igual." + (" Puedes valorarla también más tarde desde Canciones (tecla p)."
+                                                 if self.de_tanda else "") + "[/dim]",
+                          "[dim]How did it turn out? 1 bad … 5 very good. It helps improve the detection; without a "
+                          "rating nothing changes." + (" You can also rate it later from Songs (key p)."
+                                                       if self.de_tanda else "") + "[/dim]"))
+            yield Label(T("Bajo", "Bass"))
+            yield Select(OPCIONES_NOTA, value=str(v.get("bajo") or ""), id="v-bajo", allow_blank=False)
+            if con_guitarra:
+                yield Label(T("Guitarra de acompañamiento (experimental)", "Guitar accompaniment (experimental)"))
+                yield Select(OPCIONES_NOTA, value=str(v.get("guitarra") or ""), id="v-guitarra", allow_blank=False)
+            yield Label(T("Comentario (opcional, corto)", "Comment (optional, short)"))
+            yield Input(v.get("comentario", ""), id="v-comentario", max_length=c.VALORACION_COMENTARIO_MAX,
+                        placeholder=T("p. ej. el estribillo va adelantado", "e.g. the chorus is early"))
+            if self.puede_enviar:
+                with Horizontal(classes="fila-switch"):
+                    yield Switch(value=self.por_defecto, id="v-enviar")
+                    yield Label(T("Enviarla (anónima, sin audio)", "Send it (anonymous, no audio)"))
+            with Horizontal(id="botones"):
+                yield Button(T("Guardar", "Save"), variant="primary", id="v-guardar")
+                yield Button(T("Sin valorar", "Skip"), id="v-cancelar")
+
+    def on_mount(self):
+        self.query_one("#v-bajo", Select).focus()
+
+    @on(Button.Pressed, "#v-guardar")
+    def _guardar(self):
+        g = self.query("#v-guitarra")
+        self.dismiss({"bajo": self.query_one("#v-bajo", Select).value or None,
+                      "guitarra": (g.first().value or None) if g else None,
+                      "comentario": self.query_one("#v-comentario", Input).value,
+                      "enviar": self.puede_enviar and self.query_one("#v-enviar", Switch).value})
+
+    @on(Input.Submitted, "#v-comentario")
+    def _intro(self):
+        self._guardar()
+
+    @on(Button.Pressed, "#v-cancelar")
+    def _cancelar(self):
+        self.dismiss(None)
+
+    def action_cancelar(self):
+        self.dismiss(None)
+
+
 # ---------------------------------------------------------------- retouch dialog
 class Retocar(ModalScreen):
     """Dialog to change a song's settings and rebuild it."""
@@ -480,6 +546,8 @@ class AutoCdlc(App):
     #dlcs { height: auto; max-height: 12; margin-top: 1; }
     ElegirDlc #dialogo { width: 90%; max-width: 120; }
     Retocar #dialogo { max-height: 100%; overflow-y: auto; }
+    Valorar #dialogo Label { width: 100%; }
+    Valorar .fila-switch Label { width: 1fr; }
     ElegirDlc Label { width: 100%; }
     #cfg-buscar-dlc { margin-left: 1; }
     #dialogo { width: 70; height: auto; border: thick $primary; background: $surface; padding: 1 2; }
@@ -491,6 +559,7 @@ class AutoCdlc(App):
         Binding("q", "quit", T("Salir", "Quit")),
         Binding("v", "visor", T("Ver tablatura", "View tab")),
         Binding("e", "retocar", T("Retocar", "Retouch")),
+        Binding("p", "valorar", T("Valorar", "Rate")),
         Binding("b", "reempaquetar", T("Crear .psarc", "Build .psarc")),
         Binding("o", "carpeta", T("Abrir carpeta", "Open folder")),
         Binding("c", "clics", T("Oír clics", "Play clicks")),
@@ -512,6 +581,8 @@ class AutoCdlc(App):
         self.terminada = False
         self.solo_marcadas = False
         self.por_afinacion = False       # D8: batch tree grouped (and the batch run) by tuning
+        self.cola_valorar, self.valorando = [], False      # C2: songs of the batch waiting for their rating
+        self.envio_tanda, self.valorar_tanda = False, False
         c.log = self._log_hilo           # messages from auto_cdlc go to the log panel, not to the terminal
         self.sub_title = f"{c.VERSION}"
 
@@ -588,6 +659,11 @@ class AutoCdlc(App):
                                 with Horizontal(classes="fila-switch"):
                                     yield Switch(id="t-enviar", value=True)
                                     yield Label(T("Enviar resultados anónimos", "Send anonymous results"))
+                                with Horizontal(classes="fila-switch"):      # roadmap C2
+                                    yield Switch(id="t-valorar", value=True)
+                                    yield Label(T("Pedir valoración al terminar cada canción [dim](1 a 5, "
+                                                  "opcional)[/dim]",
+                                                  "Ask for a rating after each song [dim](1 to 5, optional)[/dim]"))
                             with Vertical(id="tanda-progreso"):
                                 yield Label(T("PROGRESO", "PROGRESS"), classes="titulo")
                                 yield Label(id="p-actual")
@@ -800,12 +876,15 @@ class AutoCdlc(App):
             texto += (T("[b]Guitarra de acompañamiento[/b] (experimental, camino Rítmica)",
                         "[b]Guitar accompaniment[/b] (experimental, Rhythm path)") if g == "chords"
                       else T("[b]Guitarra de prueba[/b] (G0)", "[b]Guitar test part[/b] (G0)")) + "\n\n"
+        val = f["info"].get("valoracion")              # roadmap C2
+        texto += (T("[b]Valoración[/b]: ", "[b]Rating[/b]: ") + escape(c.texto_valoracion(val, con_envio=True))
+                  if val else T("[b]Valoración[/b]: [dim]sin valorar (pulsa p)[/dim]",
+                                "[b]Rating[/b]: [dim]not rated (press p)[/dim]")) + "\n\n"
         mapa = mapa_compases((f["info"]["diag"] or {}).get("compases_dudosos"))
         if mapa:
             texto += mapa + "\n\n"
         inf = f["carpeta"] / "informe.txt"
         if inf.exists():
-            from rich.markup import escape
             texto += escape(inf.read_text(encoding="utf-8", errors="replace"))
         self._q("#informe", Static).update(texto)
 
@@ -874,6 +953,72 @@ class AutoCdlc(App):
             elif cambios == {}:
                 self.notify(T("Sin cambios", "No changes"))
         self.push_screen(Retocar(f), hecho)
+
+    # ----- ratings (roadmap C2)
+    def _envio_valoracion(self):
+        """(can it be sent, switch on by default) from config.txt's send_results and online."""
+        conf = c.leer_configuracion()
+        envio = c._traducir("send_results", conf.get("send_results", "ask"))[1].lower()
+        offline = conf.get("online", "yes").strip().lower() in ("no", "false", "0", "off")
+        return envio != "no" and not offline and bool(c.ENVIOS_URL), envio in ("yes", "si", "sí")
+
+    def action_valorar(self):
+        f = self.fila_actual()
+        if f is None:
+            return
+        puede, defecto = self._envio_valoracion()
+        self.push_screen(Valorar(f["nombre"], f["carpeta"], puede, defecto), lambda r: self._valorada(f["carpeta"], r))
+
+    def _valorada(self, carpeta, r):
+        if r is None:
+            self._siguiente_valoracion()
+            return
+        try:
+            v = c.guardar_valoracion(carpeta, r["bajo"], r["guitarra"], r["comentario"])
+        except Exception as ex:
+            self.notify(f"ERROR: {ex}", severity="error")
+            self._siguiente_valoracion()
+            return
+        self.notify((T("Valoración guardada: ", "Rating saved: ") + c.texto_valoracion(v)) if v
+                    else T("Valoración quitada", "Rating removed"))
+        if v and r["enviar"]:
+            self.enviar_valoracion(carpeta)
+        self.cargar_canciones()
+        self._siguiente_valoracion()
+
+    @work(thread=True, group="valoracion")
+    def enviar_valoracion(self, carpeta):
+        estado = c.enviar_valoracion(carpeta)
+        self.call_from_thread(self.notify, {
+            "enviada": T("Valoración enviada, gracias", "Rating sent, thank you"),
+            "pendiente": T("No se pudo enviar la valoración: se manda en la siguiente tanda",
+                           "Couldn't send the rating: it goes with the next batch")}.get(
+            estado, T("No se pudo enviar la valoración", "Couldn't send the rating")))
+        self.call_from_thread(self.cargar_canciones)
+
+    def _pedir_valoracion_tanda(self, it):
+        """After each song of the interface's batch (switch in the batch options): queued, one dialog at a time."""
+        self.cola_valorar.append(it)
+        if not self.valorando:
+            self._siguiente_valoracion()
+
+    def _siguiente_valoracion(self):
+        self.valorando = False
+        if self.cola_valorar and len(self.screen_stack) > 1:   # another dialog or the viewer is open: wait for it
+            self.valorando = True
+            self.set_timer(2, self._siguiente_valoracion)
+            return
+        while self.cola_valorar:
+            it = self.cola_valorar.pop(0)
+            carpeta = it.get("carpeta")
+            if carpeta is None or not Path(carpeta).is_dir():
+                continue
+            puede, defecto = self._envio_valoracion()
+            defecto = defecto or self.envio_tanda
+            self.valorando = True
+            self.push_screen(Valorar(it["titulo"], carpeta, puede, defecto, de_tanda=True),
+                             lambda r, carpeta=carpeta: self._valorada(carpeta, r))
+            return
 
     def action_reempaquetar(self):
         f = self.fila_actual()
@@ -1138,6 +1283,8 @@ class AutoCdlc(App):
         if self._q("#t-pua", Select).value:
             orden += ["--pick", self._q("#t-pua", Select).value]
         orden += ["--send", "yes" if self._q("#t-enviar", Switch).value else "no"]
+        self.envio_tanda = self._q("#t-enviar", Switch).value
+        self.valorar_tanda = self._q("#t-valorar", Switch).value
         orden += ["--guitar", "accompaniment" if self._q("#t-guitarra", Switch).value else "no"]
         if self._q("#t-sep", Select).value:
             orden += ["--separation", self._q("#t-sep", Select).value]
@@ -1198,6 +1345,8 @@ class AutoCdlc(App):
                     it["afin"] = c.afinacion_cancion(it["carpeta"])
                 except Exception:
                     pass
+            if self.valorar_tanda:              # roadmap C2: rating dialog, the batch keeps going meanwhile
+                self._pedir_valoracion_tanda(it)
         elif linea.startswith(("  ERROR:", "  SIN BAJO:", "  NO BASS:")):
             fin = "[red]" + ("error" if "ERROR" in linea else T("sin bajo", "no bass")) + "[/red]"
         if fin:

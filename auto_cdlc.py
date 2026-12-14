@@ -5834,6 +5834,7 @@ def procesar(ruta, salida, forzar):
     STEMS_CANCION = dest if GUARDAR_STEMS else None
     if GUARDAR_STEMS and (dest / "stems").is_dir():
         shutil.rmtree(dest / "stems", ignore_errors=True)    # a song processed again keeps only this run's stems
+    (dest / VALORACION).unlink(missing_ok=True)       # roadmap C2: a rating was for the tab that is being replaced
     log(f"  {artista} - {titulo}  ({T('de', 'from')} {fuente_txt(fuente)})")
     t_ini = time.time()
     DIAG.clear()
@@ -7379,16 +7380,20 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
              "configuracion": {"dificultad": DD_MODO, "dificultad_inicial": DD_INICIAL, "tono_bajo": TONO_MODO,
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
                                "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION, "tecnicas": TECNICAS_MODO, "muertas": MUERTAS_MODO, "duraciones": DURACIONES_MODO, "secciones": SECCIONES_MODO, "dd": DD_GRADO,
-                               "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO},
+                               "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO,
+                               "guitarra_acompanamiento": GUITARRA_ACOMP},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
+    valoracion = None
     try:
         if carpeta and Path(carpeta).is_dir():
             c = Path(carpeta)
             for clave, archivo in (("informe", "informe.txt"), ("diagnostico", "diagnostico.json")):
                 if (c / archivo).exists():
                     datos["cancion"][clave] = (c / archivo).read_text(encoding="utf-8")
-            datos["cancion"]["xml"] = {x.name: x.read_text(encoding="utf-8")
-                                       for x in sorted(c.glob("*_bass*_RS2.xml"))}   # not the lyrics
+            datos["cancion"]["xml"] = _xml_para_envio(c)      # bass and, if it has one, guitar (never the lyrics)
+            valoracion = leer_valoracion(c)                   # roadmap C2: 1-5 per arrangement, if given
+            if valoracion:
+                datos["valoracion"] = _valoracion_para_envio(valoracion)
         cuerpo = gzip.compress(_anonimizar(json.dumps(datos, ensure_ascii=False, default=str)).encode("utf-8"))
     except Exception:
         return
@@ -7396,13 +7401,204 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
         try:
             _post_envio(cuerpo)
             log(T("  (resultados enviados, gracias)", "  (results sent, thank you)"))
+            if valoracion:
+                _marcar_valoracion(carpeta, "enviada")
             return
         except Exception as ex:
             _ENVIO_FALLIDO[0] = True
             log(T(f"  Aviso: no se han podido enviar los resultados ({ex}). Se guardan y se mandarán en la "
                   "siguiente tanda.",
                   f"  Warning: couldn't send the results ({ex}). They're saved and will be sent in the next batch."))
-    _guardar_pendiente(cuerpo)
+    if _guardar_pendiente(cuerpo) and valoracion:
+        _marcar_valoracion(carpeta, "pendiente")
+
+
+# ---------------- ratings (roadmap C2, A15) ----------------
+VALORACION = "valoracion.json"
+VALORACION_COMENTARIO_MAX = 300
+NOTAS_VALORACION = {1: ("mal", "bad"), 2: ("flojo", "poor"), 3: ("aceptable", "okay"), 4: ("bien", "good"),
+                    5: ("muy bien", "very good")}
+
+
+def _xml_para_envio(carpeta):
+    """The arrangements' XML that travel in an upload: the bass ones and, if the song has it, the guitar one
+    (the accompaniment's or the test part's tab). Never the lyrics."""
+    c = Path(carpeta)
+    return {x.name: x.read_text(encoding="utf-8")
+            for x in sorted(c.glob("*_bass*_RS2.xml")) + sorted(c.glob(f"*{SUFIJO_GUITARRA}"))}
+
+
+def _nota_valida(v):
+    try:
+        v = int(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+    return v if 1 <= v <= 5 else None
+
+
+def leer_valoracion(carpeta):
+    """The song's rating (valoracion.json) or None: {"bajo": 1-5 or None, "guitarra": 1-5 or None,
+    "comentario", "fecha", "version", "guitarra_modo", "envio"}."""
+    import json
+    try:
+        v = json.loads((Path(carpeta) / VALORACION).read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if not isinstance(v, dict):
+        return None
+    v["bajo"], v["guitarra"] = _nota_valida(v.get("bajo")), _nota_valida(v.get("guitarra"))
+    v["comentario"] = str(v.get("comentario") or "")
+    return v if (v["bajo"] or v["guitarra"] or v["comentario"]) else None
+
+
+def guardar_valoracion(carpeta, bajo=None, guitarra=None, comentario=""):
+    """Saves the user's rating of each arrangement (1 bad ... 5 very good; None = not rated) and an optional
+    short comment in the song's folder. The guitar is only rated if the song has one. With nothing rated and
+    no comment, the rating is removed. Returns the rating saved (or None)."""
+    import json
+    carpeta = Path(carpeta)
+    proyecto = next(iter(sorted(carpeta.glob("*.rs2dlc"))), None)
+    g_modo = modo_guitarra(carpeta, proyecto.stem.replace("_nobass", "")) if proyecto else None
+    if g_modo is None and any(carpeta.glob(f"*{SUFIJO_GUITARRA}")):
+        g_modo = "test"
+    comentario = " ".join(str(comentario or "").split())[:VALORACION_COMENTARIO_MAX]
+    v = {"bajo": _nota_valida(bajo), "guitarra": _nota_valida(guitarra) if g_modo else None,
+         "comentario": comentario, "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"), "version": VERSION,
+         "guitarra_modo": g_modo, "envio": None}
+    ruta = carpeta / VALORACION
+    if not (v["bajo"] or v["guitarra"] or v["comentario"]):
+        ruta.unlink(missing_ok=True)
+        return None
+    ruta.write_text(json.dumps(v, ensure_ascii=False, indent=1), encoding="utf-8")
+    return v
+
+
+def _marcar_valoracion(carpeta, estado):
+    """Notes in valoracion.json that this rating was sent ("enviada") or queued ("pendiente")."""
+    import json
+    try:
+        ruta = Path(carpeta) / VALORACION
+        v = json.loads(ruta.read_text(encoding="utf-8"))
+        v["envio"] = estado
+        ruta.write_text(json.dumps(v, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _valoracion_para_envio(v):
+    return {k: v.get(k) for k in ("bajo", "guitarra", "comentario", "fecha", "version", "guitarra_modo")}
+
+
+def texto_valoracion(v, con_envio=False):
+    """'bajo 4/5 (bien), guitarra 2/5 (flojo) · «comment»' for the panel and the batch."""
+    if not v:
+        return T("sin valorar", "not rated")
+    partes = []
+    for clave, es, en in (("bajo", "bajo", "bass"), ("guitarra", "guitarra", "guitar")):
+        if v.get(clave):
+            partes.append(f"{T(es, en)} {v[clave]}/5 ({T(*NOTAS_VALORACION[v[clave]])})")
+    txt = ", ".join(partes) or T("sin nota", "no score")
+    if v.get("comentario"):
+        txt += f" · «{v['comentario']}»"
+    if con_envio:
+        txt += {"enviada": T(" (enviada)", " (sent)"), "pendiente": T(" (pendiente de enviar)", " (waiting to be sent)")
+                }.get(v.get("envio"), T(" (sin enviar)", " (not sent)"))
+    return txt
+
+
+def enviar_valoracion(carpeta):
+    """Uploads a rating given after the song's own upload (from Songs, or from the interface's batch): the rating,
+    the arrangements' XML (bass and guitar), the diagnosis and the report. Never the audio or the lyrics. Saved
+    for later if the server can't be reached. Returns "enviada", "pendiente" or None."""
+    import json, gzip, platform
+    carpeta = Path(carpeta)
+    v = leer_valoracion(carpeta)
+    if not (ENVIOS_URL and v):
+        return None
+    diag_txt, archivo = None, carpeta.name
+    try:
+        diag_txt = (carpeta / "diagnostico.json").read_text(encoding="utf-8")
+        archivo = json.loads(diag_txt).get("archivo") or archivo    # the same name as the song's own upload
+    except Exception:
+        pass
+    datos = {"programa": "auto-cdlc", "tipo": "valoracion", "version": VERSION, "idioma": IDIOMA,
+             "instalacion": id_instalacion(), "sistema": platform.platform(),
+             "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"),
+             "cancion": {"archivo": archivo, "estado": "valoracion", "resumen": texto_valoracion(v)},
+             "valoracion": _valoracion_para_envio(v)}
+    try:
+        if diag_txt:
+            datos["cancion"]["diagnostico"] = diag_txt
+        if (carpeta / "informe.txt").exists():
+            datos["cancion"]["informe"] = (carpeta / "informe.txt").read_text(encoding="utf-8")
+        datos["cancion"]["xml"] = _xml_para_envio(carpeta)
+        cuerpo = gzip.compress(_anonimizar(json.dumps(datos, ensure_ascii=False, default=str)).encode("utf-8"))
+    except Exception:
+        return None
+    try:
+        _post_envio(cuerpo)
+        estado = "enviada"
+    except Exception:
+        estado = "pendiente" if _guardar_pendiente(cuerpo) else None
+    if estado:
+        _marcar_valoracion(carpeta, estado)
+    return estado
+
+
+def _vaciar_teclado():
+    """Drops keys pressed while the song was being processed (an Enter typed minutes ago must not skip the rating)."""
+    import sys
+    try:
+        if os.name == "nt":
+            import msvcrt
+            while msvcrt.kbhit():
+                msvcrt.getwch()
+        elif sys.stdin and sys.stdin.isatty():
+            import termios
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+    except Exception:
+        pass
+
+
+def pedir_valoracion(carpeta, espera):
+    """Asks in the terminal, after a song of the batch, for a 1-5 rating of each arrangement and an optional
+    comment. Enter skips. Returns the rating saved, None (skipped) or "parar" (no answer within 'espera' seconds,
+    or 'no': stop asking in this batch)."""
+    carpeta = Path(carpeta)
+    con_guitarra = any(carpeta.glob(f"*{SUFIJO_GUITARRA}"))
+    log(T("  Valoración (ayuda a mejorar auto-cdlc; 1 mal ... 5 muy bien; Intro = sin valorar, 'no' = no "
+          "preguntar más en esta tanda; también se puede valorar luego desde Canciones):",
+          "  Rating (helps improve auto-cdlc; 1 bad ... 5 very good; Enter = skip, 'no' = stop asking in this "
+          "batch; you can also rate later from Songs):"))
+    _vaciar_teclado()
+    notas, parar = {}, False
+    for clave, es, en in (("bajo", "Bajo", "Bass"),) + ((("guitarra", "Guitarra de acompañamiento",
+                                                         "Guitar accompaniment"),) if con_guitarra else ()):
+        for _ in range(3):
+            print(f"    {T(es, en)} (1-5): ", end="", flush=True)
+            r = leer_con_espera(espera)
+            if r is None:
+                print(T("\n    (sin respuesta: no pregunto más en esta tanda)", "\n    (no answer: not asking again in this batch)"))
+                parar = True
+                break
+            r = r.strip().lower()
+            if r in ("no", "n"):
+                parar = True
+                break
+            if not r or _nota_valida(r):
+                notas[clave] = _nota_valida(r)
+                break
+            print(T("    Escribe un número del 1 al 5, o Intro para saltar.", "    Type a number from 1 to 5, or Enter to skip."))
+        if parar:
+            break
+    comentario = ""
+    if any(notas.values()) and not parar:
+        print(T("    Comentario (opcional, Intro para ninguno): ", "    Comment (optional, Enter for none): "), end="", flush=True)
+        comentario = leer_con_espera(espera) or ""
+    v = guardar_valoracion(carpeta, notas.get("bajo"), notas.get("guitarra"), comentario) if any(notas.values()) else None
+    if v:
+        log("  " + T("Valoración guardada: ", "Rating saved: ") + texto_valoracion(v))
+    return "parar" if parar else v
 
 
 # ---------------- updates ----------------
@@ -7883,6 +8079,7 @@ def main():
         for k, aj in dict((k, aj) for _, k, aj in cola).items()) + "\n"
     ok, fallos, sin_bajo = 0, [], []
     rutas_ok, rutas_descartadas = [], []
+    valorar_en_tanda = True
     for i, (r, disco, aj) in enumerate(cola, 1):
         TONO_MODO = aj["tono"]
         PUA_FORZADA = {"pua": True, "dedos": False}.get(aj["pua"])
@@ -7895,6 +8092,9 @@ def main():
                 rutas_ok.append(r)
             registro.cancion(i, r, estado, resumen, time.time() - t0, destino(r, salida)[1] / "informe.txt")
             if estado == "ok":
+                if valorar_en_tanda and not preguntas.desatendido:     # roadmap C2: optional, never blocks
+                    if pedir_valoracion(destino(r, salida)[1], min(preguntas.espera, 60)) == "parar":
+                        valorar_en_tanda = False
                 enviar_cancion(r, estado, resumen, destino(r, salida)[1])
         except SinBajo as ex:
             sin_bajo.append(r.name); rutas_descartadas.append(r); log(f"  {T('SIN BAJO', 'NO BASS')}: {ex}")
@@ -8049,7 +8249,8 @@ def leer_cancion(carpeta):
             "completo": analisis is not None,
             "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists(),
             "guitarra": (carpeta / f"{pr.stem}{SUFIJO_GUITARRA}").exists(),
-            "guitarra_modo": modo_guitarra(carpeta, pr.stem)}
+            "guitarra_modo": modo_guitarra(carpeta, pr.stem),
+            "valoracion": leer_valoracion(carpeta)}
 
 
 # ---------------- corrections from the tab viewer (roadmap A2+A3) ----------------

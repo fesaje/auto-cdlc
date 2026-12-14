@@ -135,7 +135,8 @@ Open an issue on [GitHub](https://github.com/fesaje/auto-cdlc/issues) and attach
 ## Other
 
 ### What is sent if I say yes to sending results?
-The diagnostics, the report and the generated bass tab of each song. Never the audio, never the lyrics and
+The diagnostics, the report and the generated bass tab of each song (and its guitar tab, if it has a guitar
+accompaniment), plus your 1-to-5 rating if you gave one. Never the audio, never the lyrics and
 never your user name or folders. It's anonymous and optional: `send_results = no` turns it off for
 good.
 
@@ -145,7 +146,8 @@ rhythm guitar part on the Rhythm path, with the chords madmom hears in the mix a
 transcription of the song's guitar: on the bench it gets the chord's root right on 82 % of the beats but the kind
 (major, minor, power chord) only on 42 %, and riffs come out as chords. Transcribing the real guitar (riffs, solos,
 power chords) is much harder than a bass line and waits for an open model that passes the bench. See *Guitar
-accompaniment* in the usage guide; guitarists' opinions are welcome.
+accompaniment* in the usage guide; guitarists' opinions are welcome (rate its guitar from 1 to 5 with key **p** in
+Songs).
 
 ### Mac or Linux?
 No, Windows only for now: Rocksmith 2014, Wwise and the packaging tool are set up for Windows.

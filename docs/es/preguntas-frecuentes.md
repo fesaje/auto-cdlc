@@ -135,7 +135,8 @@ tanda, `output\log_AAAA-MM-DD_HH-MM.txt`. Di qué canción y, si es de la tablat
 ## Otras
 
 ### ¿Qué se envía si digo que sí a enviar resultados?
-El diagnóstico, el informe y la tablatura de bajo generada de cada canción. Nunca el audio, nunca la letra
+El diagnóstico, el informe y la tablatura de bajo generada de cada canción (y la de guitarra, si lleva guitarra de
+acompañamiento), más tu valoración de 1 a 5 si la has dado. Nunca el audio, nunca la letra
 y nunca tu nombre de usuario ni tus carpetas. Es anónimo y voluntario: `send_results = no` lo quita
 para siempre.
 
@@ -145,7 +146,8 @@ lleva también una guitarra rítmica en el camino Rítmica, con los acordes que 
 tiempo. No es una transcripción de la guitarra de la canción: en el banco acierta la fundamental del acorde en el 82 %
 de los pulsos pero el tipo (mayor, menor, quinta) solo en el 42 %, y los riffs salen como acordes. Transcribir la
 guitarra de verdad (riffs, solos, quintas) es mucho más difícil que una línea de bajo y espera a un modelo abierto que
-pase el banco. Mira *Guitarra de acompañamiento* en la guía de uso; las opiniones de guitarristas son bienvenidas.
+pase el banco. Mira *Guitarra de acompañamiento* en la guía de uso; las opiniones de guitarristas son bienvenidas (puntúa su guitarra
+de 1 a 5 con la tecla **p** en Canciones).
 
 ### ¿Mac o Linux?
 No, de momento solo Windows: Rocksmith 2014, Wwise y la herramienta de empaquetado están montados para

@@ -373,6 +373,58 @@ def prueba_cents_del_disco():
     shutil.rmtree(molde.parent, ignore_errors=True)
 
 
+def prueba_valoracion_en_los_envios():
+    """C2: the 1-5 rating of each arrangement is saved in the song's folder (the guitar only if the song has one; nothing
+    rated removes it), travels in the song's upload with the guitar tab, goes as its own "valoracion" upload when given
+    later, and is queued in pending_uploads when the server can't be reached. A local server stands in for the Worker."""
+    import gzip, http.server, threading
+    d = cancion_de_prueba()
+    recibidos = []
+
+    class Servidor(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            recibidos.append(json.loads(gzip.decompress(self.rfile.read(int(self.headers["Content-Length"])))))
+            self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), Servidor)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    guardado = (c.ENVIOS_URL, c.ENVIAR, c.PENDIENTES, c._ENVIO_FALLIDO[0])
+    try:
+        c.ENVIOS_URL, c.ENVIAR, c._ENVIO_FALLIDO[0] = f"http://127.0.0.1:{srv.server_port}", True, False
+        c.PENDIENTES = d.parent / "pending_uploads"
+        assert c.leer_valoracion(d) is None and c.texto_valoracion(None)
+        v = c.guardar_valoracion(d, "4", 3, "  sin   guitarra\n ")          # no guitar yet: its score is dropped
+        assert (v["bajo"], v["guitarra"], v["comentario"], v["guitarra_modo"]) == (4, None, "sin guitarra", None), v
+        assert c.guardar_valoracion(d, None, None, "") is None and not (d / c.VALORACION).exists()
+        assert c.guardar_valoracion(d, 9, None, "") is None                  # out of range counts as not rated
+        regenerar(d, guitarra="test")
+        v = c.guardar_valoracion(d, 2, 5, "x" * 500)
+        assert (v["bajo"], v["guitarra"], len(v["comentario"]), v["guitarra_modo"]) == (2, 5, c.VALORACION_COMENTARIO_MAX, "test")
+        assert c.leer_cancion(d)["valoracion"]["guitarra"] == 5
+        with contextlib.redirect_stdout(io.StringIO()):
+            c.enviar_cancion(Path("prueba.mp3"), "ok", "resumen", d)
+        e = recibidos[-1]
+        assert e["valoracion"]["bajo"] == 2 and e["valoracion"]["guitarra"] == 5, e.get("valoracion")
+        assert any(n.endswith(c.SUFIJO_GUITARRA) for n in e["cancion"]["xml"]), list(e["cancion"]["xml"])
+        assert any(n.endswith("_bass_RS2.xml") for n in e["cancion"]["xml"])
+        assert c.leer_valoracion(d)["envio"] == "enviada"
+        c.guardar_valoracion(d, 3, 1, "luego")                              # rated again later: its own upload
+        assert c.leer_valoracion(d)["envio"] is None
+        assert c.enviar_valoracion(d) == "enviada"
+        e = recibidos[-1]
+        assert e["tipo"] == "valoracion" and e["valoracion"]["comentario"] == "luego" and "diagnostico" in e["cancion"]
+        assert any(n.endswith(c.SUFIJO_GUITARRA) for n in e["cancion"]["xml"])
+        c.ENVIOS_URL = "http://127.0.0.1:1"                                  # no server: queued for the next batch
+        assert c.enviar_valoracion(d) == "pendiente" and len(list(c.PENDIENTES.glob("*.json.gz"))) == 1
+        assert c.leer_valoracion(d)["envio"] == "pendiente" and c.texto_valoracion(c.leer_valoracion(d), con_envio=True)
+    finally:
+        c.ENVIOS_URL, c.ENVIAR, c.PENDIENTES, c._ENVIO_FALLIDO[0] = guardado
+        srv.shutdown()
+        shutil.rmtree(d.parent, ignore_errors=True)
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""

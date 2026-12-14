@@ -193,12 +193,37 @@ approximately.
 It's voluntary: you're asked in every batch. Enter means "yes", but if nobody answers (unattended batch)
 nothing is sent. If you say yes, after each song this is sent:
 
-- the diagnostics, the report and the tab (the bass XML files);
+- the diagnostics, the report and the tab (the bass XML files, and the guitar one if the song has a guitar
+  accompaniment);
+- your rating of the song, if you gave one (see below);
 - the version, the system and the settings used;
 - an anonymous installation ID.
 
 The audio and the lyrics are never sent, and paths on your computer are removed before sending. It's
-about 10 KB per song. It helps find the cases where the program fails and improve it.
+about 10 KB per song. It helps find the cases where the program fails and improve it. If the server can't be
+reached (on football match days in Spain some of its addresses are blocked), the results are kept in
+`pending_uploads` and sent with the next batch.
+
+### Rating a song (1 to 5)
+
+After each song you can rate how it turned out, from **1** (bad) to **5** (very good), for each arrangement:
+the bass and, if the song has one, the guitar accompaniment, with a short comment if you like ("the chorus is
+early", "the guitar chords are wrong in the bridge"). It's optional: without a rating everything works the
+same.
+
+- In `process.bat`, after each song of the batch: type the number and Enter (Enter alone skips it, `no` stops
+  asking for the rest of the batch). Keys pressed while the song was being processed are ignored. If nobody
+  answers within `question_timeout` seconds (60 at most), the batch goes on and stops asking, so a batch left
+  running at night doesn't wait for anyone.
+- In the interface: the **Ask for a rating after each song** switch in the Batch tab (on by default) opens a
+  small window when each song finishes; the batch keeps going meanwhile. **Skip** (or Esc) closes it.
+- Later, after playing it: key **p** in the Songs tab. The song's panel shows its rating and whether it was sent.
+
+The rating is saved in the song's folder (`valoracion.json`; processing the song again with `--force` removes
+it, because it was for the old tab) and travels with that song's anonymous results if `send_results` allows it.
+A rating given after the song's results were sent (from Songs or from the interface's batch) goes on its own,
+with the song's tab and diagnostics, when you leave **Send it** on. With `send_results = no` it is only kept in
+the folder.
 
 ## What it detects on its own
 
@@ -265,7 +290,7 @@ doing (checking for a new version, opening), and once open a line at the bottom 
   bars (green fine, yellow or red worth checking). The tuning is read from what the song's folder already has
   (`analisis.json`, the XML or `diagnostico.json`), without analysing again; songs from very old versions
   without it show **?** (always at the end of the list). Keys: **v** (or Enter) view the tab and correct it (see below), **e** retouch (tone, pick,
-  speed… see below), **b** build the `.psarc` again, **o** open its folder, **c** play the clicks, **a** play
+  speed… see below), **p** rate it from 1 to 5 (see "Rating a song"), **b** build the `.psarc` again, **o** open its folder, **c** play the clicks, **a** play
   the A/B, **r** refresh.
 - **Batch**: the songs in `input` and its subfolders, grouped by artist and album (from the tags), each
   marked new, processed, failed before or no bass. New ones come ticked. **Space** ticks the line under the
@@ -382,8 +407,9 @@ It is an **accompaniment, not a transcription** of the song's guitar:
 - To get past the game's 6-string tuner with a bass: play E, A, D and G at the 12th fret of each string, B at the
   16th fret of the G string and the high E at its 21st fret.
 
-It is experimental, and the opinions of guitarists who try it are very welcome (on the GitHub issues or the Reddit
-and CustomsForge posts). Once a song has it, it stays through other retouches (`--tone`, `--dd`…) and when the song is
+It is experimental, and the opinions of guitarists who try it are very welcome: rate its guitar from 1 to 5 after
+playing it (key **p** in Songs, or after each song of the batch; see "Rating a song"), or tell us on the GitHub issues
+or the Reddit and CustomsForge posts. Once a song has it, it stays through other retouches (`--tone`, `--dd`…) and when the song is
 processed again with `--force`; `--guitar no` (or "no" in Retouch) removes it. `--guitar chords` is the old name and
 still works.
 

@@ -32,22 +32,45 @@ function textoSistema(datos) {
   ].filter(Boolean).join("\n");
 }
 
+// valoración de 1 a 5 de cada arreglo (fase C2 del roadmap, A15): "bajo 4/5 · guitarra 2/5 · «comentario»"
+function textoValoracion(v) {
+  if (!v || typeof v !== "object") return "";
+  const nota = (n) => (Number.isInteger(n) && n >= 1 && n <= 5 ? `${"★".repeat(n)}${"☆".repeat(5 - n)} ${n}/5` : "");
+  const partes = [];
+  if (nota(v.bajo)) partes.push(`bajo ${nota(v.bajo)}`);
+  if (nota(v.guitarra)) partes.push(`guitarra ${nota(v.guitarra)}`);
+  let t = partes.join(" · ");
+  if (v.comentario) t += `${t ? "\n" : ""}«${String(v.comentario).slice(0, 300)}»`;
+  return t;
+}
+
+// ¿lleva guitarra? (desde C1: el XML <nombre>_guitar_RS2.xml viaja con la canción)
+function conGuitarra(c) {
+  return Object.keys((c && c.xml) || {}).some((n) => n.endsWith("_guitar_RS2.xml"));
+}
+
 async function avisarTelegram(env, datos, clave) {
   if (!env.TELEGRAM_TOKEN || !env.TELEGRAM_CHAT_ID) return;
   const c = datos.cancion || {};
   const ok = c.estado === "ok";
-  // correcciones del visor de tablatura (tipo "correcciones", desde la 0.9.0): compases marcados como mal y notas cambiadas
-  const texto = datos.tipo === "sistema" ? textoSistema(datos) : datos.tipo === "correcciones" ? [
-    `✏️ auto-cdlc ${datos.version || "?"} · CORRECCIONES`,
-    String(c.archivo || "?").slice(0, 200),
-    String(c.resumen || "").slice(0, 300),
-    `instalación ${String(datos.instalacion || "?").slice(0, 8)} · ${datos.idioma || "?"}`,
-  ].join("\n") : [
-    `${ok ? "🎸" : "⚠️"} auto-cdlc ${datos.version || "?"} · ${ok ? "OK" : "ERROR"}`,
-    String(c.archivo || "?").slice(0, 200),
-    String(c.resumen || "").slice(0, 300),
-    `instalación ${String(datos.instalacion || "?").slice(0, 8)} · ${datos.idioma || "?"}`,
-  ].filter(Boolean).join("\n");
+  const guitarra = conGuitarra(c) ? " · 🎸 GUITARRA" : "";
+  const pie = `instalación ${String(datos.instalacion || "?").slice(0, 8)} · ${datos.idioma || "?"}`;
+  let texto;
+  if (datos.tipo === "sistema") {
+    texto = textoSistema(datos);
+  } else if (datos.tipo === "correcciones") {
+    // correcciones del visor de tablatura (desde la 0.9.0): compases marcados como mal y notas cambiadas
+    texto = [`✏️ auto-cdlc ${datos.version || "?"} · CORRECCIONES`, String(c.archivo || "?").slice(0, 200),
+      String(c.resumen || "").slice(0, 300), pie].join("\n");
+  } else if (datos.tipo === "valoracion") {
+    // valoración dada después del envío de la canción (desde Canciones o desde la tanda de la interfaz)
+    texto = [`⭐ auto-cdlc ${datos.version || "?"} · VALORACIÓN${guitarra}`, String(c.archivo || "?").slice(0, 200),
+      textoValoracion(datos.valoracion), pie].filter(Boolean).join("\n");
+  } else {
+    texto = [`${ok ? "🎵" : "⚠️"} auto-cdlc ${datos.version || "?"} · ${ok ? "OK" : "ERROR"}${guitarra}`,
+      String(c.archivo || "?").slice(0, 200), String(c.resumen || "").slice(0, 300),
+      textoValoracion(datos.valoracion) ? `⭐ ${textoValoracion(datos.valoracion)}` : "", pie].filter(Boolean).join("\n");
+  }
   try {
     await fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/sendMessage`, {
       method: "POST",
@@ -87,7 +110,7 @@ async function recibir(request, env, ctx) {
   const ahora = new Date();
   const dia = ahora.toISOString().slice(0, 10);
   const prefijo = datos.tipo === "sistema" ? `sistema-${String(datos.etapa || "x").replace(/[^a-z]/gi, "")}_`
-    : datos.tipo === "correcciones" ? "correcciones_" : "";
+    : datos.tipo === "correcciones" ? "correcciones_" : datos.tipo === "valoracion" ? "valoracion_" : "";
   const clave = `envios/${dia}/${prefijo}${ahora.toISOString().replace(/[:.]/g, "-")}_${crypto.randomUUID().slice(0, 8)}.json.gz`;
   await env.ENVIOS.put(clave, cuerpo, {
     httpMetadata: { contentType: "application/gzip" },
@@ -95,6 +118,8 @@ async function recibir(request, env, ctx) {
       version: String(datos.version || "").slice(0, 20),
       instalacion: String(datos.instalacion || "").slice(0, 40),
       estado: String(datos.tipo === "sistema" ? `${datos.etapa}:${datos.estado}` : (datos.cancion || {}).estado || "").slice(0, 20),
+      guitarra: conGuitarra(datos.cancion) ? "si" : "no",
+      valoracion: datos.valoracion ? `${datos.valoracion.bajo || "-"}/${datos.valoracion.guitarra || "-"}` : "",
     },
   });
   ctx.waitUntil(avisarTelegram(env, datos, clave));

@@ -197,12 +197,37 @@ aproximada.
 Es voluntario: en cada tanda se pregunta. Intro equivale a "sí", pero si nadie contesta (tanda
 desatendida) no se envía nada. Si dices que sí, al acabar cada canción se envía:
 
-- el diagnóstico, el informe y la tablatura (los XML del bajo);
+- el diagnóstico, el informe y la tablatura (los XML del bajo, y el de la guitarra si la canción lleva guitarra de
+  acompañamiento);
+- tu valoración de la canción, si la has dado (ver abajo);
 - la versión, el sistema y la configuración usada;
 - un identificador anónimo de la instalación.
 
 Nunca se envían el audio ni la letra, y las rutas de tu ordenador se quitan antes de enviar. Son unos
-10 KB por canción. Sirve para encontrar los casos en los que falla y mejorar el programa.
+10 KB por canción. Sirve para encontrar los casos en los que falla y mejorar el programa. Si el servidor no
+responde (los días de partido en España se bloquean algunas de sus direcciones), los resultados se guardan en
+`pending_uploads` y se mandan con la siguiente tanda.
+
+### Valorar una canción (de 1 a 5)
+
+Después de cada canción puedes puntuar cómo ha salido, de **1** (mal) a **5** (muy bien), cada arreglo: el bajo y,
+si la canción la tiene, la guitarra de acompañamiento, con un comentario corto si quieres ("el estribillo va
+adelantado", "los acordes de la guitarra fallan en el puente"). Es opcional: sin valoración todo funciona igual.
+
+- En `process.bat`, al acabar cada canción de la tanda: escribe el número y pulsa Intro (Intro solo la salta, `no`
+  deja de preguntar en el resto de la tanda). Las teclas pulsadas mientras se procesaba la canción no cuentan. Si
+  nadie contesta en `question_timeout` segundos (60 como mucho), la tanda sigue y deja de preguntar, así que una
+  tanda que dejas de noche no espera a nadie.
+- En la interfaz: el interruptor **Pedir valoración al terminar cada canción** de la pestaña Tanda (encendido por
+  defecto) abre una ventana pequeña al acabar cada canción; mientras, la tanda sigue. **Sin valorar** (o Esc) la cierra.
+- Más tarde, después de tocarla: tecla **p** en la pestaña Canciones. El panel de la canción enseña su valoración y si
+  se ha enviado.
+
+La valoración se guarda en la carpeta de la canción (`valoracion.json`; al volver a procesarla con `--force` se borra,
+porque era de la tablatura anterior) y viaja con los resultados anónimos de esa canción si `send_results` lo permite.
+Una valoración dada después de enviar los resultados de la canción (desde Canciones o desde la tanda de la interfaz) se
+envía sola, con la tablatura y el diagnóstico de la canción, si dejas encendido **Enviarla**. Con `send_results = no`
+solo se guarda en la carpeta.
 
 ## Lo que detecta solo
 
@@ -270,7 +295,7 @@ está haciendo (buscar versión nueva, abrir), y ya abierta, una línea abajo en
   compases (verde bien, amarillo o rojo para revisar). La afinación se lee de lo que ya hay en la carpeta de la
   canción (`analisis.json`, el XML o `diagnostico.json`), sin volver a analizar; las canciones de versiones muy
   antiguas sin ese dato salen con **?** (siempre al final de la lista). Teclas: **v** (o Intro) ver la tablatura y corregirla (ver abajo), **e** retocar
-  (tono, púa, velocidad… ver abajo), **b** volver a compilar el `.psarc`, **o** abrir su carpeta, **c** oír
+  (tono, púa, velocidad… ver abajo), **p** valorarla de 1 a 5 (ver "Valorar una canción"), **b** volver a compilar el `.psarc`, **o** abrir su carpeta, **c** oír
   los clics, **a** oír el A/B, **r** recargar.
 - **Tanda**: las canciones de `input` y sus subcarpetas, agrupadas por artista y álbum (de las etiquetas),
   cada una como nueva, procesada, falló antes o sin bajo. Las nuevas salen marcadas. **Espacio** marca la
@@ -395,8 +420,9 @@ Es un **acompañamiento, no una transcripción** de la guitarra de la canción:
 - Para pasar el afinador de 6 cuerdas del juego con un bajo: toca Mi, La, Re y Sol en el traste 12 de cada cuerda, el Si
   en el traste 16 de la Sol y el Mi agudo en su traste 21.
 
-Es experimental, y las opiniones de guitarristas que la prueben son muy bienvenidas (en las issues de GitHub o en los
-posts de Reddit y CustomsForge). Cuando una canción la tiene, se queda al retocarla con otras opciones (`--tone`,
+Es experimental, y las opiniones de guitarristas que la prueben son muy bienvenidas: puntúa su guitarra de 1 a 5
+después de tocarla (tecla **p** en Canciones, o al acabar cada canción de la tanda; ver "Valorar una canción"), o
+cuéntanoslo en las issues de GitHub o en los posts de Reddit y CustomsForge. Cuando una canción la tiene, se queda al retocarla con otras opciones (`--tone`,
 `--dd`…) y al volver a procesarla con `--force`; `--guitar no` (o "no" en Retocar) la quita. `--guitar chords` es el
 nombre antiguo y sigue valiendo.
 
