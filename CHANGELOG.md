@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap 1.0, phase C2: rate each song from 1 to 5; 14-12-2026).
+- **0.9.5** (roadmap 1.0, phase C2: rate each song from 1 to 5; 14-12-2026).
   - After each song you can rate each arrangement from 1 (bad) to 5 (very good) — the bass and, if the song has one,
     the guitar accompaniment — with a short optional comment. In `process.bat` it is asked after each song of the batch
     (Enter skips, `no` stops asking; with no answer within `question_timeout`, 60 s at most, the batch goes on and
@@ -23,7 +23,7 @@ files: code, configuration, README and installers.
     marks the songs with a guitar; `descargar_envios.py` prints a summary of what it downloads (uploads by kind,
     version and installation, failures, reliability, separator, versions that aren't ours, and the ratings).
 
-- **Unreleased** (roadmap 1.0, phase C1: the guitar becomes an experimental *guitar accompaniment*; 13-12-2026).
+- **0.9.5** (roadmap 1.0, phase C1: the guitar becomes an experimental *guitar accompaniment*; 13-12-2026).
   - What `--guitar chords` wrote (madmom's chords of the mix, one down strum per beat, real shapes in the song's tuning)
     is now offered as a **guitar accompaniment**, not as a transcription of the song's guitar: on the bench its chord
     root is right on 82 % of the beats but root and kind only on 42 %. Names, messages, report and documentation say so.

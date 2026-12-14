@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (roadmap 1.0, fase C2: valorar cada canción de 1 a 5; 14-12-2026).
+- **0.9.5** (roadmap 1.0, fase C2: valorar cada canción de 1 a 5; 14-12-2026).
   - Después de cada canción puedes puntuar cada arreglo de 1 (mal) a 5 (muy bien) — el bajo y, si la canción la tiene,
     la guitarra de acompañamiento — con un comentario corto opcional. En `process.bat` se pregunta al acabar cada
     canción de la tanda (Intro la salta, `no` deja de preguntar; si nadie contesta en `question_timeout`, 60 s como
@@ -24,7 +24,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     descarga (envíos por tipo, versión e instalación, fallos, fiabilidad, separador, versiones que no son nuestras y
     las valoraciones).
 
-- **Sin publicar** (roadmap 1.0, fase C1: la guitarra pasa a ser una *guitarra de acompañamiento* experimental; 13-12-2026).
+- **0.9.5** (roadmap 1.0, fase C1: la guitarra pasa a ser una *guitarra de acompañamiento* experimental; 13-12-2026).
   - Lo que escribía `--guitar chords` (los acordes de madmom sobre la mezcla, un rasgueo hacia abajo por tiempo, formas
     de verdad en la afinación de la canción) se ofrece ahora como **guitarra de acompañamiento**, no como transcripción
     de la guitarra de la canción: en el banco acierta la fundamental del acorde en el 82 % de los pulsos, pero
