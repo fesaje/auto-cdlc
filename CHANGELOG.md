@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap 1.0, phase C3: the reliability traffic light; 14-12-2026).
+- **1.0.0** (roadmap 1.0, phase C3: the reliability traffic light; 14-12-2026).
   - Each song's reliability (high, medium, low) now shows at a glance, with colour and with bars that read without it:
     `■■■ high`, `■■□ medium`, `■□□ low` (`?` for songs from very old versions). In the **Songs** tab, the **Rel.** column
     sorts the ones worth checking first, and **f** (or the **Rel.** button next to the filter) shows all / medium and low
