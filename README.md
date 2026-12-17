@@ -56,8 +56,10 @@ uploaded anywhere.
    <img src="docs/img/batch-en.png" alt="The Batch screen: songs grouped by artist and album with tick boxes, batch options and a summary" width="900">
    </div>
 
-2. **See what's worth checking.** In the **Songs** tab each song has a reliability rating and a map of its
-   bars: green is fine, yellow or red deserves a look (the screenshot at the top).
+2. **See what's worth checking.** In the **Songs** tab each song has a reliability traffic light (`■■■` high,
+   `■■□` medium, `■□□` low; sort by it, or press **f** to show only the ones to check) and a map of its bars:
+   green is fine, yellow or red deserves a look (the screenshot at the top). If you like, the game's title says
+   it too: `Song [?]` or `Song [??]`.
 3. **Listen and fix it in the viewer.** Press **v** on a song to see its tab bar by bar. **Space** plays the
    song from any bar with the tab's bass on top while the cursor follows along. A note an octave off, on the
    wrong string or that shouldn't be there, a bar a sixteenth early or late: one key each. Name the sections
@@ -112,6 +114,10 @@ the beat map and the notes are already there.
 
 - **Windows** 10/11, **Linux** (x86_64, Rocksmith through Proton) and **macOS** in beta (Apple Silicon).
   **4-string bass** only.
+- **How good is it?** Every change is measured against the official bass arrangements of 67 songs from the
+  game's own disc (20 to tune, 47 kept apart to check): about **6 in 10 notes** come out exactly like the
+  official chart (same onset and pitch), about **7 in 10** on the same string and fret, and **8 in 10** bar lines
+  in the right place. Only what wins there gets turned on.
 - It's an **automatic transcription**: clear basslines come out very playable; busy, syncopated or muddy
   ones will have extra, missing or misplaced notes, most of them quick to fix in the viewer. Swing and
   compound meters (6/8, 12/8) aren't handled well yet.
@@ -127,7 +133,9 @@ a tool to chart the songs nobody else has charted. It's meant for **personal pra
 When you process a batch, you can send an **anonymous report** for each song: the diagnostics and the
 generated tab, never the audio, the lyrics or your folders. It's optional (`send_results = no` turns it
 off) and it's how the transcription gets better. The most useful thing you can send: the bars you **mark
-as wrong** in the viewer, along with your corrections (also anonymous, sent when you apply them).
+as wrong** in the viewer, along with your corrections (also anonymous, sent when you apply them), and a
+**rating from 1 to 5** after playing a song (key **p**). **Guitarists**: try the experimental guitar
+accompaniment and rate it, I don't play guitar and can't judge it by ear.
 
 Found a bug or a song that comes out badly? Open an [issue](https://github.com/fesaje/auto-cdlc/issues) and
 attach the **batch log** (`output\log_….txt`). English or Spanish, both welcome.

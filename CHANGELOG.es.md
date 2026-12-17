@@ -7,6 +7,11 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **Sin publicar** (mantenimiento, documentación; 17-12-2026).
+  - README: el semáforo de fiabilidad en «Del mp3 a tocar», qué tal sale la transcripción con los arreglos oficiales
+    del disco del juego (en Limitaciones), y la valoración de 1 a 5 y la llamada a guitarristas en «Ayudar a
+    mejorarlo»; capturas con la 1.0.
+
 - **1.0.0** (roadmap 1.0, fase C3: el semáforo de fiabilidad; 14-12-2026).
   - La fiabilidad de cada canción (alta, media, baja) se ve ahora de un vistazo, con color y con unas barras que se
     entienden sin él: `■■■ alta`, `■■□ media`, `■□□ baja` (`?` en canciones de versiones muy antiguas). En la pestaña

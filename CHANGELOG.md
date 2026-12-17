@@ -7,6 +7,11 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **Unreleased** (maintenance, documentation; 17-12-2026).
+  - README: the reliability traffic light in "From mp3 to playing", how good the transcription is on the official
+    charts of the game's disc (in Limitations), and the 1 to 5 rating and the call to guitarists in "Helping improve
+    it"; screenshots with 1.0.
+
 - **1.0.0** (roadmap 1.0, phase C3: the reliability traffic light; 14-12-2026).
   - Each song's reliability (high, medium, low) now shows at a glance, with colour and with bars that read without it:
     `■■■ high`, `■■□ medium`, `■□□ low` (`?` for songs from very old versions). In the **Songs** tab, the **Rel.** column

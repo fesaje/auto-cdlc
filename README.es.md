@@ -56,8 +56,10 @@ por canción y sin subir tu música a ningún sitio.
    <img src="docs/img/batch-es.png" alt="La pantalla de Tanda: canciones agrupadas por artista y disco con casillas, opciones de la tanda y resumen" width="900">
    </div>
 
-2. **Mira qué conviene revisar.** En la pestaña **Canciones** cada canción tiene su nota de fiabilidad y un
-   mapa de sus compases: verde bien, amarillo o rojo para echar un vistazo (la captura de arriba).
+2. **Mira qué conviene revisar.** En la pestaña **Canciones** cada canción tiene su semáforo de fiabilidad
+   (`■■■` alta, `■■□` media, `■□□` baja; ordena por él, o pulsa **f** para ver solo las que conviene revisar) y
+   un mapa de sus compases: verde bien, amarillo o rojo para echar un vistazo (la captura de arriba). Si quieres,
+   también lo dice el título en el juego: `Canción [?]` o `Canción [??]`.
 3. **Escucha y corrige en el visor.** Pulsa **v** sobre una canción para ver su tablatura compás a compás.
    **Espacio** toca la canción desde cualquier compás con el bajo de la tablatura encima, y el cursor va
    siguiendo la nota que suena. Una nota en otra octava, en la cuerda equivocada o que sobra, un compás una
@@ -113,6 +115,10 @@ una canción a mano**: el mapa de pulsos y las notas ya están.
 
 - **Windows** 10/11, **Linux** (x86_64, Rocksmith con Proton) y **macOS** en beta (Apple Silicon). Solo
   **bajo de 4 cuerdas**.
+- **¿Qué tal sale?** Cada cambio se mide contra los arreglos de bajo oficiales de 67 canciones del disco del
+  juego (20 para ajustar y 47 apartadas para comprobar): alrededor de **6 de cada 10 notas** salen exactamente
+  como en el arreglo oficial (mismo ataque y mismo tono), unas **7 de cada 10** en la misma cuerda y traste, y
+  **8 de cada 10** líneas de compás en su sitio. Solo se activa lo que gana ahí.
 - Es una **transcripción automática**: las líneas de bajo claras salen muy tocables; las muy cargadas,
   sincopadas o con mezcla turbia tendrán notas de más, de menos o fuera de sitio, casi todas rápidas de
   arreglar en el visor. El swing y los compases compuestos (6/8, 12/8) todavía no se llevan bien.
@@ -129,7 +135,9 @@ personal**.
 Al procesar una tanda puedes enviar un **informe anónimo** de cada canción: el diagnóstico y la tablatura
 generada, nunca el audio, la letra ni tus carpetas. Es opcional (`send_results = no` lo desactiva) y es
 como mejora la transcripción. Lo más útil que puedes mandar: los compases que **marcas como mal** en el
-visor, junto con tus correcciones (también anónimo, se envía al aplicarlas).
+visor, junto con tus correcciones (también anónimo, se envía al aplicarlas), y una **valoración de 1 a 5**
+después de tocar una canción (tecla **p**). **Guitarristas**: probad la guitarra de acompañamiento experimental
+y valoradla; yo no toco la guitarra y no sé juzgarla de oído.
 
 ¿Un fallo o una canción que sale mal? Abre una [incidencia](https://github.com/fesaje/auto-cdlc/issues) y
 adjunta el **registro de la tanda** (`output\log_….txt`). En español o en inglés, como prefieras.
