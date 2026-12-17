@@ -10,7 +10,7 @@ files: code, configuration, README and installers.
 - **Unreleased** (maintenance, documentation; 17-12-2026).
   - README: the reliability traffic light in "From mp3 to playing", how good the transcription is on the official
     charts of the game's disc (in Limitations), and the 1 to 5 rating and the call to guitarists in "Helping improve
-    it"; screenshots with 1.0.
+    it"; screenshots with 1.0, and the 44-second demo video at the top.
 
 - **1.0.0** (roadmap 1.0, phase C3: the reliability traffic light; 14-12-2026).
   - Each song's reliability (high, medium, low) now shows at a glance, with colour and with bars that read without it:

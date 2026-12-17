@@ -14,6 +14,8 @@
 [**⬇ Download the latest version**](https://github.com/fesaje/auto-cdlc/releases/latest) ·
 [Installation](docs/en/installation.md) · [FAQ](docs/en/faq.md) · [Changelog](CHANGELOG.md)
 
+https://github.com/user-attachments/assets/0573e3b3-61a2-43c2-81b5-324dd98d6650
+
 <img src="docs/img/songs-en.png" alt="auto-cdlc interface: the processed songs, by artist and album, with the report of the selected one" width="900">
 
 </div>

@@ -10,7 +10,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 - **Sin publicar** (mantenimiento, documentación; 17-12-2026).
   - README: el semáforo de fiabilidad en «Del mp3 a tocar», qué tal sale la transcripción con los arreglos oficiales
     del disco del juego (en Limitaciones), y la valoración de 1 a 5 y la llamada a guitarristas en «Ayudar a
-    mejorarlo»; capturas con la 1.0.
+    mejorarlo»; capturas con la 1.0, y el vídeo de demostración de 44 s arriba del todo.
 
 - **1.0.0** (roadmap 1.0, fase C3: el semáforo de fiabilidad; 14-12-2026).
   - La fiabilidad de cada canción (alta, media, baja) se ve ahora de un vistazo, con color y con unas barras que se
