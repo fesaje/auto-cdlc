@@ -73,6 +73,13 @@ veces bastan unas pocas notas mal detectadas para engañarlo. Mira `informe.txt`
 estándar, dime la canción. Si tienes un bajo de 5 cuerdas, pon `five_string = yes`: las canciones que bajan
 de Mi salen entonces en BEAD, que tocas en tus cuatro cuerdas graves sin reafinar.
 
+### El juego no enseña el nombre de la afinación, o no agrupa las canciones por afinación
+Las canciones hechas con la 1.0.0 o antes en una afinación que no sea Mi estándar ni Drop D salen con AFINACIÓN sin
+nada al lado (el afinador sí pide las notas buenas). Regenéralas sin más opciones y ya lo tienen:
+`process.bat --regenerate "output\Artista - Título"`. Para todas las de `output` de una vez, desde la carpeta de
+auto-cdlc en cmd: `set PYTHONUTF8=1` y luego `for /d %d in (output\*) do uv run --frozen auto_cdlc.py --regenerate "%d"`. Las que hagas a partir de ahora
+ya lo traen.
+
 ### Una canción sale "sin bajo"
 El bajo separado estaba casi en silencio: interludios, intros, canciones acústicas… No es un error. Esas
 canciones se saltan en las tandas siguientes; para repetirlas, usa `--force`.

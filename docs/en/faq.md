@@ -73,6 +73,12 @@ wrong notes are enough to fool it. Check `informe.txt`; if the band plays in E s
 If you have a 5-string bass, set `five_string = yes`: songs that go below E then come out in BEAD, which
 you play on your four low strings without retuning.
 
+### The game shows no tuning name, or doesn't group the songs by tuning
+Songs made with 1.0.0 or earlier in a tuning other than E standard or Drop D show TUNING with nothing next to it
+(the tuner still asks for the right notes). Regenerate them with no other option and they get the name:
+`process.bat --regenerate "output\Artist - Title"`. For every song in `output` at once, from the auto-cdlc folder
+in cmd: `set PYTHONUTF8=1` and then `for /d %d in (output\*) do uv run --frozen auto_cdlc.py --regenerate "%d"`. Songs made from now on already have it.
+
 ### A song says "no bass"
 The separated bass was almost silent: interludes, intros, acoustic songs… It's not an error. Those songs
 are skipped in later batches; to try again, use `--force`.

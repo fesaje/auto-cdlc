@@ -4095,7 +4095,7 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
     w(f"  <lastConversionDateTime>{time.strftime('%m-%d-%y %H:%M')}</lastConversionDateTime>")
     w(f"  <startBeat>{t_count:.3f}</startBeat>")
     w(f"  <averageTempo>{tempo_medio:.3f}</averageTempo>")
-    w('  <tuning ' + ' '.join(f'string{i}="{offsets[i] if i < 4 else 0}"' for i in range(6)) + ' />')
+    w('  <tuning ' + ' '.join(f'string{i}="{o}"' for i, o in enumerate(afinacion_bajo6(offsets))) + ' />')
     w("  <capo>0</capo>")
     w(f"  <artistName>{E(meta['artista'])}</artistName>")
     w(f"  <artistNameSort>{E(meta['artista'])}</artistNameSort>")
@@ -4577,7 +4577,7 @@ def escribir_proyecto(ruta, meta, xml, ogg, preview, inicio_preview, portada, cu
     import json, uuid, zlib
     clave = clave_dlc(ruta, meta)
     semilla = zlib.crc32(clave.encode())
-    offsets = [c - base for c, base in zip(cuerdas, [28, 33, 38, 43])] + [0, 0]
+    offsets = afinacion_bajo6([c - base for c, base in zip(cuerdas, [28, 33, 38, 43])])
     proyecto = {
         "Version": "1",
         "DLCKey": clave,
@@ -4654,6 +4654,51 @@ ACORDES_PRUEBA = [
     ("Am", "Am-arp", [-1, 0, 2, 2, 1, 0], [-1, -1, 2, 3, 1, -1]),   # "-arp": the game draws it as an arpeggio
 ]
 LINEA_PRUEBA = [(0, 5), (0, 8), (1, 5), (1, 7), (2, 5), (2, 7), (3, 5), (3, 7)]   # A minor pentatonic, 5th position
+
+
+def afinacion_bajo6(offsets_bajo):
+    """The 6 tuning offsets of a bass arrangement: the 4 strings, and strings 5 and 6 like the 4th (G). Rocksmith
+    names the tuning by matching all 6 against its list, so D standard written as -2 -2 -2 -2 0 0 showed no name;
+    DLC Builder does the same when it imports a bass XML."""
+    o = [int(x) for x in list(offsets_bajo)[:4]]
+    o += [0] * (4 - len(o))
+    return o + [o[3], o[3]]
+
+
+def afinacion_con_nombre(carpeta, proyecto_path):
+    """Songs written before afinacion_bajo6: strings 5 and 6 of the bass tuning set like the 4th in the bass XMLs and
+    in the project's bass arrangements, so the game shows the tuning's name and groups the song with it. Only the
+    tuning changes (no notes, no IDs). True if anything was changed."""
+    import json, re
+    cambiado = False
+    for xml in sorted(Path(carpeta).glob("*_bass*_RS2.xml")):
+        texto = xml.read_text(encoding="utf-8")
+        m = re.search(r"<tuning\b([^>]*?)/>", texto)
+        if not m:
+            continue
+        off = dict(re.findall(r'string(\d)="(-?\d+)"', m.group(1)))
+        if not all(str(i) in off for i in range(4)):
+            continue
+        bien = afinacion_bajo6([off[str(i)] for i in range(4)])
+        if [int(off.get(str(i), 0)) for i in range(6)] != bien:
+            nueva = "<tuning " + " ".join(f'string{i}="{o}"' for i, o in enumerate(bien)) + " />"
+            xml.write_text(texto[:m.start()] + nueva + texto[m.end():], encoding="utf-8")
+            cambiado = True
+    try:
+        datos = json.loads(Path(proyecto_path).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return cambiado
+    tocado = False
+    for a in datos.get("Arrangements") or []:
+        for f in a.get("Fields") or []:
+            if f.get("RouteMask") == 4 and isinstance(f.get("Tuning"), list) and len(f["Tuning"]) >= 4:
+                bien = afinacion_bajo6(f["Tuning"][:4])
+                if f["Tuning"] != bien:
+                    f["Tuning"] = bien
+                    tocado = True
+    if tocado:
+        Path(proyecto_path).write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
+    return cambiado or tocado
 
 
 def afinacion_guitarra(offsets_bajo):
@@ -8748,6 +8793,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                              else ")") if marca_ahora else "no"))
     if an is not None and an.get("marca_fiabilidad") != marca_ahora:
         _anotar_analisis(carpeta, marca_fiabilidad=marca_ahora)
+    if afinacion_con_nombre(carpeta, info["proyecto"]):     # songs made before strings 5 and 6 went like the 4th
+        cambios.append(T("afinación con su nombre en el juego", "tuning with its name in the game"))
     # G0 / G1 / C1: the guitar, rewritten after the bass (the bass project may have been written from scratch)
     if guitarra == "accompaniment":          # C1's name for G1's chords
         guitarra = "chords"

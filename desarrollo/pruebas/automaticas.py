@@ -480,6 +480,41 @@ def prueba_marca_de_fiabilidad():
     assert c.leer_cancion(d)["marca"] is False
 
 
+def prueba_afinacion_con_nombre_en_el_juego():
+    """Rocksmith names a bass tuning by matching its 6 offsets against its list: strings 5 and 6 go like the 4th in the
+    bass XML and in the project (D standard is -2 on all six, not -2 -2 -2 -2 0 0, which showed no name)."""
+    import re
+    d = cancion_de_prueba()
+    an = json.loads((d / "analisis.json").read_text(encoding="utf-8"))
+    for cuerdas, esperado in (([26, 31, 36, 41], [-2] * 6), ([26, 33, 38, 43], [-2, 0, 0, 0, 0, 0]),
+                              ([25, 30, 35, 40], [-3] * 6), ([23, 28, 33, 38], [-5] * 6)):
+        (d / "analisis.json").write_text(json.dumps({**an, "cuerdas": cuerdas}), encoding="utf-8")
+        regenerar(d, correcciones={})
+        m = re.search(r"<tuning ([^>]*)/>", (d / f"{NOMBRE}_bass_RS2.xml").read_text(encoding="utf-8"))
+        xml = [int(v) for _, v in sorted(re.findall(r'string(\d)="(-?\d+)"', m.group(1)))]
+        assert xml == esperado, (cuerdas, xml)
+        proyecto = json.loads(next(d.glob("*.rs2dlc")).read_text(encoding="utf-8-sig"))
+        bajo = [a["Fields"][0] for a in proyecto["Arrangements"] if a["Fields"][0].get("RouteMask") == 4]
+        assert bajo and all(b["Tuning"] == esperado for b in bajo), (cuerdas, [b["Tuning"] for b in bajo])
+    # a song written before (D standard as -2 -2 -2 -2 0 0) gets it fixed by a regeneration that changes nothing else
+    xml = d / f"{NOMBRE}_bass_RS2.xml"
+    xml.write_text(re.sub(r"<tuning [^>]*/>", '<tuning string0="-2" string1="-2" string2="-2" string3="-2" string4="0" '
+                          'string5="0" />', xml.read_text(encoding="utf-8")), encoding="utf-8")
+    ruta = next(d.glob("*.rs2dlc"))
+    proyecto = json.loads(ruta.read_text(encoding="utf-8-sig"))
+    for a in proyecto["Arrangements"]:
+        if a["Fields"][0].get("RouteMask") == 4:
+            a["Fields"][0]["Tuning"] = [-2, -2, -2, -2, 0, 0]
+    ruta.write_text(json.dumps(proyecto, indent=2), encoding="utf-8")
+    hechos = regenerar(d)
+    assert any("nombre en el juego" in h or "name in the game" in h for h in hechos), hechos
+    assert 'string4="-2" string5="-2"' in xml.read_text(encoding="utf-8")
+    proyecto = json.loads(ruta.read_text(encoding="utf-8-sig"))
+    assert all(a["Fields"][0]["Tuning"] == [-2] * 6 for a in proyecto["Arrangements"]
+               if a["Fields"][0].get("RouteMask") == 4), proyecto["Arrangements"]
+    assert not any("nombre en el juego" in h or "name in the game" in h for h in regenerar(d))   # only once
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""

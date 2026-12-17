@@ -11,6 +11,11 @@ files: code, configuration, README and installers.
   - README: the reliability traffic light in "From mp3 to playing", how good the transcription is on the official
     charts of the game's disc (in Limitations), and the 1 to 5 rating and the call to guitarists in "Helping improve
     it"; screenshots with 1.0, and the 44-second demo video at the top.
+  - The game now shows the name of every tuning (D standard, Eb standard, Drop C#…) and groups the songs by it. Until
+    now only E standard and Drop D had a name: the bass tuning was written with strings 5 and 6 at E, and Rocksmith
+    matches all six against its list, so the song info showed TUNING with nothing next to it (the tuner still asked
+    for the right notes). Songs already made get it with `process.bat --regenerate "output\Artist - Title"`, with no
+    other option (it changes nothing else and rebuilds the `.psarc` in seconds).
 
 - **1.0.0** (roadmap 1.0, phase C3: the reliability traffic light; 14-12-2026).
   - Each song's reliability (high, medium, low) now shows at a glance, with colour and with bars that read without it:
