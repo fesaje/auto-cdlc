@@ -405,6 +405,14 @@ canción) o desde la línea de comandos:
 process.bat --regenerate "output\Artista - Título" --tone fuzz --pick yes --scroll 1.6
 ```
 
+`all` (o `todas`) en vez de las carpetas lo hace con todas las canciones de `output` (las que fallen salen en la
+lista y las demás siguen); sin más opciones solo pone al día las canciones viejas, como el nombre de la afinación en el
+juego:
+
+```
+process.bat --regenerate all
+```
+
 Opciones: `--tone` (`auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` o el nombre de un tono
 oficial), `--pick yes|no`, `--scroll` (0,5–5), `--simple no|bar|half|beat|eighth`, `--start-difficulty`
 (%), `--dd notes|hand` (cómo se gradúan los niveles de dificultad, desde la 0.9.1), `--mutes on|off` (notas muertas,

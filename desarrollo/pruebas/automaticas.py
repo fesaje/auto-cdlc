@@ -515,6 +515,26 @@ def prueba_afinacion_con_nombre_en_el_juego():
     assert not any("nombre en el juego" in h or "name in the game" in h for h in regenerar(d))   # only once
 
 
+def prueba_regenerar_todas():
+    """--regenerate all regenerates every song folder in the output folder (one with an old D standard tuning gets its
+    name in the game), skips folders that aren't songs, and ends with a summary line."""
+    import re
+    d = cancion_de_prueba()
+    salida = d.parent
+    (salida / "no es una cancion").mkdir()
+    xml = d / f"{NOMBRE}_bass_RS2.xml"
+    xml.write_text(re.sub(r"<tuning [^>]*/>", '<tuning string0="-2" string1="-2" string2="-2" string3="-2" string4="0" '
+                          'string5="0" />', xml.read_text(encoding="utf-8")), encoding="utf-8")
+    assert c.canciones_de_salida(salida) == [str(d)], c.canciones_de_salida(salida)
+    r = subprocess.run([sys.executable, str(RAIZ / "auto_cdlc.py"), "--regenerate", "all", "--output", str(salida),
+                        "--no-psarc"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+                       env={**os.environ, "PYTHONUTF8": "1"})
+    texto = r.stdout + r.stderr
+    assert r.returncode == 0, texto[-1500:]
+    assert 'string4="-2" string5="-2"' in xml.read_text(encoding="utf-8"), texto[-1500:]
+    assert re.search(r"(Regenerar todas las canciones|Regenerating every song) .*: 1\b", texto), texto[-1500:]
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""

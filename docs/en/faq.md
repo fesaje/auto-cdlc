@@ -76,8 +76,8 @@ you play on your four low strings without retuning.
 ### The game shows no tuning name, or doesn't group the songs by tuning
 Songs made with 1.0.0 or earlier in a tuning other than E standard or Drop D show TUNING with nothing next to it
 (the tuner still asks for the right notes). Regenerate them with no other option and they get the name:
-`process.bat --regenerate "output\Artist - Title"`. For every song in `output` at once, from the auto-cdlc folder
-in cmd: `set PYTHONUTF8=1` and then `for /d %d in (output\*) do uv run --frozen auto_cdlc.py --regenerate "%d"`. Songs made from now on already have it.
+`process.bat --regenerate "output\Artist - Title"`, or every song in `output` at once with
+`process.bat --regenerate all`. Songs made from now on already have it.
 
 ### A song says "no bass"
 The separated bass was almost silent: interludes, intros, acoustic songs… It's not an error. Those songs

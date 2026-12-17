@@ -76,8 +76,8 @@ de Mi salen entonces en BEAD, que tocas en tus cuatro cuerdas graves sin reafina
 ### El juego no enseña el nombre de la afinación, o no agrupa las canciones por afinación
 Las canciones hechas con la 1.0.0 o antes en una afinación que no sea Mi estándar ni Drop D salen con AFINACIÓN sin
 nada al lado (el afinador sí pide las notas buenas). Regenéralas sin más opciones y ya lo tienen:
-`process.bat --regenerate "output\Artista - Título"`. Para todas las de `output` de una vez, desde la carpeta de
-auto-cdlc en cmd: `set PYTHONUTF8=1` y luego `for /d %d in (output\*) do uv run --frozen auto_cdlc.py --regenerate "%d"`. Las que hagas a partir de ahora
+`process.bat --regenerate "output\Artista - Título"`, o todas las de `output` de una vez con
+`process.bat --regenerate all`. Las que hagas a partir de ahora
 ya lo traen.
 
 ### Una canción sale "sin bajo"

@@ -16,7 +16,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     en Mi, y Rocksmith compara las seis con su lista, así que la ficha de la canción decía AFINACIÓN sin nada al lado
     (el afinador sí pedía las notas buenas). Las canciones ya hechas lo arreglan con
     `process.bat --regenerate "output\Artista - Título"`, sin más opciones (no cambia nada más y rehace el `.psarc`
-    en segundos).
+    en segundos), o todas con `process.bat --regenerate all`.
+  - `--regenerate all` (o `todas`) regenera todas las canciones de `output` con las opciones que pases, de una vez: la
+    que falle sale en la lista y las demás siguen, y al final dice cuántas han ido bien.
 
 - **1.0.0** (roadmap 1.0, fase C3: el semáforo de fiabilidad; 14-12-2026).
   - La fiabilidad de cada canción (alta, media, baja) se ve ahora de un vistazo, con color y con unas barras que se

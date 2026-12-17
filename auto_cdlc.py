@@ -7906,7 +7906,7 @@ def main():
                     help="ask nothing: use config.txt (and what was remembered for each album)")
     ap.add_argument("--regenerate", dest="regenerar", action="store_true",
                     help="rewrite processed songs with the settings below and rebuild their .psarc, without "
-                         "analysing the audio again: pass their folders in 'output'")
+                         "analysing the audio again: pass their folders in 'output', or 'all' for every song in it")
     g = ap.add_argument_group("settings for this run (override config.txt; with --regenerate, what to change)")
     g.add_argument("--tone", help="bass tone: auto, clean, clean_pick, overdrive, distortion, fuzz or an official tone")
     g.add_argument("--pick", choices=["yes", "no"], help="played with a pick or with fingers")
@@ -8135,30 +8135,32 @@ def main():
         sys.exit(1 if any(e for _, _, e in cambios) else 0)
     if a.regenerar:
         if not a.entradas:
-            log(T('Indica las carpetas de las canciones. Ejemplo: process.bat --regenerate "output\\Artista - Título" --tone overdrive',
-                  'Give the songs\' folders. Example: process.bat --regenerate "output\\Artist - Title" --tone overdrive'))
+            log(T('Indica las carpetas de las canciones. Ejemplo: process.bat --regenerate "output\\Artista - Título" --tone overdrive (o all para todas)',
+                  'Give the songs\' folders. Example: process.bat --regenerate "output\\Artist - Title" --tone overdrive (or all for every song)'))
             sys.exit(2)
+        if [e.lower() for e in a.entradas] in (["all"], ["todas"]):
+            a.entradas = canciones_de_salida(Path(a.salida))
+            log(T(f"Regenerar todas las canciones de {a.salida}: {len(a.entradas)}",
+                  f"Regenerating every song in {a.salida}: {len(a.entradas)}"))
+            if not a.entradas:
+                sys.exit(0)
         simple = "igual" if a.simple is None else {"no": None, "bar": 0, "half": 1, "beat": 2, "eighth": 3}[a.simple]
         mal = 0
         for e in a.entradas:
             log(f"{Path(e).name}:")
-            rutas, error, cambios = regenerar(e, tono=a.tone, pua=None if a.pick is None else a.pick == "yes",
-                                              velocidad=a.scroll, simple=simple, dd_inicial=a.start_difficulty,
-                                              compilar=COMPILAR, sin_bajo=None if a.no_bass_version is None
-                                              else a.no_bass_version == "yes",
-                                              dd=None if a.dd is None else (DD_GRADO_POR_DEFECTO if a.dd == "auto" else a.dd),
-                                              muertas=None if a.mutes is None else
-                                              (MUERTAS_POR_DEFECTO if a.mutes == "auto" else a.mutes),
-                                              duraciones=None if a.durations is None else
-                                              (DURACIONES_POR_DEFECTO if a.durations == "auto" else a.durations),
-                                              guitarra="chords" if a.guitar == "accompaniment" else a.guitar,
-                                              marca=None if a.reliability_mark is None else a.reliability_mark == "yes")
+            try:
+                rutas, error, cambios = regenerar_desde_linea(a, e, simple)
+            except Exception as ex:       # one song that fails doesn't stop the others
+                rutas, error, cambios = [], f"{type(ex).__name__}: {ex}", []
             if cambios:
                 log("  " + "; ".join(cambios))
             for r in rutas:
                 log(f"  -> {r}")
             if error and (COMPILAR or not cambios):
                 mal += 1; log(f"  ERROR: {error}")
+        if len(a.entradas) > 1:
+            log(T(f"Regeneradas: {len(a.entradas) - mal} bien, {mal} con error.",
+                  f"Regenerated: {len(a.entradas) - mal} fine, {mal} with errors."))
         sys.exit(1 if mal else 0)
     espera = 60
     try:
@@ -8341,6 +8343,30 @@ def guardar_analisis(carpeta, datos):
                                               encoding="utf-8")
     except Exception as ex:
         log(T(f"  Aviso: no se pudo guardar {ANALISIS}: {ex}", f"  Warning: couldn't save {ANALISIS}: {ex}"))
+
+
+def canciones_de_salida(salida):
+    """The folders of the processed songs in `salida` (with their .rs2dlc project), sorted (for --regenerate all)."""
+    salida = Path(salida)
+    if not salida.is_dir():
+        return []
+    return [str(d) for d in sorted(salida.iterdir(), key=lambda d: d.name.lower())
+            if d.is_dir() and any(not es_proyecto_sin_bajo(p) for p in d.glob("*.rs2dlc"))]
+
+
+def regenerar_desde_linea(a, e, simple):
+    """regenerar() for one folder with the command line's settings (--regenerate)."""
+    return regenerar(e, tono=a.tone, pua=None if a.pick is None else a.pick == "yes",
+                     velocidad=a.scroll, simple=simple, dd_inicial=a.start_difficulty,
+                     compilar=COMPILAR, sin_bajo=None if a.no_bass_version is None
+                     else a.no_bass_version == "yes",
+                     dd=None if a.dd is None else (DD_GRADO_POR_DEFECTO if a.dd == "auto" else a.dd),
+                     muertas=None if a.mutes is None else
+                     (MUERTAS_POR_DEFECTO if a.mutes == "auto" else a.mutes),
+                     duraciones=None if a.durations is None else
+                     (DURACIONES_POR_DEFECTO if a.durations == "auto" else a.durations),
+                     guitarra="chords" if a.guitar == "accompaniment" else a.guitar,
+                     marca=None if a.reliability_mark is None else a.reliability_mark == "yes")
 
 
 def leer_cancion(carpeta):

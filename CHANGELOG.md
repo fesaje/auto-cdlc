@@ -15,7 +15,10 @@ files: code, configuration, README and installers.
     now only E standard and Drop D had a name: the bass tuning was written with strings 5 and 6 at E, and Rocksmith
     matches all six against its list, so the song info showed TUNING with nothing next to it (the tuner still asked
     for the right notes). Songs already made get it with `process.bat --regenerate "output\Artist - Title"`, with no
-    other option (it changes nothing else and rebuilds the `.psarc` in seconds).
+    other option (it changes nothing else and rebuilds the `.psarc` in seconds), or all of them with
+    `process.bat --regenerate all`.
+  - `--regenerate all` (or `todas`) regenerates every song in `output` with the options given, in one go: a song that
+    fails is listed and the others go on, and it ends with how many went fine.
 
 - **1.0.0** (roadmap 1.0, phase C3: the reliability traffic light; 14-12-2026).
   - Each song's reliability (high, medium, low) now shows at a glance, with colour and with bars that read without it:

@@ -395,6 +395,13 @@ from the command line:
 process.bat --regenerate "output\Artist - Title" --tone fuzz --pick yes --scroll 1.6
 ```
 
+`all` instead of the folders does it to every song in `output` (the songs that fail are listed and the rest go on);
+with no other option it only brings old songs up to date, such as the tuning's name in the game:
+
+```
+process.bat --regenerate all
+```
+
 Options: `--tone` (`auto`, `clean`, `clean_pick`, `overdrive`, `distortion`, `fuzz` or an official tone
 name), `--pick yes|no`, `--scroll` (0.5–5), `--simple no|bar|half|beat|eighth`, `--start-difficulty`
 (%), `--dd notes|hand` (how the difficulty levels are graded, since 0.9.1), `--mutes on|off` (dead notes, since
