@@ -235,6 +235,8 @@ hand-written rules, chosen by the bench:
   gate songs, `ch_prec` rises 10 points or `ch_type` 5, and `ch_compat` loses at most 1. Validation must move the same
   way. Silence where the guitar is quiet only if the guitar stem's level separates official chord beats from the rest
   with AUC ≥ 0.80 (rule 5). `chords` prints the table, the level diagnostic and the winners; `g4_stage1` in its JSON.
+- `modelos_guitarra.bat [run]` (default `0.9.3-b2`) runs both measures one after the other (development with `mix,g6s,gsw`,
+  validation with `mix,g6s`, both with `cnn,btc`) and leaves `g4-dev.txt` and `g4-val.txt` in the auto-cdlc folder.
 
 **Phase E1 (roadmap G5, 18-12-2026; rules, gate and winner written before the data, above `G1_PARAMS` in
 `auto_cdlc.py`; all off in the program).** Strong beats: the first beat of each bar and, in bars of an even number of 4
@@ -511,6 +513,9 @@ reglas escritas a mano, y elige el banco:
   que ir en el mismo sentido. Silencio donde la guitarra calla solo si el nivel de la pista de guitarra separa los
   pulsos con acorde oficial del resto con AUC ≥ 0,80 (regla 5). `chords` da la tabla, el diagnóstico del nivel y las
   ganadoras; `g4_stage1` en su JSON.
+- `modelos_guitarra.bat [medida]` (por defecto `0.9.3-b2`) hace las dos medidas una detrás de otra (desarrollo con
+  `mix,g6s,gsw`, validación con `mix,g6s`, las dos con `cnn,btc`) y deja `g4-dev.txt` y `g4-val.txt` en la carpeta de
+  auto-cdlc.
 
 **Fase E1 (roadmap G5, 18-12-2026; reglas, puerta y ganadora escritas antes de los datos, encima de `G1_PARAMS` en
 `auto_cdlc.py`; todo apagado en el programa).** Tiempos fuertes: el primero de cada compás y, en compases de un número par
