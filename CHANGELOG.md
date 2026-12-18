@@ -20,6 +20,10 @@ files: code, configuration, README and installers.
     chords can change only at the start of a bar or half bar (H1). Bench (development only): `chordrules` tries them
     (H7, H7+H6, H7+H6+H1 and some variants as data), says which pass phase E1's gate and which one wins, and works with
     `--set validation`. The bench now reads `measure="-1"` beats as inside a bar, as Rocksmith does.
+  - Bench (development only), guitar models, G4 stage 1: `chords` can now separate the guitar from the mix
+    (htdemucs_6s or BS-Roformer SW, both already in auto-cdlc's audio-separator) and recognize chords with BTC (large
+    vocabulary, downloaded once and checked), and says which combination beats madmom on the mix by a criterion
+    written before the data. All on CPU; nothing changes in the program.
   - Maintenance: an ffmpeg message with characters from the Windows console's code page (an accented file name or
     tag) no longer breaks the thread that reads it (seen in the bench with `PYTHONUTF8=1`).
   - README: the reliability traffic light in "From mp3 to playing", how good the transcription is on the official

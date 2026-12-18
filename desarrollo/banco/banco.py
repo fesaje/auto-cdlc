@@ -3404,7 +3404,8 @@ def nombre_acorde(e):
     if e == "mono":
         return "mono"
     r, q, b = e
-    txt = NOMBRES_NOTA[r] + {"maj": "", "min": "m", "5": "5", "other": "?"}[q]
+    txt = NOMBRES_NOTA[r] + {"maj": "", "min": "m", "5": "5", "other": "?", "sus2": "sus2", "sus4": "sus4",
+                             "dim": "dim", "aug": "aug"}[q]
     return txt + (f"/{NOMBRES_NOTA[b]}" if b != r else "")
 
 
@@ -3808,7 +3809,11 @@ def trastes_cejilla(e):
     r, q, _ = e
     f = (r - 4) % 12                     # root on the low E string
     trastes = {"maj": [f, f + 2, f + 2, f + 1, f, f], "min": [f, f + 2, f + 2, f, f, f],
-               "5": [f, f + 2, f + 2, -1, -1, -1]}.get(q, [f, f + 2, f + 2, f + 1, f, f])
+               "5": [f, f + 2, f + 2, -1, -1, -1],
+               # BTC's large vocabulary (G4, stage 1): E-shape sus and the E dim / E aug shapes moved up the neck
+               "sus2": [f, f + 2, f + 4, f + 4, f, f], "sus4": [f, f + 2, f + 2, f + 2, f, f],
+               "dim": [f, f + 1, f + 2, f, -1, -1], "aug": [f, f + 3, f + 2, f + 1, f + 1, f]
+               }.get(q, [f, f + 2, f + 2, f + 1, f, f])
     return trastes
 
 
@@ -3907,6 +3912,227 @@ def stem_other(c, audio, cache, carpeta=None):
     return destino
 
 
+# ---- G4, stage 1 (18-12-2026; document "Modelos para la guitarra de auto-cdlc"): separate the guitar before looking
+# for chords, and a large-vocabulary recognizer. Measured on CPU (decision of the user: GPU only later, as an option).
+# Sources for 'chords': g6s = the guitar stem of Demucs htdemucs_6s (MIT; in auto-cdlc's audio-separator), gsw = the
+# guitar stem of BS-Roformer SW (jarredou; community weights, licence not stated; ~700 MB, slow on CPU). Recognizer
+# btc = BTC (Park et al., ISMIR 2019), large vocabulary (170 classes): code MIT, weights non-commercial, downloaded once
+# from the official repository at a fixed commit and checked (datos/btc). Its 7ths and 6ths are written as their triad
+# (the guitar score reads Am7 as A minor anyway), sus2 / sus4 / dim / aug with their own shapes.
+SEPARADORES_GUITARRA = {"g6s": "htdemucs_6s.yaml", "gsw": "BS-Roformer-SW.ckpt"}
+BTC_COMMIT = "2682317be668032e6e4b269ded36adaa2ad57df0"
+BTC_ARCHIVOS = {"btc_model.py": "b8cc0b66f3e7bc92e9703ea408bce21d8a39b10c3133cb2ab569c285fceb3a27",
+                "utils/transformer_modules.py": "a68458094e1af876b021d3f955b70f52382c30a818bb51aff908ffec35310ece",
+                "utils/hparams.py": "101669dda58b2976ea9d0eb26f78b3a1d0b034f141a25d9687e15cd3096d70bf",
+                "run_config.yaml": "47ee1db8753d5e3cd2fceea1204c87e4d050ff54b59276f966ef4834962a8756",
+                "LICENSE": "7439cc22ff2efee600131dc5d800ab1204d8076a1a815d842a0319782520fc85",
+                "test/btc_model_large_voca.pt": "1673d23f8f9a55ae7f9e8b80a51da616debb22675b8d8b67ea6ce0ef37b0ab51"}
+BTC_CALIDADES = ['min', 'maj', 'dim', 'aug', 'min6', 'maj6', 'min7', 'minmaj7', 'maj7', '7', 'dim7', 'hdim7', 'sus2', 'sus4']
+BTC_TIPO = {"min": "min", "min6": "min", "min7": "min", "minmaj7": "min", "maj": "maj", "maj6": "maj", "maj7": "maj",
+            "7": "maj", "dim": "dim", "dim7": "dim", "hdim7": "dim", "aug": "aug", "sus2": "sus2", "sus4": "sus4"}
+# Stage 1's decision, written before the data (the document's table): a source or recognizer wins if, pooled over the
+# gate songs (official chords on 20 %+ of their beats, as chordrules), ch_prec rises 10 points or more over madmom on
+# the mix (mix-cnn-grid) or ch_type rises 5 or more, and in both cases ch_compat loses at most 1 point. Validation must
+# move the same way (rule 6). Silence where the guitar is quiet is a rule-5 diagnostic first: the guitar stem's level on
+# each official beat must separate "official chord" from "no official chord" with AUC >= 0.80 (or <= 0.20).
+PUERTA_G4_1 = {"prec": 0.10, "tipo": 0.05, "compat_baja": 0.01, "auc": 0.80}
+
+
+def stem_guitarra(c, audio, cache, fuente):
+    """The guitar stem of a bench song with htdemucs_6s (g6s, with auto-cdlc's Demucs seed) or BS-Roformer SW (gsw),
+    separated once on CPU and kept in datos/stems (<song>_guitar-<source>.flac)."""
+    destino = cache / f"{Path(audio).stem}_guitar-{fuente}.flac"
+    if destino.exists():
+        return destino
+    import tempfile
+    import soundfile as sf
+    from audio_separator.separator import Separator
+    tmp = Path(tempfile.mkdtemp(prefix="banco-guitar-"))
+    try:
+        wav = tmp / "mezcla.wav"
+        c.ffmpeg("-i", str(audio), "-ac", "2", "-ar", "44100", str(wav))
+        sep = Separator(output_dir=str(tmp), model_file_dir=str(RAIZ / "models"), output_format="WAV", log_level=40)
+        sep.load_model(model_filename=SEPARADORES_GUITARRA[fuente])
+        with c.con_semilla():
+            salidas = [Path(x) if Path(x).is_absolute() else tmp / x for x in sep.separate(str(wav))]
+        guitarra = next(x for x in salidas if "(guitar)" in x.name.lower())
+        y, sr = sf.read(str(guitarra))
+        cache.mkdir(parents=True, exist_ok=True)
+        sf.write(str(destino), y, sr, format="FLAC")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return destino
+
+
+def preparar_btc():
+    """BTC's inference code and large-vocabulary weights from the official repository at BTC_COMMIT, downloaded once to
+    datos/btc and checked against BTC_ARCHIVOS (only what inference needs: no training code, no mir_eval)."""
+    import hashlib
+    import urllib.request
+    base = DATOS / "btc"
+    for rel, suma in BTC_ARCHIVOS.items():
+        ruta = base / rel
+        if ruta.exists() and hashlib.sha256(ruta.read_bytes()).hexdigest() == suma:
+            continue
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        url = f"https://raw.githubusercontent.com/jayg996/BTC-ISMIR19/{BTC_COMMIT}/{rel}"
+        print(f"  (downloading BTC: {rel})", flush=True)
+        with urllib.request.urlopen(url, timeout=120) as r:
+            datos = r.read()
+        if hashlib.sha256(datos).hexdigest() != suma:
+            raise RuntimeError(f"BTC: {rel} does not match its checksum")
+        ruta.write_bytes(datos)
+    (base / "utils" / "__init__.py").touch()
+    return base
+
+
+_BTC = {}
+
+
+def cargar_btc():
+    """BTC's model on CPU (once per run). Its modules are imported under their own names and taken out of sys.modules
+    again, so its 'utils' package doesn't clash with anything else."""
+    if "modelo" in _BTC:
+        return _BTC["modelo"]
+    import importlib
+    import sys
+    import torch
+    base = preparar_btc()
+    antes = {k: v for k, v in sys.modules.items() if k == "utils" or k.startswith("utils.") or k == "btc_model"}
+    for k in antes:
+        sys.modules.pop(k)
+    sys.path.insert(0, str(base))
+    try:
+        bm = importlib.import_module("btc_model")
+        import yaml                    # its HParams.load uses yaml.load without a Loader (gone in PyYAML 6)
+        config = bm.HParams(**yaml.safe_load((base / "run_config.yaml").read_text(encoding="utf-8")))
+    finally:
+        sys.path.remove(str(base))
+        for k in [k for k in sys.modules if k == "utils" or k.startswith("utils.") or k == "btc_model"]:
+            sys.modules.pop(k)
+        sys.modules.update(antes)
+    config.feature["large_voca"] = True
+    config.model["num_chords"] = 170
+    viejo = "float" in np.__dict__
+    np.float = float                   # BTC (2019) builds its timing signal with np.float, gone in NumPy 1.24
+    try:
+        modelo = bm.BTC_model(config=config.model)
+    finally:
+        if not viejo:
+            del np.float
+    ck = torch.load(str(base / "test" / "btc_model_large_voca.pt"), map_location="cpu", weights_only=False)
+    modelo.load_state_dict(ck["model"])
+    modelo.eval()
+    _BTC["modelo"] = (modelo, config, ck["mean"], ck["std"])
+    return _BTC["modelo"]
+
+
+def acordes_btc(audio):
+    """[(start, end, (root, kind, bass) or None)] from BTC's large vocabulary on an audio file (its own features: CQT
+    of 144 bins, 24 per octave, at 22.05 kHz, in 10 s pieces, as its test.py). Kinds: maj, min, sus2, sus4, dim, aug."""
+    import librosa
+    import torch
+    modelo, config, media, desv = cargar_btc()
+    sr = config.mp3["song_hz"]
+    y, _ = librosa.load(str(audio), sr=sr, mono=True)
+    trozo = int(sr * config.mp3["inst_len"])
+    cqt = lambda x: librosa.cqt(x, sr=sr, n_bins=config.feature["n_bins"],
+                                bins_per_octave=config.feature["bins_per_octave"], hop_length=config.feature["hop_length"])
+    partes = [cqt(y[i:i + trozo]) for i in range(0, len(y), trozo) if len(y[i:i + trozo]) > 0]
+    f = np.log(np.abs(np.concatenate(partes, axis=1)) + 1e-6).T
+    f = (f - media) / desv
+    paso = config.mp3["inst_len"] / config.model["timestep"]
+    n = config.model["timestep"]
+    relleno = n - (f.shape[0] % n)
+    f = np.pad(f, ((0, relleno), (0, 0)))
+    pred = []
+    with torch.no_grad():
+        x = torch.tensor(f, dtype=torch.float32).unsqueeze(0)
+        for t in range(f.shape[0] // n):
+            sa, _ = modelo.self_attn_layers(x[:, n * t:n * (t + 1), :])
+            p, _ = modelo.output_layer(sa)
+            pred += [int(v) for v in p.squeeze().reshape(-1).tolist()]
+    pred = pred[:len(pred) - relleno]
+
+    def etiqueta(i):
+        if i >= 168:                  # 168 X (unknown), 169 N (no chord)
+            return None
+        r, q = i // 14, BTC_CALIDADES[i % 14]
+        return (r, BTC_TIPO[q], r)
+    out, ini = [], 0
+    for k in range(1, len(pred) + 1):
+        if k == len(pred) or pred[k] != pred[ini]:
+            out.append((round(ini * paso, 3), round(k * paso, 3), etiqueta(pred[ini])))
+            ini = k
+    return out
+
+
+def diagnostico_nivel_guitarra(stem, ref_acordes):
+    """Rule 5 for 'silence where the guitar is quiet': the guitar stem's level (RMS in dB below the song's 95th percentile
+    of beat levels) on each official beat, with what the official chord reference holds there."""
+    import soundfile as sf
+    y, sr = sf.read(str(stem), always_2d=True)
+    y = y.mean(axis=1)
+    beats = ref_acordes["beats"]
+    oficial = etiquetas_por_pulso(ref_acordes, beats)
+    nivel = []
+    for a, b in zip(beats[:-1], beats[1:]):
+        x = y[int(max(a, 0) * sr):int(max(b, 0) * sr)]
+        nivel.append(10 * np.log10(np.mean(x ** 2) + 1e-12) if len(x) else -120.0)
+    if not nivel:
+        return []
+    tope = float(np.percentile(nivel, 95))
+    return [(v - tope, "chord" if _es_acorde(e) else ("mono" if e == "mono" else "none")) for v, e in zip(nivel, oficial)]
+
+
+def resumen_g4_1(resultados, diag_nivel):
+    """Stage 1's decision (PUERTA_G4_1) over the 'grid' variants against mix-cnn-grid, and the rule-5 diagnostic of the
+    guitar stems' level."""
+    base = resultados.get("mix-cnn-grid")
+    if not base:
+        print("\n(G4 stage 1: no mix-cnn-grid variant to compare with: add --source mix --recognizer cnn)")
+        return None
+    puerta = {f["song"] for f in base["songs"] if f["chord_beats"] and f["chord_beats"] >= 0.2 * f["beats"]}
+    m = resumen_g1(base["songs"], puerta)
+    print(f"\nG4 stage 1, written before the data: against madmom on the mix (mix-cnn-grid), pooled over the "
+          f"{m['songs']} gate songs ({m['chord_beats']} official chord beats): ch_prec +{PUERTA_G4_1['prec']:.0%} or "
+          f"ch_type +{PUERTA_G4_1['tipo']:.0%}, and ch_compat down {PUERTA_G4_1['compat_baja']:.0%} at most.")
+    print(f"{'variant':24} {'root':>6} {'compat':>6} {'type':>6} {'prec':>6} {'d.compat':>8} {'d.type':>7} {'d.prec':>7}"
+          f" {'ours':>6}  decision")
+    out = {"baseline": m, "variants": {}}
+    for nombre, r in resultados.items():
+        if not nombre.endswith("-grid"):
+            continue
+        v = resumen_g1(r["songs"], puerta)
+        dc, dt, dp = v["ch_compat"] - m["ch_compat"], v["ch_type"] - m["ch_type"], v["ch_prec"] - m["ch_prec"]
+        gana = nombre != "mix-cnn-grid" and (dp >= PUERTA_G4_1["prec"] - 1e-9 or dt >= PUERTA_G4_1["tipo"] - 1e-9) \
+            and dc >= -PUERTA_G4_1["compat_baja"] - 1e-9
+        out["variants"][nombre] = {**v, "d_compat": round(dc, 4), "d_type": round(dt, 4), "d_prec": round(dp, 4),
+                                   "wins": gana}
+        print(f"{nombre:24} {v['ch_root']:6.3f} {v['ch_compat']:6.3f} {v['ch_type']:6.3f} {v['ch_prec']:6.3f} "
+              f"{100 * dc:+8.1f} {100 * dt:+7.1f} {100 * dp:+7.1f} {v['est_chord_beats']:>6}  "
+              + ("baseline" if nombre == "mix-cnn-grid" else ("WINS" if gana else "-")))
+    for fuente, filas in diag_nivel.items():
+        acorde = [v for v, e in filas if e == "chord"]
+        resto = [v for v, e in filas if e != "chord"]
+        callada = [v for v, e in filas if e == "none"]
+        mono = [v for v, e in filas if e == "mono"]
+        auc = auc_de(acorde, resto)
+        separa = auc is not None and (auc >= PUERTA_G4_1["auc"] or auc <= 1 - PUERTA_G4_1["auc"])
+        q = lambda xs: "/".join(f"{x:.1f}" for x in np.percentile(xs, [25, 50, 75])) if xs else "-"
+        print(f"  {fuente}: guitar level (dB below the song's 95th percentile), quartiles: official chord {q(acorde)} "
+              f"(n {len(acorde)}) | no chord {q(resto)} (n {len(resto)}; nothing held {len(callada)}, a single note held "
+              f"{len(mono)}) -> AUC {auc if auc is None else round(auc, 3)} (chord against no chord; against nothing "
+              f"held only {auc_de(acorde, callada) and round(auc_de(acorde, callada), 3)}, against single notes "
+              f"{auc_de(acorde, mono) and round(auc_de(acorde, mono), 3)}) -> "
+              + ("SEPARATES: the silence rule may be built" if separa else "does not separate: no silence rule"))
+        out.setdefault("level", {})[fuente] = {"auc": auc, "separates": separa, "n_chord": len(acorde),
+                                               "n_rest": len(resto)}
+    ganan = [n for n, v in out["variants"].items() if v["wins"]]
+    print("  Wins: " + (", ".join(ganan) + " (confirm in validation: the same way, rule 6)" if ganan else "none"))
+    return out
+
+
 def cmd_chords(a):
     """The chord baseline before G1 (no new transcription code): madmom's chord recognizer on the mix and on Demucs'
     'other' stem of each bench song, placed on the beat grid of a bench run (its bass XML: the beats auto-cdlc found),
@@ -3940,6 +4166,7 @@ def cmd_chords(a):
     print(f"{len(canciones)} songs, grid from {a.output}, sources {fuentes}, recognizers {reconocedores}\n"
           f"(Demucs takes about 3-4 minutes per song the first time, unless the run kept its stems; they stay in {DATOS / 'stems'})", flush=True)
     variantes = {}
+    diag_nivel = {}
     for ref, carpeta, audio in canciones:
         _, xml, diag = carpeta_cancion(carpeta)
         pad = silencio_inicial(carpeta, diag)
@@ -3951,7 +4178,15 @@ def cmd_chords(a):
         for fuente in fuentes:
             t0 = time.time()
             try:
-                wav = audio if fuente == "mix" else stem_other(c, audio, DATOS / "stems", carpeta)
+                if fuente == "mix":
+                    wav = audio
+                elif fuente in SEPARADORES_GUITARRA:
+                    wav = stem_guitarra(c, audio, DATOS / "stems", fuente)
+                    rg = referencias_guitarra(ref, a.ref)
+                    if rg is not None:
+                        diag_nivel.setdefault(fuente, []).extend(diagnostico_nivel_guitarra(wav, rg[0]))
+                else:
+                    wav = stem_other(c, audio, DATOS / "stems", carpeta)
             except Exception as ex:
                 print(f"  {ref['song']}: no '{fuente}' stem ({ex})")
                 continue
@@ -3962,6 +4197,9 @@ def cmd_chords(a):
                 guardado = json.loads(cache.read_text()) if cache.exists() else {}
                 if isinstance(guardado, dict) and guardado.get("fingerprint") == ref.get("fingerprint") and "segments" in guardado:
                     seg = [(x[0], x[1], tuple(x[2]) if x[2] else None) for x in guardado["segments"]]
+                elif rec == "btc":
+                    seg = acordes_btc(wav)
+                    cache.write_text(json.dumps({"fingerprint": ref.get("fingerprint"), "segments": seg}))
                 else:
                     seg = acordes_madmom(wav_para_madmom(c, wav), rec)
                     cache.write_text(json.dumps({"fingerprint": ref.get("fingerprint"), "segments": seg}))
@@ -3991,10 +4229,12 @@ def cmd_chords(a):
               f"{q(rt.get('strum_bar')):>11}")
     print("chg/bar, strum/bar (H2): median per song, ours/official, songs with chords on 20 %+ of their beats.")
     print("\nDecision rule written before the data: roadmap, 'Línea base de acordes (madmom)'.")
+    g4 = resumen_g4_1(resultados, diag_nivel) if (set(fuentes) & set(SEPARADORES_GUITARRA) or "btc" in reconocedores) \
+        else None
     salida = ruta_resultado(f"{a.label or 'chords-' + Path(a.output).name}")
     salida.parent.mkdir(parents=True, exist_ok=True)
-    salida.write_text(json.dumps({"output": str(a.output), "variants": resultados}, ensure_ascii=False, indent=1),
-                      encoding="utf-8")
+    salida.write_text(json.dumps({"output": str(a.output), "variants": resultados, "g4_stage1": g4}, ensure_ascii=False,
+                                 indent=1), encoding="utf-8")
     print(f"-> {salida}")
 
 
@@ -4438,8 +4678,11 @@ def main():
     s = sub.add_parser("chords", help="chord baseline before G1: madmom's chord recognizer on the mix and on Demucs' "
                                       "'other' stem, on a run's beat grid, scored like 'guitar'")
     s.add_argument("output", nargs="?", help="the bench run whose beat grid is used (default: the latest)")
-    s.add_argument("--source", default="mix,other", help="mix, other or both (default: mix,other)")
-    s.add_argument("--recognizer", default="cnn,deepchroma", help="cnn, deepchroma or both (default: both)")
+    s.add_argument("--source", default="mix,other",
+                   help="comma list of mix, other, g6s (guitar stem of htdemucs_6s), gsw (guitar stem of BS-Roformer "
+                        "SW) (default: mix,other)")
+    s.add_argument("--recognizer", default="cnn,deepchroma",
+                   help="comma list of cnn, deepchroma (madmom), btc (BTC, large vocabulary) (default: cnn,deepchroma)")
     s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
     s.add_argument("--quiet", action="store_true", help="only the per-song table of the grid variants")
     s.add_argument("--label", help="name of the result (default: chords-<run>)")

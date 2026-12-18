@@ -21,6 +21,10 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     desarrollo): `chordrules` las prueba (H7, H7+H6, H7+H6+H1 y algunas variantes como dato), dice cuáles pasan la
     puerta de la fase E1 y cuál gana, y funciona con `--set validation`. El banco lee ahora los pulsos con
     `measure="-1"` como dentro del compás, igual que Rocksmith.
+  - Banco (solo desarrollo), modelos de guitarra, etapa 1 de G4: `chords` puede separar la guitarra de la mezcla
+    (htdemucs_6s o BS-Roformer SW, los dos ya en el audio-separator de auto-cdlc) y reconocer acordes con BTC
+    (vocabulario grande, se baja una vez y se comprueba), y dice qué combinación gana a madmom sobre la mezcla con un
+    criterio escrito antes de los datos. Todo en CPU; no cambia nada en el programa.
   - Mantenimiento: un mensaje de ffmpeg con caracteres de la página de códigos de la consola de Windows (un nombre de
     archivo o una etiqueta con acentos) ya no rompe el hilo que lo lee (visto en el banco con `PYTHONUTF8=1`).
   - README: el semáforo de fiabilidad en «Del mp3 a tocar», qué tal sale la transcripción con los arreglos oficiales
