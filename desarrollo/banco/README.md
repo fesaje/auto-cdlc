@@ -212,10 +212,15 @@ it sounds (tuning, capo: fret 0 with a capo is the capo's fret, cents), and scor
 | `ch_prec` | Of the beats where ours holds a chord, the share where the official holds that chord (root and kind) |
 | `mono_f` | F-measure of the single notes (onset within 50 ms and the same sounding pitch, as `notes_f` of the bass) against the official lead arrangement (else combo, else rhythm), only on the beats where the chord reference holds no chord; `mono_pc` the same with the octave left aside |
 | `score` | 100 × (chord beats × F of `ch_type` and `ch_prec` + single-note beats × `mono_f`) / (both); a part with no official notes (or fewer than 10 single notes) is left out |
+| `chg/bar` (`chg_bar`, `_ref`, `_sim`) | H2 (roadmap G5, phase E0, 18-12-2026; written before the data): chord changes per bar, ours / official, each side on its own and on the official bars. On the beats that hold a chord, in order, a beat whose root or kind differs from the previous chord beat's is a change (the bass note aside; beats with no chord or a single note in between are skipped). Changes / bars with at least one chord beat. `_sim` = 100 × (1 − \|ours − official\| / (ours + official)): 100 when they match, 0 when ours has none. Doesn't enter the score |
+| `strum/bar` (`strum_bar`, `_ref`, `_sim`) | H2: strums per bar, ours / official: chord events (every chord the game shows, repeats inside a hand shape too; arpeggio notes are single notes) between the first and the last beat, divided by the bars with at least one. Doesn't enter the score |
 
 The total gives the mean score, the chord columns pooled over every chord beat of the bench, their medians per song
 and, for the 1.0 → 1.x gate, how many songs with chords on 20 % or more of their beats pass 80 % (`ch_type` and
-`ch_compat`). `desarrollo/pruebas/acordes.py all FOLDER` checks it all on a synthetic case with a known answer (the
+`ch_compat`). Below it, the H2 line: over those same songs, the median per song of ours and of the official for chord
+changes and strums per bar, their ratio, the median similarity and how many songs are within ±30 % (phase E1's gate reads
+the chord changes: the median of ours within ±30 % of the official's). `chordrules` gives it per variant; its `madmom`
+variant is the 1.0 baseline (the accompaniment as `--guitar accompaniment` writes it). `desarrollo/pruebas/acordes.py all FOLDER` checks it all on a synthetic case with a known answer (the
 official combo against itself gives 100).
 
 ## IDMT-SMT-Bass-Single-Track
@@ -449,10 +454,16 @@ rejilla oficial:
 | `ch_prec` | De los pulsos en los que el nuestro tiene un acorde, la parte en la que el oficial tiene ese acorde (fundamental y tipo) |
 | `mono_f` | F de las notas sueltas (ataque a 50 ms y el mismo tono como suena, como `notes_f` del bajo) frente al arreglo lead oficial (si no hay, combo; si no, rhythm), solo en los pulsos en los que la referencia de acordes no tiene acorde; `mono_pc` lo mismo sin la octava |
 | `score` | 100 × (pulsos de acorde × F de `ch_type` y `ch_prec` + pulsos de notas sueltas × `mono_f`) / (los dos); la parte sin notas oficiales (o con menos de 10 notas sueltas) se deja fuera |
+| `chg/bar` (`chg_bar`, `_ref`, `_sim`) | H2 (roadmap G5, fase E0, 18-12-2026; escrita antes de los datos): cambios de acorde por compás, nuestros / oficiales, cada lado por su cuenta y sobre los compases oficiales. En los pulsos con acorde, en orden, un pulso cuya fundamental o tipo no es el del pulso de acorde anterior es un cambio (sin mirar el bajo; los pulsos sin acorde o con nota suelta en medio se saltan). Cambios / compases con al menos un pulso de acorde. `_sim` = 100 × (1 − \|nuestro − oficial\| / (nuestro + oficial)): 100 si coinciden, 0 si el nuestro no tiene ninguno. No entra en el score |
+| `strum/bar` (`strum_bar`, `_ref`, `_sim`) | H2: rasgueos por compás, nuestros / oficiales: acordes del arreglo (cada acorde que enseña el juego, también las repeticiones dentro de una forma; las notas de un arpegio son notas sueltas) entre el primer y el último pulso, entre los compases que tienen alguno. No entra en el score |
 
 El total da la media del score, las columnas de acordes sumando todos los pulsos de acorde del banco, sus medianas por
 canción y, para la puerta 1.0 → 1.x, cuántas canciones con acordes en el 20 % o más de sus pulsos pasan del 80 %
-(`ch_type` y `ch_compat`). `desarrollo/pruebas/acordes.py all CARPETA` lo comprueba todo con un caso sintético de
+(`ch_type` y `ch_compat`). Debajo, la línea de H2: sobre esas mismas canciones, la mediana por canción nuestra y oficial
+de los cambios de acorde y de los rasgueos por compás, su razón, la mediana del parecido y cuántas canciones quedan a
+±30 % (la puerta de la fase E1 mira los cambios: la mediana nuestra a ±30 % de la oficial). `chordrules` la da por
+variante; su variante `madmom` es la línea base de la 1.0 (el acompañamiento tal como lo escribe `--guitar
+accompaniment`). `desarrollo/pruebas/acordes.py all CARPETA` lo comprueba todo con un caso sintético de
 respuesta conocida (el combo oficial frente a sí mismo da 100).
 
 ### IDMT-SMT-Bass-Single-Track

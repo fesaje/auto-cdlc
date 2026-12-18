@@ -3368,7 +3368,10 @@ def leer_guitarra(ruta, pad):
     eventos = [(round(t - pad, 4), ps, sus, ac or len(set(ps)) > 1) for t, ps, sus, ac in eventos]
     formas = sorted((round(a - pad, 4), round(b - pad, 4), ps, arp) for a, b, ps, arp in formas)
     beats = [round(float(b.get("time")) - pad, 4) for b in _hijos(raiz, "ebeats")]
-    return {"eventos": eventos, "formas": formas, "beats": beats, "cents": cents, "capo": capo, "afinacion": offsets}
+    compases = [round(float(b.get("time")) - pad, 4) for b in _hijos(raiz, "ebeats")
+                if int(b.get("measure", -1) or -1) >= 0]
+    return {"eventos": eventos, "formas": formas, "beats": beats, "compases": compases, "cents": cents, "capo": capo,
+            "afinacion": offsets}
 
 
 def etiqueta_acorde(alturas):
@@ -3455,6 +3458,99 @@ def _es_acorde(e):
     return isinstance(e, tuple)
 
 
+# ---- H2 (roadmap G5, phase E0, 18-12-2026): harmonic rhythm and strumming, two columns written before any bench data.
+# Both are measured on the official grid (the chord reference's ebeats and its bars: an ebeat with measure >= 0 starts a
+# bar; without bars, one every 4 beats), each side on its own, so they say how often a part changes chord and strums
+# where it plays chords, not whether the chords are right (that is ch_*):
+#   chg_bar    chord changes per bar: on the beats that hold a chord (etiquetas_por_pulso), in order, a beat whose root or
+#              kind differs from the previous chord beat's is a change (the bass note left aside; beats with no chord or a
+#              single note in between are skipped, they neither count nor reset). Changes / bars with at least one chord
+#              beat. The first chord beat of the song is not a change.
+#   strum_bar  strums per bar: chord events of the arrangement (2+ notes at once, or written as a chord: every chord the
+#              game shows, repeats inside a hand shape too; arpeggio notes are single notes) between the first and the last
+#              beat. Strums / bars with at least one strum.
+#   *_ref      the same for the official arrangement (the chord reference), *_sim = 100 x (1 - |ours - official| /
+#              (ours + official)): 100 when they match, 0 when one side has none (None when the official has none).
+# Totals: over the songs with official chords on 20 %+ of their beats (the gate songs), the median per song of each
+# side, their ratio (ours / official), the median of *_sim and the songs whose own ratio is within +-30 %. Phase E1's gate
+# (accepted 18-12-2026) reads chg_bar: the median per song of ours within +-30 % of the official's.
+RITMO_MARGEN = 0.30
+
+
+def compas_de_pulsos(g, beats):
+    """The bar index of each beat [beats[i], beats[i+1]) on an arrangement's bars (-1 before the first bar)."""
+    import bisect
+    inicios = g.get("compases") or beats[::4]
+    return [bisect.bisect_right(inicios, a + 1e-3) - 1 for a in beats[:-1]]
+
+
+def cambios_por_compas(etiquetas, compas):
+    """(changes per bar with chords, changes, bars with chords) of a list of beat labels (see chg_bar)."""
+    previo, cambios, con = None, 0, set()
+    for e, k in zip(etiquetas, compas):
+        if not _es_acorde(e):
+            continue
+        con.add(k)
+        if previo is not None and e[:2] != previo[:2]:
+            cambios += 1
+        previo = e
+    return (cambios / len(con) if con else None), cambios, len(con)
+
+
+def rasgueos_por_compas(g, beats, inicios):
+    """(strums per bar with strums, strums, bars with strums) of an arrangement on the given grid (see strum_bar)."""
+    import bisect
+    if len(beats) < 2:
+        return None, 0, 0
+    inicios = inicios or beats[::4]
+    por = {}
+    for t, _, _, ac in g["eventos"]:
+        if ac and beats[0] - 1e-3 <= t < beats[-1]:
+            k = bisect.bisect_right(inicios, t + 1e-3) - 1
+            por[k] = por.get(k, 0) + 1
+    n = sum(por.values())
+    return (n / len(por) if por else None), n, len(por)
+
+
+def parecido_ritmo(nuestro, oficial):
+    """100 x (1 - |a - b| / (a + b)); None when the official has none to compare with, 0 when only ours has none."""
+    if oficial is None:
+        return None
+    nuestro = nuestro or 0.0
+    return round(100 * (1 - abs(nuestro - oficial) / (nuestro + oficial)), 1) if nuestro + oficial else 100.0
+
+
+def ritmo_total(fs):
+    """The H2 total line over some rows (the gate songs): medians per song, ratio, median similarity, songs within
+    +-RITMO_MARGEN."""
+    out = {}
+    for k in ("chg_bar", "strum_bar"):
+        pares = [(f.get(k), f.get(k + "_ref")) for f in fs if f.get(k + "_ref")]
+        nuestro = [a or 0.0 for a, _ in pares]
+        oficial = [b for _, b in pares]
+        sims = [f[k.replace("_bar", "_sim")] for f in fs if f.get(k.replace("_bar", "_sim")) is not None]
+        mn = round(float(np.median(nuestro)), 3) if nuestro else None
+        mo = round(float(np.median(oficial)), 3) if oficial else None
+        out[k] = {"songs": len(pares), "median": mn, "median_ref": mo,
+                  "ratio": round(mn / mo, 3) if mn is not None and mo else None,
+                  "median_sim": round(float(np.median(sims)), 1) if sims else None,
+                  "within": sum(1 for a, b in zip(nuestro, oficial) if abs(a / b - 1) <= RITMO_MARGEN)}
+        out[k]["gate"] = out[k]["ratio"] is not None and abs(out[k]["ratio"] - 1) <= RITMO_MARGEN
+    return out
+
+
+def texto_ritmo(r):
+    """One line of ritmo_total."""
+    def uno(nombre, x):
+        if not x or x["median_ref"] is None:
+            return f"{nombre}: -"
+        return (f"{nombre} ours {x['median']} / official {x['median_ref']} (x{x['ratio']}, "
+                f"{'within' if x['gate'] else 'outside'} +-{RITMO_MARGEN:.0%}), similarity {x['median_sim']}, "
+                f"{x['within']}/{x['songs']} songs within +-{RITMO_MARGEN:.0%}")
+    return ("  H2, median per song: " + uno("chord changes/bar", r.get("chg_bar")) + "\n"
+            "                       " + uno("strums/bar", r.get("strum_bar")))
+
+
 def notas_sueltas(g):
     """The single notes of an arrangement (events of one note), as dicts for emparejar: t and midi (sounding)."""
     return [{"t": t, "midi": ps[0]} for t, ps, _, ac in g["eventos"] if not ac and len(ps) == 1]
@@ -3473,7 +3569,9 @@ def medir_guitarra(ref_acordes, ref_notas, est):
       mono_f       F of the single notes (onset within 50 ms, same sounding pitch, as notes_f of the bass) on the beats
                    where the chord reference holds no chord; mono_pc the same with the octave left aside
       score        100 x (chord beats x ch_f + single-note beats x mono_f) / (both), the part with no official notes
-                   left out"""
+                   left out
+      chg_bar, strum_bar (and _ref, _sim)  H2: chord changes and strums per bar, ours and official (see above
+                   compas_de_pulsos); they don't enter the score"""
     beats = ref_acordes["beats"]
     ref = etiquetas_por_pulso(ref_acordes, beats)
     nuestra = etiquetas_por_pulso(est, beats)
@@ -3514,7 +3612,19 @@ def medir_guitarra(ref_acordes, ref_notas, est):
     peso = sum(p for p, _ in partes)
     score = 100 * sum(p * v for p, v in partes) / peso if peso else None
     r4 = lambda x: None if x is None else round(x, 4)
-    return {"beats": len(ref), "chord_beats": n_ac, "est_chord_beats": len(est_ac),
+    # H2 (phase E0): harmonic rhythm and strums per bar, each side on the official grid
+    compas = compas_de_pulsos(ref_acordes, beats)
+    chg_o, chg_on, chg_ob = cambios_por_compas(ref, compas)
+    chg_e, chg_en, chg_eb = cambios_por_compas(nuestra, compas)
+    inicios = ref_acordes.get("compases")
+    str_o, str_on, str_ob = rasgueos_por_compas(ref_acordes, beats, inicios)
+    str_e, str_en, str_eb = rasgueos_por_compas(est, beats, inicios)
+    r3 = lambda x: None if x is None else round(x, 3)
+    ritmo = {"chg_bar": r3(chg_e), "chg_bar_ref": r3(chg_o), "chg_sim": parecido_ritmo(chg_e, chg_o),
+             "chg_counts": [chg_en, chg_eb, chg_on, chg_ob],
+             "strum_bar": r3(str_e), "strum_bar_ref": r3(str_o), "strum_sim": parecido_ritmo(str_e, str_o),
+             "strum_counts": [str_en, str_eb, str_on, str_ob]}
+    return {**ritmo, "beats": len(ref), "chord_beats": n_ac, "est_chord_beats": len(est_ac),
             "ch_root": r4(fr(raiz, n_ac)), "ch_compat": r4(fr(compat, n_ac)), "ch_type": r4(ch_type),
             "ch_inv": r4(fr(inv, n_ac)), "ch_prec": r4(ch_prec), "ch_f": r4(ch_f),
             "ch_kinds": {k: sum(1 for e in ref if _es_acorde(e) and e[1] == k) for k in ("maj", "min", "5", "other")},
@@ -3566,24 +3676,28 @@ def totales_guitarra(filas):
             "songs_with_chords": len(con_acordes),
             "type_over_80": sum(1 for f in con_acordes if (f.get("ch_type") or 0) > 0.8),
             "compat_over_80": sum(1 for f in con_acordes if (f.get("ch_compat") or 0) > 0.8),
-            "compat_over_70": sum(1 for f in con_acordes if (f.get("ch_compat") or 0) > 0.7)}
+            "compat_over_70": sum(1 for f in con_acordes if (f.get("ch_compat") or 0) > 0.7),
+            "rhythm": ritmo_total(con_acordes)}
 
 
 def tabla_guitarra(filas, t, titulo):
     p = lambda x: "  -  " if x is None else f"{x:5.3f}"
     print(f"\n{titulo}")
     print(f"{'song':44} {'score':>6} {'ref':>9} {'beats':>5} {'chord':>5} {'root':>5} {'compat':>6} {'type':>5} "
-          f"{'inv':>5} {'prec':>5} {'mono F':>6} {'notes':>9}")
+          f"{'inv':>5} {'prec':>5} {'mono F':>6} {'notes':>9} {'chg/bar':>11} {'strum/bar':>11}")
+    q = lambda a, b: f"{'-' if a is None else f'{a:.1f}'}/{'-' if b is None else f'{b:.1f}'}"
     for f in filas:
         print(f"{f['song'][:44]:44} {f['score'] if f['score'] is not None else '-':>6} {f['refs']:>9} {f['beats']:>5} "
               f"{f['chord_beats']:>5} {p(f['ch_root'])} {p(f['ch_compat']):>6} {p(f['ch_type'])} {p(f['ch_inv'])} "
-              f"{p(f['ch_prec'])} {p(f['mono_f']):>6} {f['mono_est']:>4}/{f['mono_ref']:<4}")
+              f"{p(f['ch_prec'])} {p(f['mono_f']):>6} {f['mono_est']:>4}/{f['mono_ref']:<4} "
+              f"{q(f.get('chg_bar'), f.get('chg_bar_ref')):>11} {q(f.get('strum_bar'), f.get('strum_bar_ref')):>11}")
     print(f"TOTAL {t['songs']} songs: score {t['score']} · chord beats {t['chord_beats']} · root {t['ch_root']} · "
           f"compat {t['ch_compat']} · type {t['ch_type']} · with inversion {t['ch_inv']} · precision {t['ch_prec']} · "
           f"single notes F {t['mono_f']}")
     print(f"  median per song: type {t['median_ch_type']}, compat {t['median_ch_compat']} · songs with chords on 20 %+ "
           f"of their beats: {t['songs_with_chords']}, type > 80 %: {t['type_over_80']}, compat > 80 %: "
           f"{t['compat_over_80']}, compat > 70 %: {t['compat_over_70']}")
+    print(texto_ritmo(t.get("rhythm") or {}) + "\n  (ours/official, over the songs with chords on 20 %+ of their beats)")
 
 
 def puntuar_guitarras(pares, forzar=None):
@@ -3866,12 +3980,16 @@ def cmd_chords(a):
             tabla_guitarra(filas, t, f"madmom chords: {nombre}")
     print("\nSummary (pooled over every official chord beat):")
     print(f"{'variant':26} {'score':>6} {'root':>6} {'compat':>6} {'type':>6} {'inv':>6} {'prec':>6} {'med.type':>8} "
-          f"{'>80%':>5}")
+          f"{'>80%':>5} {'chg/bar':>11} {'strum/bar':>11}")
     for nombre, r in resultados.items():
         t = r["total"]
+        rt = t.get("rhythm") or {}
+        q = lambda x: "-/-" if not x else f"{x['median']}/{x['median_ref']}"
         print(f"{nombre:26} {t['score'] if t['score'] is not None else '-':>6} {t['ch_root']!s:>6} {t['ch_compat']!s:>6} "
               f"{t['ch_type']!s:>6} {t['ch_inv']!s:>6} {t['ch_prec']!s:>6} {t['median_ch_type']!s:>8} "
-              f"{t['type_over_80']:>2}/{t['songs_with_chords']:<2}")
+              f"{t['type_over_80']:>2}/{t['songs_with_chords']:<2} {q(rt.get('chg_bar')):>11} "
+              f"{q(rt.get('strum_bar')):>11}")
+    print("chg/bar, strum/bar (H2): median per song, ours/official, songs with chords on 20 %+ of their beats.")
     print("\nDecision rule written before the data: roadmap, 'Línea base de acordes (madmom)'.")
     salida = ruta_resultado(f"{a.label or 'chords-' + Path(a.output).name}")
     salida.parent.mkdir(parents=True, exist_ok=True)
@@ -3963,7 +4081,8 @@ def resumen_g1(filas, puerta):
     prec = sum((f.get("ch_prec") or 0) * f["est_chord_beats"] for f in fs) / ne if ne else 0.0
     tipo = pool("ch_type")
     tipos = [f.get("ch_type") or 0 for f in fs]
-    return {"songs": len(fs), "chord_beats": n, "est_chord_beats": ne, "ch_root": round(pool("ch_root"), 4),
+    return {"rhythm": ritmo_total(fs), "songs": len(fs), "chord_beats": n, "est_chord_beats": ne,
+            "ch_root": round(pool("ch_root"), 4),
             "ch_compat": round(pool("ch_compat"), 4), "ch_type": round(tipo, 4), "ch_prec": round(prec, 4),
             "ch_f": round(2 * tipo * prec / (tipo + prec), 4) if tipo + prec else 0.0,
             "median_ch_type": round(float(np.median(tipos)), 4) if tipos else None,
@@ -4117,14 +4236,22 @@ def cmd_chordrules(a):
     print(f"\nPooled over the {len(puerta)} gate songs (official chords on 20 %+ of their beats; "
           f"{resumen['madmom']['chord_beats']} chord beats):")
     print(f"{'variant':22} {'root':>6} {'compat':>6} {'type':>6} {'prec':>6} {'F':>6} {'med.type':>8} {'>70%':>5} "
-          f"{'d.type':>7} {'d.prec':>7} {'lost m/m':>8} {'ours':>6} gate")
+          f"{'d.type':>7} {'d.prec':>7} {'lost m/m':>8} {'ours':>6} gate {'chg/bar':>6} {'strum/bar':>9}")
     for nombre, _ in elegidas:
         r = resumen[nombre]
+        rt = r["rhythm"]
+        q = lambda x: "-" if not x or x["median"] is None else f"{x['median']:.2f}"
         print(f"{nombre:22} {r['ch_root']:6.3f} {r['ch_compat']:6.3f} {r['ch_type']:6.3f} {r['ch_prec']:6.3f} "
               f"{r['ch_f']:6.3f} {r['median_ch_type']:8.3f} {r['type_over_70']:>2}/{r['songs']:<2} "
               f"{100 * (r['ch_type'] - resumen['madmom']['ch_type']):+7.1f} "
               f"{100 * (r['ch_prec'] - resumen['madmom']['ch_prec']):+7.1f} {100 * perdidas_mm(nombre):7.1f}% "
-              f"{r['est_chord_beats']:>6} {'yes' if r['gate'] else 'no'}")
+              f"{r['est_chord_beats']:>6} {'yes' if r['gate'] else 'no ':4} {q(rt['chg_bar']):>6} "
+              f"{q(rt['strum_bar']):>9}")
+    rm = resumen["madmom"]["rhythm"]
+    print(f"chg/bar, strum/bar (H2): median per song of ours; official: chord changes/bar "
+          f"{rm['chg_bar']['median_ref']}, strums/bar {rm['strum_bar']['median_ref']}.")
+    print("Baseline of 1.0 (variant madmom, as --guitar accompaniment writes it):")
+    print(texto_ritmo(rm))
     print(f"\nGate 1.0 -> 1.x (accepted 12-12-2026): median ch_type >= {PUERTA_1X['mediana']:.0%}, 2 of every 3 songs "
           f"over 70 %, pooled ch_type >= {PUERTA_1X['tipo_sumado']:.1%} (madmom baseline 42.1 % + 10).")
     # the two decisions, as written before the data

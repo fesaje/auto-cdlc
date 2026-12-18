@@ -4842,6 +4842,15 @@ def arreglo_guitarra(proyecto):
     return None
 
 
+def nombre_tono_guitarra(modo):
+    """The guitar tone's name, the one text of the guitar arrangement the game can show (the arrangement's own name is
+    fixed: Combo on the Rhythm path). The accompaniment says it is experimental there too (roadmap G5, H11, 18-12-2026);
+    its key ("guitar"), the arrangement order, the DLC key and the .psarc name don't change."""
+    if modo == "chords":
+        return T("Acompañamiento (experimental)", "Accompaniment (experimental)")
+    return TONO_GUITARRA["Name"]
+
+
 def poner_guitarra(proyecto_path, quitar=False, modo="test"):
     """Adds the guitar arrangement to a processed song's project (rewriting its XML from the bass XML) or, with
     quitar, removes it. modo: "test", the hand-made test part (G0), or "chords", madmom's chords with the G1 rules.
@@ -4877,7 +4886,7 @@ def poner_guitarra(proyecto_path, quitar=False, modo="test"):
         # after the bass arrangements, before the lyrics
         i = max(k for k, a in enumerate(pr["Arrangements"]) if a["Case"] == "Instrumental") + 1
         pr["Arrangements"].insert(i, {"Case": "Instrumental", "Fields": [guitarra]})
-        pr["Tones"].append(TONO_GUITARRA)
+        pr["Tones"].append({**TONO_GUITARRA, "Name": nombre_tono_guitarra(modo)})
     proyecto_path.write_text(json.dumps(pr, ensure_ascii=False, indent=2), encoding="utf-8")
     return cuenta
 
@@ -5360,11 +5369,15 @@ def texto_guitarra_acordes(c, con_nombre=True):
     return T(("guitarra de acompañamiento " if con_nombre else "sí ") +
              f"(experimental, camino Rítmica): {c['acordes']} acordes en {c['tramos']} formas "
              f"({c['abiertas']} abiertas, {c['cejillas']} con cejilla, {c['quintas']} quintas), un rasgueo por tiempo; "
-             f"no es una transcripción de la guitarra de la canción" + reglas,
+             f"no es una transcripción de la guitarra de la canción y falla en las de riffs y quintas (pone acordes "
+             f"mayores o menores, que pueden cambiar en cada tiempo); en el juego, tono «{nombre_tono_guitarra('chords')}»"
+             + reglas,
              ("guitar accompaniment " if con_nombre else "yes ") +
              f"(experimental, Rhythm path): {c['acordes']} chords in {c['tramos']} shapes "
              f"({c['abiertas']} open, {c['cejillas']} barre, {c['quintas']} fifths), one strum per beat; it is not a "
-             f"transcription of the song's guitar" + reglas)
+             f"transcription of the song's guitar and it fails on songs built on riffs and power chords (it puts major "
+             f"or minor chords there, which can change on every beat); in the game, tone \"{nombre_tono_guitarra('chords')}\""
+             + reglas)
 
 
 def modo_guitarra(carpeta, nombre):

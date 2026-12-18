@@ -159,7 +159,8 @@ no_bass_version = no
 # Guitar accompaniment (experimental): a rhythm guitar part (Combo, Rhythm path) in the same .psarc as the
 # bass, so a guitarist can play along with you or the game's two-player mode can pick bass and guitar. It is
 # NOT a transcription of the song's guitar: the chords madmom hears in the mix (major and minor), one down strum
-# per beat with simple shapes. About a minute more per song. Guitarists' opinions are welcome.
+# per beat with simple shapes. Fine for songs of strummed chords; it fails on songs built on riffs and power
+# chords. About a minute more per song. Guitarists' opinions are welcome.
 # For a song already processed: process.bat --regenerate "output\Artist - Title" --guitar accompaniment
 guitar_accompaniment = no
 

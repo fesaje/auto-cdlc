@@ -437,6 +437,16 @@ It is an **accompaniment, not a transcription** of the song's guitar:
 - On the bench (official guitar arrangements of 17 songs with chords, 12-12-2026) the chord's root is right on 82 % of
   the beats, but root and kind (major, minor, power chord…) only on 42 %. Two rules to tell power chords from triads
   and chords from single notes made it worse and are off. That is why it is called an accompaniment.
+- **Where it works and where it fails.** It is fine on songs of strummed open chords (on the bench: Knockin' on
+  Heaven's Door, Losing My Religion, Blitzkrieg Bop, Paint It, Black, Don't Look Back in Anger: the right chord on 80–99 %
+  of the beats). It fails on songs built on **power chords** (Walk This Way, The Trooper, Hypnotize, Everlong, Heart
+  Shaped Box: right root, wrong kind) and on **riffs** of single notes (Stone, Satch Boogie, Knights of Cydonia: chords
+  where the guitar plays a riff). The chord can also change on every beat, and the strum is one down stroke per beat
+  whatever the song's rhythm: that is why it can sound like random chords off the beat. Fixing that is the next work
+  on the guitar (roadmap G5).
+- In the game it shows as the Combo arrangement on the Rhythm path, and its tone is called **Accompaniment
+  (experimental)** (since 18-12-2026, in main; a song made before gets it with any `--regenerate`, `--regenerate all`
+  too).
 - It takes about a minute more per song (madmom runs once and is kept in `acordes.json`, so later retouches take
   seconds). The report has a GUITAR ACCOMPANIMENT line.
 - To get past the game's 6-string tuner with a bass: play E, A, D and G at the 12th fret of each string, B at the

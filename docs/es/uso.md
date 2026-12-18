@@ -450,6 +450,16 @@ Es un **acompañamiento, no una transcripción** de la guitarra de la canción:
   en el 82 % de los pulsos, pero fundamental y tipo (mayor, menor, quinta…) solo en el 42 %. Dos reglas para distinguir
   quintas de tríadas y acordes de notas sueltas empeoraban el resultado y están apagadas. Por eso se llama
   acompañamiento.
+- **Dónde va y dónde falla.** Va bien en canciones de acordes abiertos rasgueados (en el banco: Knockin' on Heaven's
+  Door, Losing My Religion, Blitzkrieg Bop, Paint It, Black, Don't Look Back in Anger: el acorde bien en el 80–99 % de
+  los pulsos). Falla en las canciones de **quintas** (power chords: Walk This Way, The Trooper, Hypnotize, Everlong,
+  Heart Shaped Box: la fundamental bien, el tipo mal) y en las de **riffs** de notas sueltas (Stone, Satch Boogie,
+  Knights of Cydonia: acordes donde la guitarra toca un riff). Además el acorde puede cambiar en cada tiempo, y el
+  rasgueo es uno hacia abajo por tiempo sea cual sea el ritmo de la canción: por eso puede sonar a acordes al azar que no
+  van con el ritmo. Arreglarlo es lo siguiente en la guitarra (roadmap G5).
+- En el juego sale como el arreglo Combo del camino Rítmica, y su tono se llama **Acompañamiento (experimental)**
+  (desde el 18-12-2026, en main; una canción hecha antes lo toma con cualquier `--regenerate`, también `--regenerate
+  all`).
 - Tarda alrededor de un minuto más por canción (madmom corre una vez y se guarda en `acordes.json`, así que los retoques
   siguientes tardan segundos). El informe tiene una línea GUITARRA DE ACOMPAÑAMIENTO.
 - Para pasar el afinador de 6 cuerdas del juego con un bajo: toca Mi, La, Re y Sol en el traste 12 de cada cuerda, el Si

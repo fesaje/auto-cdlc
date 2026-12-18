@@ -152,7 +152,8 @@ good.
 Only as an experimental **guitar accompaniment**: with `guitar_accompaniment = yes` each song's `.psarc` also gets a
 rhythm guitar part on the Rhythm path, with the chords madmom hears in the mix and one strum per beat. It is not a
 transcription of the song's guitar: on the bench it gets the chord's root right on 82 % of the beats but the kind
-(major, minor, power chord) only on 42 %, and riffs come out as chords. Transcribing the real guitar (riffs, solos,
+(major, minor, power chord) only on 42 %, and riffs come out as chords: it is fine on songs of strummed open chords
+and fails on songs built on riffs and power chords. In the game its tone is called "Accompaniment (experimental)". Transcribing the real guitar (riffs, solos,
 power chords) is much harder than a bass line and waits for an open model that passes the bench. See *Guitar
 accompaniment* in the usage guide; guitarists' opinions are welcome (rate its guitar from 1 to 5 with key **p** in
 Songs).

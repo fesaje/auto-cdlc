@@ -161,7 +161,8 @@ no_bass_version = no
 # Guitarra de acompañamiento (experimental): una guitarra rítmica (Combo, camino Rítmica) en el mismo .psarc
 # que el bajo, para que un guitarrista toque contigo o para elegir bajo y guitarra en el modo de dos jugadores.
 # NO es una transcripción de la guitarra de la canción: los acordes que madmom oye en la mezcla (mayores y
-# menores), un rasgueo hacia abajo por tiempo con formas sencillas. Tarda un minuto más por canción. Se agradecen
+# menores), un rasgueo hacia abajo por tiempo con formas sencillas. Va en canciones de acordes rasgueados y falla
+# en las de riffs y quintas. Tarda un minuto más por canción. Se agradecen
 # opiniones de guitarristas.
 # Para una canción ya procesada: process.bat --regenerate "output\Artista - Título" --guitar accompaniment
 guitar_accompaniment = no

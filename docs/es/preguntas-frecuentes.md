@@ -153,7 +153,9 @@ para siempre.
 Solo como **guitarra de acompañamiento** experimental: con `guitar_accompaniment = yes` el `.psarc` de cada canción
 lleva también una guitarra rítmica en el camino Rítmica, con los acordes que madmom oye en la mezcla y un rasgueo por
 tiempo. No es una transcripción de la guitarra de la canción: en el banco acierta la fundamental del acorde en el 82 %
-de los pulsos pero el tipo (mayor, menor, quinta) solo en el 42 %, y los riffs salen como acordes. Transcribir la
+de los pulsos pero el tipo (mayor, menor, quinta) solo en el 42 %, y los riffs salen como acordes: va en canciones de
+acordes abiertos rasgueados y falla en las de riffs y quintas. En el juego su tono se llama «Acompañamiento
+(experimental)». Transcribir la
 guitarra de verdad (riffs, solos, quintas) es mucho más difícil que una línea de bajo y espera a un modelo abierto que
 pase el banco. Mira *Guitarra de acompañamiento* en la guía de uso; las opiniones de guitarristas son bienvenidas (puntúa su guitarra
 de 1 a 5 con la tecla **p** en Canciones).

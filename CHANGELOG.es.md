@@ -7,7 +7,14 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (mantenimiento, documentación; 17-12-2026).
+- **Sin publicar** (roadmap G5, fase E0, y mantenimiento; 17 y 18-12-2026).
+  - Guitarra de acompañamiento (experimental): ahora dice «experimental» también dentro del juego, en el nombre de su
+    tono («Acompañamiento (experimental)»); no cambian el orden de los arreglos, la clave DLC ni el nombre del `.psarc`.
+    Las canciones ya hechas lo toman con cualquier `--regenerate` (también `--regenerate all`). La guía de uso, las
+    preguntas frecuentes, `config.txt` y el informe dicen ahora dónde va (acordes abiertos rasgueados) y dónde falla
+    (canciones de riffs y quintas, y el acorde puede cambiar en cada tiempo).
+  - Banco (solo desarrollo): dos columnas nuevas de guitarra, cambios de acorde por compás y rasgueos por compás,
+    nuestros frente al arreglo oficial, en `guitar`, `chords` y `chordrules`, con su línea en el total.
   - README: el semáforo de fiabilidad en «Del mp3 a tocar», qué tal sale la transcripción con los arreglos oficiales
     del disco del juego (en Limitaciones), y la valoración de 1 a 5 y la llamada a guitarristas en «Ayudar a
     mejorarlo»; capturas con la 1.0, y el vídeo de demostración de 44 s arriba del todo.

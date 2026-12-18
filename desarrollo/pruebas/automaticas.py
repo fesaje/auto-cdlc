@@ -106,7 +106,7 @@ def prueba_guitarra_g0_identica():
 
 def prueba_banco_guitarra_contra_si_misma():
     """The guitar bench gives 100 to an official arrangement scored against itself (here the G0 test guitar), and less to
-    a different one."""
+    a different one; the same for H2's chord changes and strums per bar (phase E0's gate 0)."""
     g = b.leer_guitarra(FIXTURE / "guitar_test_RS2.xml", 0.0)
     m = b.medir_guitarra(g, g, g)
     assert m["score"] == 100.0, m
@@ -122,6 +122,17 @@ def prueba_banco_guitarra_contra_si_misma():
     ET.ElementTree(raiz).write(tmp, encoding="utf-8")
     m2 = b.medir_guitarra(g, g, b.leer_guitarra(tmp, 0.0))
     assert m2["score"] < 95.0, m2["score"]
+    # H2 (phase E0): chord changes and strums per bar give 100 against itself, and less when they differ
+    assert m["chg_sim"] == 100.0 and m["strum_sim"] == 100.0, m
+    assert m["chg_bar"] == m["chg_bar_ref"] and m["strum_bar"] == m["strum_bar_ref"] == 4.0, m
+    doble = {**g, "eventos": sorted(g["eventos"] + [(t + 0.25, ps, 0.0, True) for t, ps, _, ac in g["eventos"] if ac])}
+    m3 = b.medir_guitarra(g, g, doble)
+    assert m3["strum_bar"] == 8.0 and m3["strum_sim"] < 70, (m3["strum_bar"], m3["strum_sim"])
+    G, C, Am = (7, "maj", 7), (0, "maj", 0), (9, "min", 9)
+    assert b.cambios_por_compas([G, G, None, G, "mono", C, C, Am, Am], [0, 0, 0, 0, 1, 1, 1, 1, 2])[:3] == (2 / 3, 2, 3)
+    assert b.cambios_por_compas([G, C, G, C], [0, 0, 0, 0])[:2] == (3.0, 3)
+    assert b.cambios_por_compas([None, "mono"], [0, 0])[0] is None
+    assert b.parecido_ritmo(None, 2.0) == 0.0 and b.parecido_ritmo(1.0, None) is None and b.parecido_ritmo(1.0, 3.0) == 50.0
 
 
 AFINACIONES = {"E": [0, 0, 0, 0], "Eb": [-1, -1, -1, -1], "Drop D": [-2, 0, 0, 0], "D": [-2, -2, -2, -2],
