@@ -20,6 +20,8 @@ files: code, configuration, README and installers.
     chords can change only at the start of a bar or half bar (H1). Bench (development only): `chordrules` tries them
     (H7, H7+H6, H7+H6+H1 and some variants as data), says which pass phase E1's gate and which one wins, and works with
     `--set validation`. The bench now reads `measure="-1"` beats as inside a bar, as Rocksmith does.
+  - Maintenance: an ffmpeg message with characters from the Windows console's code page (an accented file name or
+    tag) no longer breaks the thread that reads it (seen in the bench with `PYTHONUTF8=1`).
   - README: the reliability traffic light in "From mp3 to playing", how good the transcription is on the official
     charts of the game's disc (in Limitations), and the 1 to 5 rating and the call to guitarists in "Helping improve
     it"; screenshots with 1.0, and the 44-second demo video at the top.

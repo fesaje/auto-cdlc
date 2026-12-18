@@ -655,9 +655,11 @@ def ffmpeg_bin():
 
 
 def ffmpeg(*args):
-    r = subprocess.run([ffmpeg_bin(), "-y", "-v", "error", *args], capture_output=True, text=True)
+    # its messages can carry the console's code page (an accented path or tag): never let decoding them fail
+    r = subprocess.run([ffmpeg_bin(), "-y", "-v", "error", *args], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
     if r.returncode != 0:
-        raise RuntimeError(f"ffmpeg falló: {r.stderr.strip()[:500]}")
+        raise RuntimeError(f"ffmpeg falló: {(r.stderr or '').strip()[:500]}")
 
 
 ETIQUETA_BASURA = re.compile(
