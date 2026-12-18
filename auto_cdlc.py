@@ -4769,7 +4769,7 @@ def base_xml_guitarra(xml_bajo):
     nombres = [ph.get("name") for ph in raiz.find("phrases")]
     t_musica = iters[1][0] if len(iters) > 1 else iters[0][0]
     t_end = next((t for t, pid in iters if nombres[pid].upper() == "END"), float(raiz.findtext("songLength")))
-    beats = [(float(b.get("time")), b.get("measure") is not None) for b in raiz.find("ebeats")]
+    beats = [(float(b.get("time")), b.get("measure") not in (None, "-1")) for b in raiz.find("ebeats")]
     inicios = [i for i, (_, m) in enumerate(beats) if m]
     compases_t = []
     for a, b in zip(inicios, inicios[1:]):
@@ -4955,8 +4955,39 @@ def comprobar_guitarra(proyecto_path):
 # are OFF ("quintas" and "notas" False; their thresholds stay for the bench). Rule 1: ch_type 42.2 -> 41.2 (-0.9), 6.7 %
 # of madmom's right major/minor beats lost, Ramones -10.8; the mix's 'agudos_vs_graves_db' is -11.4 to +0.5 dB in all 20
 # songs (every master counts as distorted). Rule 2: ch_prec +18.4 but ch_type -38.4 (it took 7,355 of 7,778 chords).
+#
+# Roadmap G5, phase E1 (18-12-2026): three more rules, written BEFORE any bench data, all OFF here until the bench
+# measures them (banco.py chordrules, variants H7, H7+H6, H7+H6+H1). Strong beats: the first beat of every bar and, in
+# a bar of an even number of 4 or more beats, its middle beat (4/4: beats 1 and 3; 3/4 and 5/4: only beat 1). A
+# "half bar" is a strong beat and the beats up to the next strong beat.
+#  H7 "bajo", the bass guides the root. The bass note of a beat (bajo_por_pulso, from our own transcription in
+#     analisis.json) is the note attacked on the beat (within an eighth of the beat), else the note that still sounds
+#     across it; else none. For each half bar with madmom's chord e on its strong beat and bass pitch class p there:
+#     - nothing changes when e is no chord (H7 never adds a chord), when the bass has no note on the strong beat (it
+#       rests or plays only off the beat), or when p is e's root, third or fifth (an inversion such as C/E stays C:
+#       the official chord is still C, ch_type leaves the inversion aside);
+#     - otherwise the root becomes p on every beat of the half bar that madmom gave e (beats where madmom changes to
+#       another chord keep it), and the kind comes from the half bar's chroma: minor if the minor third of p is
+#       stronger than its major third, else major.
+#  H6 "quinta_dudosa", a fifth on the doubtful beats (on top of H7; judged with ch_compat, never with ch_type, because a
+#     fifth is compatible with major and minor). Per run of the same chord (consecutive beats), on the run's mean
+#     chroma: the run is doubtful when its third is weak (max(minor 3rd, major 3rd) / max(root, fifth) < tercera_max,
+#     0.35, as rule 1 but with no distortion condition) or when the two thirds are close (the weaker one >= tercera_par
+#     x the stronger, 0.75: major or minor can't be told). A doubtful run becomes a fifth (root and fifth).
+#  H1 "ritmo_armonico", harmonic rhythm (only as a variant to measure): every half bar takes the label held by most of
+#     its beats (no chord counts as a label; a tie goes to the strong beat's), so chords change only on a strong beat;
+#     then a chord that lasts one beat (bars of odd length) joins the chord before it (the one after it at the start).
+# The decision for phase E1, written before the data: a variant passes E1's gate when the median per song of our
+# chord changes per bar is within +-30 % of the official one (H2, chg_bar) and the pooled ch_compat loses at most 1
+# point against madmom as it is. Of H7 and H7+H6 that pass, the winner is the one with the higher ch_compat (H7+H6 only
+# if it is higher than H7's); H1 is measured, not chosen. Validation (rule 6) must move the same way. The winner goes
+# on here only after that measure.
 G1_PARAMS = {"saturada_db": -14.0, "tercera_max": 0.35, "quinta_por": "tramo", "quintas": False,
-             "ajuste_min": 0.45, "cambio_max": 0.08, "suavizar": "compas", "notas": False}
+             "ajuste_min": 0.45, "cambio_max": 0.08, "suavizar": "compas", "notas": False,
+             "bajo": False, "bajo_cada_pulso": False, "bajo_sostenida": True, "bajo_tipo": "croma",
+             "bajo_notas_acorde": False,
+             "quinta_dudosa": False, "tercera_par": 0.75,
+             "ritmo_armonico": False}
 G1_FMIN = 130.81            # C3: the chroma of the guitar register leaves most of the bass's fundamentals out
 G1_OCTAVAS = 4
 G1_HOP = 512                # at 22050 Hz: 23 ms
@@ -5051,15 +5082,110 @@ def tercera_relativa(croma):
     return [float(max(c[(r + 3) % 12], c[(r + 4) % 12]) / (max(c[r], c[(r + 7) % 12]) + 1e-12)) for r in range(12)]
 
 
-def decidir_acordes(etiquetas, rasgos, compas_de_pulso, params=None):
+def tiempos_fuertes(compas_de_pulso):
+    """True for each strong beat (see the E1 block above G1_PARAMS): the first beat of every bar and, in a bar of an even
+    number of 4 or more beats, its middle beat."""
+    n = len(compas_de_pulso)
+    fuerte = [False] * n
+    k = 0
+    while k < n:
+        j = k
+        while j + 1 < n and compas_de_pulso[j + 1] == compas_de_pulso[k]:
+            j += 1
+        largo = j - k + 1
+        fuerte[k] = True
+        if largo >= 4 and largo % 2 == 0:
+            fuerte[k + largo // 2] = True
+        k = j + 1
+    return fuerte
+
+
+def medios_compases(fuerte, cada_pulso=False):
+    """[(first beat, last beat)] of each half bar: a strong beat and the beats up to the next strong beat (every beat on
+    its own with cada_pulso)."""
+    n = len(fuerte)
+    if cada_pulso:
+        return [(k, k) for k in range(n)]
+    inicios = [k for k in range(n) if fuerte[k]] or [0]
+    if inicios[0] != 0:
+        inicios = [0] + inicios
+    return [(a, (inicios[i + 1] - 1) if i + 1 < len(inicios) else n - 1) for i, a in enumerate(inicios)]
+
+
+def notas_bajo_de_analisis(an, restar_pad=False):
+    """Our bass notes from a song's analisis.json, with the viewer's corrections: [(start, end, pitch class)] in the
+    arrangement's time (the bass XML's), or in song time with restar_pad. Dead notes (B3) are left out."""
+    compases = [tuple(c) for c in an["compases"]]
+    tab, tec, _ = aplicar_correcciones([tuple(x) for x in an["tab"]], compases, an.get("correcciones") or {},
+                                       {int(k): v for k, v in (an.get("tecnicas") or {}).items()})
+    completo = np.array(an["completo"])
+    pad = float(an.get("pad") or 0.0) if restar_pad else 0.0
+    out = []
+    for x in tab:
+        s0, s1, midi = int(x[0]), int(x[1]), int(x[2])
+        if (tec.get(s0) or {}).get("mute"):
+            continue
+        out.append((tiempo_de_slot(completo, s0) - pad, tiempo_de_slot(completo, max(s1, s0 + 1)) - pad, midi % 12))
+    return sorted(out)
+
+
+def bajo_por_pulso(notas, beats, sostenida=True):
+    """The bass pitch class of each beat [beats[i], beats[i+1]) (H7): the note attacked on the beat (start within an
+    eighth of a beat of it), else, with sostenida, the note that still sounds across it (started before, ends more than
+    an eighth after the beat); else None. notas [(start, end, pitch class)] in the beats' time."""
+    import bisect
+    inicios = [a for a, _, _ in notas]
+    out = []
+    for a, b in zip(beats[:-1], beats[1:]):
+        tol = (b - a) / 8
+        i = bisect.bisect_left(inicios, a - tol)
+        golpe = [x for x in notas[i:i + 4] if abs(x[0] - a) <= tol]
+        if golpe:
+            out.append(min(golpe, key=lambda x: abs(x[0] - a))[2])
+            continue
+        sonando = [x for x in notas[max(0, i - 4):i] if x[0] < a and x[1] > a + tol] if sostenida else []
+        out.append(sonando[-1][2] if sonando else None)
+    return out
+
+
+def _tipo_por_croma(croma, r):
+    """'min' if the minor third of root r is stronger than its major third in a chroma, else 'maj'."""
+    return "min" if croma[(r + 3) % 12] > croma[(r + 4) % 12] else "maj"
+
+
+def decidir_acordes(etiquetas, rasgos, compas_de_pulso, params=None, bajo=None):
     """The G1 rules on madmom's chord per beat. etiquetas [(root, 'maj'|'min') or None] per beat, rasgos from
-    rasgos_acordes, compas_de_pulso [bar number of each beat]. Returns (labels per beat: (root, 'maj'|'min'|'5') or
-    None, counts)."""
+    rasgos_acordes, compas_de_pulso [bar number of each beat], bajo [bass pitch class or None per beat] (bajo_por_pulso;
+    only for H7). Returns (labels per beat: (root, 'maj'|'min'|'5') or None, counts)."""
     p = {**G1_PARAMS, **(params or {})}
     n = len(etiquetas)
     out = list(etiquetas)
-    cuenta = {"pulsos": n, "madmom": sum(e is not None for e in etiquetas), "quintas_pulsos": 0, "notas": 0}
+    cuenta = {"pulsos": n, "madmom": sum(e is not None for e in etiquetas), "quintas_pulsos": 0, "notas": 0,
+              "bajo_cambia": 0, "bajo_igual": 0, "bajo_sin_nota": 0, "quinta_dudosa": 0, "ritmo_cambia": 0}
     pulsos = rasgos["pulsos"]
+    fuerte = tiempos_fuertes(compas_de_pulso)
+    # H7: the bass note on the strong beat rules the root of its half bar (see the E1 block above G1_PARAMS)
+    if p["bajo"] and bajo is not None:
+        for k0, k1 in medios_compases(fuerte, p["bajo_cada_pulso"]):
+            e, b0 = etiquetas[k0], bajo[k0]
+            if e is None:
+                continue
+            if b0 is None:
+                cuenta["bajo_sin_nota"] += 1
+                continue
+            tonos = {e[0]} if p["bajo_notas_acorde"] else {e[0], (e[0] + (3 if e[1] == "min" else 4)) % 12,
+                                                            (e[0] + 7) % 12}
+            if b0 in tonos:
+                cuenta["bajo_igual"] += 1
+                continue
+            ks = [k for k in range(k0, k1 + 1) if etiquetas[k] == e]
+            if p["bajo_tipo"] == "madmom":
+                tipo = e[1]
+            else:
+                tipo = _tipo_por_croma(np.mean([pulsos[k]["croma"] for k in ks], axis=0), b0)
+            for k in ks:
+                out[k] = (b0, tipo)
+            cuenta["bajo_cambia"] += 1
     # 1. fifth against triad, per run of the same chord (quinta_por = "tramo") or per beat ("pulso")
     sat = (rasgos.get("saturacion") or {}).get("agudos_vs_graves_db")
     saturada = p["saturada_db"] is None or (sat is not None and sat >= p["saturada_db"])
@@ -5076,6 +5202,25 @@ def decidir_acordes(etiquetas, rasgos, compas_de_pulso, params=None):
                     for k in range(i, j + 1):
                         out[k] = (e[0], "5")
                     cuenta["quintas_pulsos"] += j - i + 1
+            i = j + 1
+    # H6: a fifth on the doubtful runs (weak third, or the two thirds too close to tell major from minor)
+    if p["quinta_dudosa"]:
+        i = 0
+        while i < n:
+            j = i
+            while j + 1 < n and out[j + 1] == out[i]:
+                j += 1
+            e = out[i]
+            if e is not None and e[1] in ("maj", "min"):
+                c = np.mean([pulsos[k]["croma"] for k in range(i, j + 1)], axis=0)
+                r = e[0]
+                menor, mayor = c[(r + 3) % 12], c[(r + 4) % 12]
+                debil = max(menor, mayor) / (max(c[r], c[(r + 7) % 12]) + 1e-12) < p["tercera_max"]
+                par = max(menor, mayor) > 0 and min(menor, mayor) >= p["tercera_par"] * max(menor, mayor)
+                if debil or par:
+                    for k in range(i, j + 1):
+                        out[k] = (r, "5")
+                    cuenta["quinta_dudosa"] += j - i + 1
             i = j + 1
     # 2. chord or single notes per beat, smoothed over the beat's bar (or not, or over two bars)
     if p["notas"]:
@@ -5098,6 +5243,29 @@ def decidir_acordes(etiquetas, rasgos, compas_de_pulso, params=None):
                     (p["cambio_max"] is not None and ca[k] is not None and ca[k] > p["cambio_max"]):
                 out[k] = None
                 cuenta["notas"] += 1
+    # H1: harmonic rhythm, chords change only on a strong beat; a one-beat chord joins its neighbour
+    if p["ritmo_armonico"]:
+        antes = list(out)
+        for k0, k1 in medios_compases(fuerte):
+            votos = {}
+            for k in range(k0, k1 + 1):
+                votos[out[k]] = votos.get(out[k], 0) + 1
+            mas = max(votos.values())
+            gana = out[k0] if votos[out[k0]] == mas else next(out[k] for k in range(k0, k1 + 1) if votos[out[k]] == mas)
+            for k in range(k0, k1 + 1):
+                out[k] = gana
+        k = 0
+        while k < n:
+            j = k
+            while j + 1 < n and out[j + 1] == out[k]:
+                j += 1
+            if j == k and out[k] is not None:
+                if k > 0 and out[k - 1] is not None:
+                    out[k] = out[k - 1]
+                elif k + 1 < n and out[k + 1] is not None:
+                    out[k] = out[k + 1]
+            k = j + 1
+        cuenta["ritmo_cambia"] = sum(1 for a, b in zip(antes, out) if a != b)
     cuenta["pulsos_acorde"] = sum(e is not None for e in out)
     return out, cuenta
 
@@ -5346,7 +5514,16 @@ def escribir_xml_guitarra_acordes(xml_bajo, ruta, carpeta, nombre, params=None):
         compas.append(max(n, 0))
     seg, rasgos = analizar_acordes(carpeta, nombre, beats)
     etiquetas = acorde_por_pulso(seg, beats)
-    decididas, c1 = decidir_acordes(etiquetas, rasgos, compas[:-1], params)
+    bajo = None
+    if {**G1_PARAMS, **(params or {})}["bajo"]:          # H7 (roadmap G5, E1): off until the bench measures it
+        import json
+        try:
+            an = json.loads((carpeta / "analisis.json").read_text(encoding="utf-8"))
+            bajo = bajo_por_pulso(notas_bajo_de_analisis(an), beats,
+                                  {**G1_PARAMS, **(params or {})}["bajo_sostenida"])
+        except Exception:
+            bajo = None
+    decididas, c1 = decidir_acordes(etiquetas, rasgos, compas[:-1], params, bajo)
     plantillas, acordes, formas, anclas, c2 = eventos_guitarra_acordes(beats, decididas, offsets)
     props = raiz.find("arrangementProperties")
     props.set("powerChords", str(int(c2["quintas"] > 0)))

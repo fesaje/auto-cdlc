@@ -4025,7 +4025,25 @@ VARIANTES_G1 = [
     ("rule no change", {"quintas": True, "notas": True, "cambio_max": None}),
     ("rule per beat", {"quintas": True, "notas": True, "suavizar": "pulso"}),
     ("rule two bars", {"quintas": True, "notas": True, "suavizar": "dos_compases"}),
+    # Roadmap G5, phase E1 (18-12-2026; the rules, the gate and how the winner is chosen are written above G1_PARAMS in
+    # auto_cdlc.py, before any bench data). Only H7, H7+H6 and H7+H6+H1 as they are decide; the rest are data.
+    ("H7", {"bajo": True}),
+    ("H7+H6", {"bajo": True, "quinta_dudosa": True}),
+    ("H7+H6+H1", {"bajo": True, "quinta_dudosa": True, "ritmo_armonico": True}),
+    ("H6", {"quinta_dudosa": True}),
+    ("H1", {"ritmo_armonico": True}),
+    ("H7 every beat", {"bajo": True, "bajo_cada_pulso": True}),
+    ("H7 attack only", {"bajo": True, "bajo_sostenida": False}),
+    ("H7 kind madmom", {"bajo": True, "bajo_tipo": "madmom"}),
+    ("H7 root only", {"bajo": True, "bajo_notas_acorde": True}),
+    ("H7+H6 pair 0.6", {"bajo": True, "quinta_dudosa": True, "tercera_par": 0.6}),
+    ("H7+H6 pair 0.9", {"bajo": True, "quinta_dudosa": True, "tercera_par": 0.9}),
+    ("H7+H1", {"bajo": True, "ritmo_armonico": True}),
 ]
+# every switch of decidir_acordes, off: each variant turns on only what it names, whatever G1_PARAMS says
+INTERRUPTORES_G1 = {"quintas": False, "notas": False, "bajo": False, "quinta_dudosa": False, "ritmo_armonico": False}
+E1_DECIDEN = ("H7", "H7+H6", "H7+H6+H1")
+PUERTA_E1 = {"compat_baja": 0.01}       # and chg_bar's median within +-RITMO_MARGEN of the official (ritmo_total gate)
 PUERTA_G1_QUINTAS = {"tipo_sube": 0.05, "perdidas_mayor_menor": 0.10, "cancion_baja": 0.10}
 PUERTA_G1_NOTAS = {"prec_sube": 0.10, "tipo_baja": 0.03}
 PUERTA_1X = {"mediana": 0.75, "parte_70": 2 / 3, "tipo_sumado": 0.521}
@@ -4057,7 +4075,7 @@ def xml_guitarra_banco(ruta, plantillas, acordes, formas, beats, fin, offsets):
 
 def pulsos_del_bajo(xml, pad):
     """[(time in song time, starts a bar)] of a bass XML's ebeats."""
-    return [(round(float(b.get("time")) - pad, 4), b.get("measure") is not None)
+    return [(round(float(b.get("time")) - pad, 4), b.get("measure") not in (None, "-1"))
             for b in _hijos(ET.parse(xml).getroot(), "ebeats")]
 
 
@@ -4108,7 +4126,8 @@ def cmd_chordrules(a):
     if not origen.is_dir():
         raise SystemExit(f"No {origen}: run acordes.bat on {a.output} first (banco.py chords).")
     destino = DATOS / "guitar" / f"chordrules-{Path(a.output).name}"
-    elegidas = [v for v in VARIANTES_G1 if not a.only or v[0] in ("madmom", "fifths", "rule", "notes only")]
+    elegidas = [(nombre, {**INTERRUPTORES_G1, **params}) for nombre, params in VARIANTES_G1
+                if not a.only or nombre in ("madmom", "fifths", "rule", "notes only") + E1_DECIDEN]
     pares = {nombre: [] for nombre, _ in elegidas}
     diag_g1 = {"tercera_5": [], "tercera_triada": [], "ajuste_acorde": [], "ajuste_notas": [], "cambio_acorde": [],
                "cambio_notas": [], "ajuste_c_acorde": [], "ajuste_c_notas": [], "cambio_c_acorde": [],
@@ -4139,6 +4158,14 @@ def cmd_chordrules(a):
         tun = ET.parse(xml).getroot().find("tuning")
         offsets = c.afinacion_guitarra([int(tun.get(f"string{i}", 0)) for i in range(4)] if tun is not None else [0] * 4)
         etiquetas = c.acorde_por_pulso(seg, beats)
+        # H7: our bass notes (the run's analisis.json, in song time) on the beats, with and without held notes
+        try:
+            notas_b = c.notas_bajo_de_analisis(json.loads((Path(carpeta) / "analisis.json").read_text(encoding="utf-8")),
+                                               restar_pad=True)
+        except Exception as ex:
+            print(f"  ({ref['song']}: no bass notes for H7: {ex})")
+            notas_b = []
+        bajos = {True: c.bajo_por_pulso(notas_b, beats, True), False: c.bajo_por_pulso(notas_b, beats, False)}
         guardado_r = d / f"{a.source}-g1.json"
         rasgos = None
         if guardado_r.exists():
@@ -4155,7 +4182,8 @@ def cmd_chordrules(a):
         destino_c.mkdir(parents=True, exist_ok=True)
         fin = beats[-1] + 2.0 if beats else 0.0
         for nombre, params in elegidas:
-            dec, c1 = c.decidir_acordes(etiquetas, rasgos, compas[:-1], params)
+            dec, c1 = c.decidir_acordes(etiquetas, rasgos, compas[:-1], params,
+                                        bajos[params.get("bajo_sostenida", c.G1_PARAMS["bajo_sostenida"])])
             plantillas, acordes, formas, _, c2 = c.eventos_guitarra_acordes(beats, dec, offsets)
             ruta = destino_c / f"{nombre.replace(' ', '_').replace('<', 'lt').replace('>', 'gt').replace('=', '')}_RS2.xml"
             xml_guitarra_banco(ruta, plantillas, acordes, formas, pulsos, fin, offsets)
@@ -4236,17 +4264,25 @@ def cmd_chordrules(a):
     print(f"\nPooled over the {len(puerta)} gate songs (official chords on 20 %+ of their beats; "
           f"{resumen['madmom']['chord_beats']} chord beats):")
     print(f"{'variant':22} {'root':>6} {'compat':>6} {'type':>6} {'prec':>6} {'F':>6} {'med.type':>8} {'>70%':>5} "
-          f"{'d.type':>7} {'d.prec':>7} {'lost m/m':>8} {'ours':>6} gate {'chg/bar':>6} {'strum/bar':>9}")
+          f"{'d.type':>7} {'d.prec':>7} {'lost m/m':>8} {'ours':>6} gate {'chg/bar':>6} {'strum/bar':>9} "
+          f"{'d.compat':>8} E1")
+    def pasa_e1(nombre):
+        """Phase E1's gate (see PUERTA_E1): chord changes per bar near the official's and ch_compat kept."""
+        r = resumen[nombre]
+        return bool(r["rhythm"]["chg_bar"].get("gate")) and \
+            r["ch_compat"] >= resumen["madmom"]["ch_compat"] - PUERTA_E1["compat_baja"] - 1e-9
     for nombre, _ in elegidas:
         r = resumen[nombre]
         rt = r["rhythm"]
+        r["e1_gate"] = pasa_e1(nombre)
         q = lambda x: "-" if not x or x["median"] is None else f"{x['median']:.2f}"
         print(f"{nombre:22} {r['ch_root']:6.3f} {r['ch_compat']:6.3f} {r['ch_type']:6.3f} {r['ch_prec']:6.3f} "
               f"{r['ch_f']:6.3f} {r['median_ch_type']:8.3f} {r['type_over_70']:>2}/{r['songs']:<2} "
               f"{100 * (r['ch_type'] - resumen['madmom']['ch_type']):+7.1f} "
               f"{100 * (r['ch_prec'] - resumen['madmom']['ch_prec']):+7.1f} {100 * perdidas_mm(nombre):7.1f}% "
               f"{r['est_chord_beats']:>6} {'yes' if r['gate'] else 'no ':4} {q(rt['chg_bar']):>6} "
-              f"{q(rt['strum_bar']):>9}")
+              f"{q(rt['strum_bar']):>9} {100 * (r['ch_compat'] - resumen['madmom']['ch_compat']):+8.1f} "
+              f"{'yes' if r['e1_gate'] else 'no'}")
     rm = resumen["madmom"]["rhythm"]
     print(f"chg/bar, strum/bar (H2): median per song of ours; official: chord changes/bar "
           f"{rm['chg_bar']['median_ref']}, strums/bar {rm['strum_bar']['median_ref']}.")
@@ -4274,6 +4310,27 @@ def cmd_chordrules(a):
           f"<= {PUERTA_G1_NOTAS['tipo_baja']:.0%} ({100 * (b1['ch_type'] - r2['ch_type']):+.1f}), F up "
           f"({b1['ch_f']:.3f} -> {r2['ch_f']:.3f}) -> " + ("STAYS ON" if ok2 else "GOES OFF"))
     print("Only the variants as they are decide (a variant that passes is a ceiling fitted to these songs).")
+    # phase E1 (roadmap G5), as written before the data (above G1_PARAMS in auto_cdlc.py)
+    m = resumen["madmom"]
+    print(f"\nPhase E1 (G5), written before the data: gate = median per song of chord changes/bar within "
+          f"+-{RITMO_MARGEN:.0%} of the official ({m['rhythm']['chg_bar']['median_ref']}) and pooled ch_compat at most "
+          f"{100 * PUERTA_E1['compat_baja']:.0f} point below madmom's ({m['ch_compat']:.3f}).")
+    for nombre in E1_DECIDEN:
+        if nombre not in resumen:
+            continue
+        r = resumen[nombre]
+        x = r["rhythm"]["chg_bar"]
+        print(f"  {nombre:10} changes/bar {x['median']} (x{x['ratio']}), ch_compat {r['ch_compat']:.3f} "
+              f"({100 * (r['ch_compat'] - m['ch_compat']):+.1f}), ch_type {r['ch_type']:.3f} "
+              f"({100 * (r['ch_type'] - m['ch_type']):+.1f}) -> " + ("PASSES" if r["e1_gate"] else "does not pass"))
+    candidatas = [n for n in ("H7", "H7+H6") if n in resumen and resumen[n]["e1_gate"]]
+    ganadora = None
+    if candidatas:
+        ganadora = "H7+H6" if "H7+H6" in candidatas and ("H7" not in candidatas or resumen["H7+H6"]["ch_compat"]
+                                                         > resumen["H7"]["ch_compat"]) else "H7"
+    print("  Winner (of H7 and H7+H6 passing, the higher ch_compat; H1 is only measured): "
+          + (f"{ganadora} (confirm in validation: it must move the same way, rule 6)" if ganadora
+             else "none: the accompaniment stays as it is"))
     # does each measure separate what it should, on our beats where madmom gives a chord? (decides nothing)
     def auc(pos, neg):
         """Chance that a 'pos' value is higher than a 'neg' one (0.5: no separation; ties count half)."""
@@ -4320,7 +4377,7 @@ def cmd_chordrules(a):
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps({"output": str(a.output), "source": a.source,
         "params": c.G1_PARAMS, "gate_songs": sorted(puerta), "summary": resumen,
-        "rule1_on": ok1, "rule2_on": ok2, "diagnostic": resumen_d,
+        "rule1_on": ok1, "rule2_on": ok2, "e1_winner": ganadora, "diagnostic": resumen_d,
         "variants": {n: f for n, f in resultados.items()}},
         ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     print(f"-> {salida}")

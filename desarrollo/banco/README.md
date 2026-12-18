@@ -51,7 +51,7 @@ On Linux or macOS, the same from the program's folder: `uv run python desarrollo
 | `run --durations on` | The same with the notes cut by the bass loudness; the result is labelled `<version>-durations` |
 | `times OUTPUT [OTHER]` (`tiempos.bat`) | A5, no audio: seconds per phase of each song (MDX separation, Demucs separation, waiting for the beats, transcription, rest) with their mean and median, from a run folder or a result (`datos/results/<label>.json`, or just the label). Runs made with 0.9.2 or later save the phases (`fases_s`); older ones are estimated from their steps (MDX then includes the wait for the beats, and Demucs' transcription is taken to cost what MDX's did; marked `~`). It says how much faster a song could get at most if MDX or Demucs took no time. With a second run, it compares their means (CPU against GPU, say). `evaluate` also prints the TIME PER PHASE line |
 | `guitar OUTPUT [--file PATTERN] [--ref lead\|rhythm\|combo]` (`guitarra.bat`) | G1/G2, no audio: scores a guitar transcription (a Rocksmith guitar XML in each song folder; by default `*_guitar_RS2.xml`, the one auto-cdlc writes) against the official guitar arrangements: chords per beat and single notes (see "Guitar" below). Result in `datos/results/guitar-<folder>.json` |
-| `chordrules [OUTPUT] [--source mix\|other] [--only]` (`reglas_acordes.bat`) | G1, no audio processing: the guitar chords as `--guitar chords` writes them (madmom on the run's grid, fifths, beats left to single notes, real shapes), rewritten from the madmom segments `chords` saved in `datos/guitar/chords-<run>` with the G1 rules as they are and 19 variants; the rules' measures (chroma of the mix per beat, its distortion) are read from the bench audio once (seconds per song) and kept as `<source>-g1.json`. Prints the per-song table, the pooled table over the gate songs against madmom as it is and against the 1.0 → 1.x gate, whether each rule stays on by the criterion written before the data, and a diagnostic (decides nothing): how well each measure separates official fifths from triads and official chords from beats without a chord (quartiles and AUC), and the mix distortion of songs with and without official fifths. Both rules are off in the program since the measure of 12-12-2026. Result in `datos/results/chordrules-<run>.json` |
+| `chordrules [OUTPUT] [--source mix\|other] [--only]` (`reglas_acordes.bat`) | G1, no audio processing: the guitar chords as `--guitar chords` writes them (madmom on the run's grid, fifths, beats left to single notes, real shapes), rewritten from the madmom segments `chords` saved in `datos/guitar/chords-<run>` with the G1 rules as they are and 19 variants, and phase E1's rules (H7, H7+H6, H7+H6+H1 and 9 more variants as data, see below); the rules' measures (chroma of the mix per beat, its distortion) are read from the bench audio once (seconds per song) and kept as `<source>-g1.json`. Prints the per-song table, the pooled table over the gate songs against madmom as it is and against the 1.0 → 1.x gate, whether each rule stays on by the criterion written before the data, and a diagnostic (decides nothing): how well each measure separates official fifths from triads and official chords from beats without a chord (quartiles and AUC), and the mix distortion of songs with and without official fifths. Both rules are off in the program since the measure of 12-12-2026. Result in `datos/results/chordrules-<run>.json` |
 | `chords [OUTPUT] [--source mix,other] [--recognizer cnn,deepchroma]` (`acordes.bat`) | The chord baseline before G1, no new transcription code: madmom's chord recognizer (CNN and deep chroma, both with madmom) on the mix and on Demucs' "other" stem of each song, placed on the beat grid of a run (default: the latest) and scored like `guitar`, also at the recognizer's own times (`raw`) to see what the grid costs. Demucs takes 3–4 minutes per song the first time; the stems stay in `datos/stems`. Result in `datos/results/chords-<run>.json` |
 | `run --separation auto` (`medir_auto.bat`) | The same with automatic separation: MDX and Demucs, one kept per song (B8); the result is labelled `<version>-auto`. Takes about twice as long |
 | `evaluate [OUTPUT] [--label NAME]` | Scores an output folder that is already processed (default: the latest run) |
@@ -223,6 +223,25 @@ the chord changes: the median of ours within ±30 % of the official's). `chordru
 variant is the 1.0 baseline (the accompaniment as `--guitar accompaniment` writes it). `desarrollo/pruebas/acordes.py all FOLDER` checks it all on a synthetic case with a known answer (the
 official combo against itself gives 100).
 
+**Phase E1 (roadmap G5, 18-12-2026; rules, gate and winner written before the data, above `G1_PARAMS` in
+`auto_cdlc.py`; all off in the program).** Strong beats: the first beat of each bar and, in bars of an even number of 4
+or more beats, the middle one; a half bar is a strong beat and the beats up to the next one.
+- **H7** (`bajo`), the bass guides the root: the bass note of a beat is our note attacked on it (within an eighth of a
+  beat), else the one still sounding across it, from the run's `analisis.json`. On each half bar, if madmom's chord on
+  the strong beat has a bass note that is not its root, third or fifth, the root becomes the bass note on the beats of
+  that half bar with that chord, major or minor by the chroma. Nothing changes with no chord, with no bass note on the
+  strong beat, or with the bass on a chord tone (C/E stays C).
+- **H6** (`quinta_dudosa`), on top of H7: a run of the same chord whose third is weak (as rule 1, no distortion
+  condition) or whose two thirds are within 75 % of each other becomes a fifth. Judged with `ch_compat`.
+- **H1** (`ritmo_armonico`), only measured: each half bar takes its majority label, one-beat chords join the neighbour.
+- **Gate:** median per song of chord changes per bar within ±30 % of the official and pooled `ch_compat` at most 1 point
+  below madmom's (`d.compat` and `E1` columns). **Winner:** of H7 and H7+H6 passing, the higher `ch_compat`; to be
+  confirmed in validation in the same direction (rule 6). The result file keeps it as `e1_winner`.
+- Data only: `H6`, `H1`, `H7 every beat`, `H7 attack only`, `H7 kind madmom`, `H7 root only`, `H7+H6 pair 0.6/0.9`,
+  `H7+H1`.
+- Validation: the run must have `chords`' madmom segments for its validation songs: `chords RUN --set validation --source
+  mix --recognizer cnn` (about a minute per song), then `chordrules RUN --set validation`.
+
 ## IDMT-SMT-Bass-Single-Track
 
 [IDMT-SMT-Bass-Single-Track](https://zenodo.org/records/7544099) has 17 bass lines with string and fret
@@ -288,7 +307,7 @@ En Linux o macOS, lo mismo desde la carpeta del programa: `uv run python desarro
 | `run --durations on` | Lo mismo con las notas cortadas por la energía del bajo; el resultado se llama `<versión>-durations` |
 | `times SALIDA [OTRA]` (`tiempos.bat`) | A5, sin audio: segundos de cada fase de cada canción (separación MDX, separación Demucs, espera del pulso, transcripción, resto) con su media y mediana, de una carpeta de medida o de un resultado (`datos/results/<etiqueta>.json`, o solo la etiqueta). Las medidas hechas con la 0.9.2 o posterior guardan las fases (`fases_s`); las anteriores se estiman con sus pasos (el MDX lleva entonces la espera del pulso, y la transcripción de Demucs se toma igual que la de MDX; salen marcadas con `~`). Dice cuánto más rápida podría ir una canción como mucho si el MDX o Demucs no tardaran nada. Con una segunda medida, compara sus medias (CPU frente a GPU, por ejemplo). `evaluate` también da la línea del tiempo por fase |
 | `guitar SALIDA [--file PATRÓN] [--ref lead\|rhythm\|combo]` (`guitarra.bat`) | G1/G2, sin audio: puntúa una transcripción de guitarra (un XML de guitarra de Rocksmith en la carpeta de cada canción; por defecto `*_guitar_RS2.xml`, el que escribe auto-cdlc) frente a los arreglos de guitarra oficiales: acordes por pulso y notas sueltas (ver "Guitarra" abajo). Resultado en `datos/results/guitar-<carpeta>.json` |
-| `chordrules [SALIDA] [--source mix\|other] [--only]` (`reglas_acordes.bat`) | G1, sin procesar audio: los acordes de guitarra tal como los escribe `--guitar chords` (madmom en la rejilla de la medida, quintas, pulsos que quedan para notas sueltas, formas de verdad), reescritos a partir de los segmentos de madmom que guardó `chords` en `datos/guitar/chords-<medida>` con las reglas de G1 tal cual y 19 variantes; las medidas de las reglas (croma de la mezcla por pulso, su saturación) se leen del audio del banco una vez (segundos por canción) y se guardan como `<fuente>-g1.json`. Da la tabla por canción, la tabla sumada sobre las canciones de la puerta frente a madmom tal cual y frente a la puerta 1.0 → 1.x, si cada regla se queda según el criterio escrito antes de los datos, y un diagnóstico (no decide nada): cuánto separa cada medida las quintas oficiales de las tríadas y los acordes oficiales de los pulsos sin acorde (cuartiles y AUC), y la saturación de la mezcla de las canciones con y sin quintas oficiales. Las dos reglas están apagadas en el programa desde la medida del 12-12-2026. Resultado en `datos/results/chordrules-<medida>.json` |
+| `chordrules [SALIDA] [--source mix\|other] [--only]` (`reglas_acordes.bat`) | G1, sin procesar audio: los acordes de guitarra tal como los escribe `--guitar chords` (madmom en la rejilla de la medida, quintas, pulsos que quedan para notas sueltas, formas de verdad), reescritos a partir de los segmentos de madmom que guardó `chords` en `datos/guitar/chords-<medida>` con las reglas de G1 tal cual y 19 variantes, y las reglas de la fase E1 (H7, H7+H6, H7+H6+H1 y 9 variantes más como dato, ver abajo); las medidas de las reglas (croma de la mezcla por pulso, su saturación) se leen del audio del banco una vez (segundos por canción) y se guardan como `<fuente>-g1.json`. Da la tabla por canción, la tabla sumada sobre las canciones de la puerta frente a madmom tal cual y frente a la puerta 1.0 → 1.x, si cada regla se queda según el criterio escrito antes de los datos, y un diagnóstico (no decide nada): cuánto separa cada medida las quintas oficiales de las tríadas y los acordes oficiales de los pulsos sin acorde (cuartiles y AUC), y la saturación de la mezcla de las canciones con y sin quintas oficiales. Las dos reglas están apagadas en el programa desde la medida del 12-12-2026. Resultado en `datos/results/chordrules-<medida>.json` |
 | `chords [SALIDA] [--source mix,other] [--recognizer cnn,deepchroma]` (`acordes.bat`) | La línea base de acordes antes de G1, sin código de transcripción nuevo: el reconocedor de acordes de madmom (CNN y deep chroma, los dos vienen con madmom) sobre la mezcla y sobre el stem "other" de Demucs de cada canción, colocado en la rejilla de pulsos de una medida (por defecto, la última) y puntuado como `guitar`, también en los tiempos del propio reconocedor (`raw`) para ver cuánto cuesta la rejilla. Demucs tarda 3–4 minutos por canción la primera vez; los stems se guardan en `datos/stems`. Resultado en `datos/results/chords-<medida>.json` |
 | `run --separation auto` (`medir_auto.bat`) | Lo mismo con separación automática: MDX y Demucs, y cada canción se queda con uno (B8); el resultado se llama `<versión>-auto`. Tarda el doble más o menos |
 | `evaluate [SALIDA] [--label NOMBRE]` | Puntúa una carpeta de salida ya procesada (por defecto, la última medida) |
@@ -465,6 +484,28 @@ de los cambios de acorde y de los rasgueos por compás, su razón, la mediana de
 variante; su variante `madmom` es la línea base de la 1.0 (el acompañamiento tal como lo escribe `--guitar
 accompaniment`). `desarrollo/pruebas/acordes.py all CARPETA` lo comprueba todo con un caso sintético de
 respuesta conocida (el combo oficial frente a sí mismo da 100).
+
+**Fase E1 (roadmap G5, 18-12-2026; reglas, puerta y ganadora escritas antes de los datos, encima de `G1_PARAMS` en
+`auto_cdlc.py`; todo apagado en el programa).** Tiempos fuertes: el primero de cada compás y, en compases de un número par
+de 4 o más pulsos, el del medio; un medio compás es un tiempo fuerte y los pulsos hasta el siguiente.
+- **H7** (`bajo`), el bajo manda la fundamental: la nota del bajo de un pulso es nuestra nota atacada en él (a menos de
+  un octavo de pulso) o, si no, la que sigue sonando a través de él, sacada del `analisis.json` de la medida. En cada
+  medio compás, si el acorde de madmom en el tiempo fuerte tiene debajo una nota que no es su fundamental, su tercera ni
+  su quinta, la fundamental pasa a ser la del bajo en los pulsos de ese medio compás con ese acorde, mayor o menor según
+  el croma. No cambia nada sin acorde, sin nota del bajo en el tiempo fuerte o con el bajo en una nota del acorde (C/E
+  sigue siendo C).
+- **H6** (`quinta_dudosa`), encima de H7: un tramo del mismo acorde con la tercera débil (como la regla 1, sin la
+  condición de saturación) o con las dos terceras a menos del 75 % una de otra pasa a quinta. Se juzga con `ch_compat`.
+- **H1** (`ritmo_armonico`), solo para medir: cada medio compás toma la etiqueta de la mayoría y los acordes de un pulso
+  se unen al vecino.
+- **Puerta:** mediana por canción de cambios de acorde por compás a ±30 % de la oficial y `ch_compat` sumado como mucho 1
+  punto por debajo del de madmom (columnas `d.compat` y `E1`). **Ganadora:** de H7 y H7+H6 que pasen, la de más
+  `ch_compat`; se confirma en validación en el mismo sentido (regla 6). El archivo de resultado la guarda en `e1_winner`.
+- Solo dato: `H6`, `H1`, `H7 every beat`, `H7 attack only`, `H7 kind madmom`, `H7 root only`, `H7+H6 pair 0.6/0.9`,
+  `H7+H1`.
+- Validación: la medida necesita los segmentos de madmom de `chords` para sus canciones de validación: `chords MEDIDA
+  --set validation --source mix --recognizer cnn` (alrededor de un minuto por canción) y después `chordrules MEDIDA --set
+  validation`.
 
 ### IDMT-SMT-Bass-Single-Track
 

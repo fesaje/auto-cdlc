@@ -135,6 +135,63 @@ def prueba_banco_guitarra_contra_si_misma():
     assert b.parecido_ritmo(None, 2.0) == 0.0 and b.parecido_ritmo(1.0, None) is None and b.parecido_ritmo(1.0, 3.0) == 50.0
 
 
+def prueba_reglas_e1_acompanamiento():
+    """Phase E1 of G5 (H7 the bass guides the root, H6 a fifth on doubtful runs, H1 harmonic rhythm), as written above
+    G1_PARAMS: all off by default (the accompaniment doesn't change), the strong beats and half bars, the bass note of
+    each beat from analisis.json (on the fixture: our bass XML's note times), and each rule on hand-made beats."""
+    assert not any(c.G1_PARAMS[k] for k in ("quintas", "notas", "bajo", "quinta_dudosa", "ritmo_armonico"))
+    assert c.tiempos_fuertes([0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2]) == \
+        [True, False, True, False, True, False, False, True, False, False, True, False, False]
+    assert c.medios_compases([True, False, True, False, True, False, False]) == [(0, 1), (2, 3), (4, 6)]
+    # the bass notes of the fixture fall where our bass XML has them
+    an = json.loads((FIXTURE / "analisis.json").read_text(encoding="utf-8"))
+    notas = c.notas_bajo_de_analisis(an)
+    xml = sorted(float(n.get("time")) for n in ET.parse(FIXTURE / f"{NOMBRE}_bass_RS2.xml").getroot()
+                 .find("levels")[-1].find("notes"))
+    assert all(any(abs(t - x) < 0.002 for x in xml) for t, _, _ in notas[:20]), (notas[:5], xml[:5])
+    assert abs(c.notas_bajo_de_analisis(an, restar_pad=True)[0][0] - (notas[0][0] - an["pad"])) < 1e-9
+    # bass per beat: attacked on the beat, held across it, or none
+    beats = [0.0, 0.5, 1.0, 1.5, 2.0]
+    assert c.bajo_por_pulso([(0.01, 0.9, 4), (1.2, 1.4, 7)], beats) == [4, 4, None, None]
+    assert c.bajo_por_pulso([(0.01, 0.9, 4)], beats, sostenida=False) == [4, None, None, None]
+    # a 4/4 bar and a half: C C C C | C C C C with the bass E (third: inversion, kept), then F (not a chord tone)
+    C, Am = (0, "maj"), (9, "min")
+    croma_f = [0.0] * 12
+    for k, v in ((5, 1.0), (9, 0.6), (0, 0.8)):          # F A C: F major
+        croma_f[k] = v
+    rasgos = {"pulsos": [{"croma": croma_f, "ajuste": None, "cambio": None}] * 8}
+    compas = [0, 0, 0, 0, 1, 1, 1, 1]
+    et = [C] * 8
+    bajo = [4, 4, 4, 4, 5, 5, 0, 0]
+    igual, _ = c.decidir_acordes(et, rasgos, compas)
+    assert igual == et                                     # everything off: madmom as it is
+    h7, n7 = c.decidir_acordes(et, rasgos, compas, {"bajo": True}, bajo)
+    assert h7 == [C] * 4 + [(5, "maj")] * 2 + [C] * 2, h7    # E under C stays C; F on beat 1 of bar 2 rules its half bar
+    assert n7["bajo_cambia"] == 1 and n7["bajo_igual"] == 3, n7
+    assert c.decidir_acordes([None] * 8, rasgos, compas, {"bajo": True}, bajo)[0] == [None] * 8   # never adds a chord
+    assert c.decidir_acordes(et, rasgos, compas, {"bajo": True}, [None] * 8)[0] == et              # bass silent
+    # H6: a run whose two thirds are equal, or whose third is weak, becomes a fifth; a clear one stays
+    dudoso = [0.0] * 12
+    for k, v in ((0, 1.0), (7, 0.8), (3, 0.5), (4, 0.5)):
+        dudoso[k] = v
+    claro = [0.0] * 12
+    for k, v in ((9, 1.0), (4, 0.8), (0, 0.7)):           # A C E: A minor
+        claro[k] = v
+    debil = [0.0] * 12
+    for k, v in ((9, 1.0), (4, 0.9), (0, 0.1)):
+        debil[k] = v
+    r6 = {"pulsos": [{"croma": x, "ajuste": None, "cambio": None} for x in [dudoso] * 4 + [claro] * 2 + [debil] * 2]}
+    h6, _ = c.decidir_acordes([C] * 4 + [Am] * 4, r6, compas, {"quinta_dudosa": True})
+    assert h6 == [(0, "5")] * 4 + [Am] * 4, h6            # the A minor run: mean of clear and weak is still clear
+    # H1: chords change only on a strong beat (majority of the half bar, ties to the strong beat), one-beat chords join
+    G = (7, "maj")
+    h1, _ = c.decidir_acordes([C, G, G, G, C, C, Am, None], rasgos, compas, {"ritmo_armonico": True})
+    assert h1 == [C, C, G, G, C, C, Am, Am], h1
+    assert all(h1[k] == h1[k - 1] for k in (1, 3, 5, 7)), h1   # no change off a strong beat
+    assert c.decidir_acordes([C, G, C], {"pulsos": rasgos["pulsos"][:3]}, [0, 0, 0], {"ritmo_armonico": True})[0] \
+        == [C, C, C]                                       # a 3/4 bar: one half bar, the majority
+
+
 AFINACIONES = {"E": [0, 0, 0, 0], "Eb": [-1, -1, -1, -1], "Drop D": [-2, 0, 0, 0], "D": [-2, -2, -2, -2],
                "Drop C#": [-3, -1, -1, -1], "C#": [-3, -3, -3, -3], "Drop C": [-4, -2, -2, -2]}
 

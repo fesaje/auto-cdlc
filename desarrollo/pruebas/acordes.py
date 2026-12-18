@@ -139,7 +139,7 @@ def generar(dest, semilla=3, bpm=100):
     escala = np.abs(mezcla).max() * 1.1
     sf.write(dest / "mezcla.wav", mezcla / escala, SR)
     sf.write(dest / "guitarra.wav", 0.45 * gtr / escala, SR)
-    json.dump({"bpm": bpm, "beats": beats, "downbeats": downbeats, "chords_per_beat": por_pulso},
+    json.dump({"bpm": bpm, "beats": beats, "downbeats": downbeats, "chords_per_beat": por_pulso, "bass": notas_bajo},
               open(dest / "verdad.json", "w"), indent=0)
     nombres = list(FORMAS)
     escribir_xml_guitarra(dest / "rhythm_RS2.xml", "Rhythm", beats, nombres,
@@ -228,7 +228,15 @@ def todo(dest, rapido=False):
         escribir_xml_bajo(carpeta / "x_RS2.xml", beats, [])
         (carpeta / "x.rs2dlc").write_text(json.dumps({"Arrangements": [
             {"Case": "Instrumental", "Fields": [{"XML": "x_RS2.xml", "Priority": 0}]}]}))
-        (carpeta / "analisis.json").write_text(json.dumps({"pad": pad}))
+        # the bass line as auto-cdlc keeps it (tab on the 16th grid of 'completo', 4 count-in beats first), for H7
+        paso = float(np.median(np.diff(beats)))
+        completo = [beats[0] - (4 - k) * paso for k in range(4)] + beats + [beats[-1] + paso]
+        tab = []
+        for t, p in verdad.get("bass", []):
+            i = int(np.argmin([abs(x - t) for x in verdad["beats"]]))
+            tab.append([4 * i, 4 * i + 4, p, 0, 0])
+        (carpeta / "analisis.json").write_text(json.dumps({"pad": pad, "completo": completo, "tab": tab,
+                                                           "compases": [[4 + 4 * j, 4] for j in range(len(beats) // 4)]}))
         (carpeta / "diagnostico.json").write_text(json.dumps({"huella": ref["fingerprint"]}))
     else:
         r = subprocess.run([sys.executable, str(AQUI.parents[1] / "auto_cdlc.py"), str(audio), "--output", str(salida),

@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap G5, phase E0, and maintenance; 17 and 18-12-2026).
+- **Unreleased** (roadmap G5, phases E0 and E1, and maintenance; 17 and 18-12-2026).
   - Guitar accompaniment (experimental): it now says "experimental" in the game too, as its tone's name
     ("Accompaniment (experimental)"); the arrangement order, the DLC key and the `.psarc` name don't change. Songs
     already made get it with any `--regenerate` (`--regenerate all` too). The usage guide, the FAQ, `config.txt` and
@@ -15,6 +15,11 @@ files: code, configuration, README and installers.
     chords, and the chord can change on every beat).
   - Bench (development only): two new guitar columns, chord changes per bar and strums per bar, ours against the
     official arrangement, in `guitar`, `chords` and `chordrules`, with their line in the totals.
+  - Guitar accompaniment, phase E1 (nothing changes yet: the three rules are off until the bench measures them): the
+    bass note on the strong beat can guide the chord's root (H7), doubtful chords can become power chords (H6) and
+    chords can change only at the start of a bar or half bar (H1). Bench (development only): `chordrules` tries them
+    (H7, H7+H6, H7+H6+H1 and some variants as data), says which pass phase E1's gate and which one wins, and works with
+    `--set validation`. The bench now reads `measure="-1"` beats as inside a bar, as Rocksmith does.
   - README: the reliability traffic light in "From mp3 to playing", how good the transcription is on the official
     charts of the game's disc (in Limitations), and the 1 to 5 rating and the call to guitarists in "Helping improve
     it"; screenshots with 1.0, and the 44-second demo video at the top.
