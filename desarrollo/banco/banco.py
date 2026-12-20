@@ -4133,6 +4133,147 @@ def resumen_g4_1(resultados, diag_nivel):
     return out
 
 
+# ---- G4, stage 2 (18-12-2026, written before the data; document "Modelos para la guitarra de auto-cdlc"): MuScriptor
+# (Kyutai x Mirelo, 2026; code MIT, weights CC-BY-NC 4.0 on Hugging Face after accepting them) transcribes the whole
+# mix into notes with their instrument. It runs apart from auto-cdlc (uvx, its own environment, rule 3), on CPU, the
+# small model first (decision of the user: GPU only later). Its guitar notes (an instrument name with "guitar" and not
+# "bass") become our guitar part, with no rule on top: notes that start within MUSC_JUNTAS_S are one event, a chord when
+# they hold 2+ pitches, a single note otherwise; each event rings until its notes end. Scored with the guitar score
+# (chords and single notes) against the official arrangements. Decision (the document's table): it wins if the mean
+# guitar score rises 10 points or more over madmom on the mix (stage 1 had no winner), or if its single notes reach
+# F >= 0.30 (madmom writes none), and in both cases ch_compat (pooled over the gate songs) loses at most 1 point.
+# Validation must move the same way (rule 6).
+MUSC_VERSION = "0.4.0"
+MUSC_JUNTAS_S = 0.04
+PUERTA_G4_2 = {"score": 10.0, "mono_f": 0.30, "compat_baja": 0.01}
+
+
+def notas_muscriptor(audio, cache, modelo):
+    """MuScriptor's notes of an audio file [(start, end, MIDI pitch, instrument)], run once with uvx (its own pinned
+    environment) and kept as its JSON event stream (cache)."""
+    if not cache.exists():
+        import subprocess
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        tmp = cache.with_suffix(".part.json")
+        orden = ["uvx", "--from", f"muscriptor=={MUSC_VERSION}", "muscriptor", "transcribe", str(audio),
+                 "--model", modelo, "--device", "cpu", "--format", "json", "--output", str(tmp)]
+        r = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode != 0 or not tmp.exists():
+            txt = (r.stderr or "") + (r.stdout or "")
+            if any(w in txt.lower() for w in ("401", "403", "gated", "access to model", "authenticat", "token")):
+                raise RuntimeError(f"Hugging Face says no: accept the licence at "
+                                   f"https://huggingface.co/MuScriptor/muscriptor-{modelo} and log in once with "
+                                   f"'uvx hf auth login' (your token stays on your PC)")
+            raise RuntimeError(f"MuScriptor failed: {txt.strip()[-600:]}")
+        tmp.replace(cache)
+    eventos = json.loads(cache.read_text(encoding="utf-8"))
+    inicios = {}
+    notas = []
+    for e in eventos:
+        if e.get("type") == "start":
+            inicios[e["index"]] = e
+        elif e.get("type") == "end" and e.get("start_event_index") in inicios:
+            st = inicios.pop(e["start_event_index"])
+            notas.append((float(st["start_time"]), float(e["end_time"]), int(st["pitch"]), str(st.get("instrument"))))
+    for st in inicios.values():                          # notes still open at the end
+        notas.append((float(st["start_time"]), float(st["start_time"]) + 0.5, int(st["pitch"]), str(st.get("instrument"))))
+    return sorted(notas)
+
+
+def guitarra_de_notas(notas):
+    """Our guitar part, in the shape leer_guitarra returns, from MuScriptor's guitar notes (see above)."""
+    g = [n for n in notas if "guitar" in n[3].lower() and "bass" not in n[3].lower()]
+    eventos = []
+    for t0, t1, p, _ in g:
+        if eventos and t0 - eventos[-1][0] <= MUSC_JUNTAS_S:
+            t, ps, fin = eventos[-1]
+            eventos[-1] = (t, ps | {p}, max(fin, t1))
+        else:
+            eventos.append((t0, {p}, t1))
+    ev = [(round(t, 4), sorted(ps), round(max(fin - t, 0.0), 4), len(ps) > 1) for t, ps, fin in eventos]
+    return {"eventos": ev, "formas": [], "beats": [], "compases": [], "cents": 0.0, "capo": 0, "afinacion": [0] * 6,
+            "instrumentos": sorted({n[3] for n in g})}
+
+
+def cmd_muscriptor(a):
+    """G4 stage 2: MuScriptor's guitar notes on the bench songs, scored like 'guitar', against madmom on the mix from a
+    'chords' result (PUERTA_G4_2)."""
+    c = auto_cdlc()
+    fuentes = [x.strip() for x in a.source.split(",") if x.strip()]
+    destino = DATOS / "guitar" / f"muscriptor-{a.model}"
+    canciones = []
+    for r in sorted(dir_refs().glob("*.json")):
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        audio = dir_audio() / f"{nombre_archivo(ref['song'])}.ogg"
+        if referencias_guitarra(ref, a.ref) is not None and audio.exists():
+            canciones.append((ref, audio))
+    print(f"{len(canciones)} songs, MuScriptor {MUSC_VERSION} ({a.model}, CPU), sources {fuentes}\n"
+          f"(the first run downloads MuScriptor's environment and weights; every song is kept in {destino})", flush=True)
+    resultados = {}
+    for fuente in fuentes:
+        filas = []
+        for ref, audio in canciones:
+            t0 = time.time()
+            try:
+                wav = audio if fuente == "mix" else stem_guitarra(c, audio, DATOS / "stems", fuente)
+                cache = destino / nombre_archivo(ref["song"]) / f"{fuente}.json"
+                nuevo = not cache.exists()
+                est = guitarra_de_notas(notas_muscriptor(wav, cache, a.model))
+            except Exception as ex:
+                print(f"  {ref['song']}: {fuente} failed: {ex}", flush=True)
+                if "Hugging Face" in str(ex):
+                    raise SystemExit(str(ex))
+                continue
+            ga, gn, ta, tn = referencias_guitarra(ref, a.ref)
+            est["beats"], est["compases"] = ga["beats"], ga["compases"]
+            m = medir_guitarra(ga, gn, est)
+            m.pop("_ref"), m.pop("_est")
+            filas.append({"song": ref["song"], "refs": ta if ta == tn else f"{ta[:3]}+{tn[:3]}",
+                          "file": f"muscriptor-{a.model}-{fuente}", **m})
+            if nuevo:
+                print(f"  {ref['song']}: {fuente} {time.time() - t0:.0f} s, {len(est['eventos'])} guitar events "
+                      f"({', '.join(est['instrumentos']) or 'no guitar'})", flush=True)
+        if not filas:
+            continue
+        t = totales_guitarra(filas)
+        tabla_guitarra(filas, t, f"MuScriptor {a.model} on {fuente}")
+        resultados[f"musc-{a.model}-{fuente}"] = {"songs": filas, "total": t}
+    # the decision, against madmom on the mix as 'chords' measured it on the same run
+    try:
+        base_json = json.loads(ruta_resultado(a.baseline).read_text(encoding="utf-8"))
+        base = base_json["variants"]["mix-cnn-grid"]
+        base_score = base["total"]["score"]
+        base_compat = base_json["g4_stage1"]["baseline"]["ch_compat"]
+    except Exception as ex:
+        print(f"\n(no baseline from the 'chords' result {a.baseline} ({ex}): run modelos_guitarra.bat first)")
+        base_score = base_compat = None
+    print(f"\nG4 stage 2, written before the data: against madmom on the mix (score {base_score}, ch_compat {base_compat} "
+          f"over the gate songs): score +{PUERTA_G4_2['score']:.0f} or single notes F >= {PUERTA_G4_2['mono_f']}, and "
+          f"ch_compat down {PUERTA_G4_2['compat_baja']:.0%} at most.")
+    decision = {}
+    for nombre, r in resultados.items():
+        filas = r["songs"]
+        puerta = {f["song"] for f in filas if f["chord_beats"] and f["chord_beats"] >= 0.2 * f["beats"]}
+        v = resumen_g1(filas, puerta)
+        sc, mf = r["total"]["score"], r["total"].get("mono_f")
+        gana = None
+        if base_score is not None and sc is not None:
+            gana = (sc - base_score >= PUERTA_G4_2["score"] - 1e-9 or (mf or 0) >= PUERTA_G4_2["mono_f"] - 1e-9) \
+                and v["ch_compat"] >= base_compat - PUERTA_G4_2["compat_baja"] - 1e-9
+        decision[nombre] = {"score": sc, "mono_f": mf, **{k: v[k] for k in ("ch_root", "ch_compat", "ch_type", "ch_prec",
+                                                                              "est_chord_beats", "songs")},
+                            "wins": gana}
+        print(f"  {nombre:24} score {sc} ({'' if base_score is None else f'{sc - base_score:+.1f}'}), single notes F "
+              f"{mf}, gate songs: root {v['ch_root']:.3f} compat {v['ch_compat']:.3f} type {v['ch_type']:.3f} "
+              f"prec {v['ch_prec']:.3f}, chord beats ours {v['est_chord_beats']} -> "
+              + ("WINS (confirm in validation, rule 6)" if gana else ("does not win" if gana is not None else "?")))
+    salida = ruta_resultado(a.label or f"muscriptor-{a.model}")
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({"variants": resultados, "g4_stage2": decision}, ensure_ascii=False, indent=1),
+                      encoding="utf-8")
+    print(f"-> {salida}")
+
+
 def cmd_chords(a):
     """The chord baseline before G1 (no new transcription code): madmom's chord recognizer on the mix and on Demucs'
     'other' stem of each bench song, placed on the beat grid of a bench run (its bass XML: the beats auto-cdlc found),
@@ -4694,6 +4835,13 @@ def main():
     s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
     s.add_argument("--only", action="store_true", help="only madmom, fifths, notes only and the rule (no variants)")
     s.add_argument("--label", help="name of the result (default: chordrules-<run>)")
+    s = sub.add_parser("muscriptor", help="G4 stage 2: MuScriptor's guitar notes (CPU, through uvx) scored against the "
+                                          "official guitar arrangements, against madmom on the mix")
+    s.add_argument("--model", default="small", choices=["small", "medium", "large"], help="MuScriptor's size (small)")
+    s.add_argument("--source", default="mix", help="comma list of mix, g6s, gsw (guitar stems kept by 'chords')")
+    s.add_argument("--baseline", default="g4-e1", help="the 'chords' result to compare with (default: g4-e1)")
+    s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
+    s.add_argument("--label", help="name of the result (default: muscriptor-<model>)")
     s = sub.add_parser("basicpitch", help="B5 (phase B1): rule 5's diagnostic of Basic Pitch on the bass stems a run kept: "
                                           "alone, as support for our notes, for their pitch, for the notes we miss")
     s.add_argument("output", nargs="?", help="a bench run with saved stems (default: the latest)")
@@ -4749,7 +4897,7 @@ def main():
     for nombre, sp in sub.choices.items():
         # Banco 2 (roadmap A3): which set a command reads (rule 6: the validation set only in totals)
         if nombre in ("fingering", "techniques", "sections", "dd", "mutes", "durations", "guitar", "chords", "chordrules",
-                      "basicpitch", "splits",
+                      "basicpitch", "splits", "muscriptor",
                       "run", "prepare", "evaluate"):
             defecto = {"prepare": "both", "evaluate": None}.get(nombre, "dev")
             sp.add_argument("--set", choices=["dev", "validation", "both"], default=defecto,
@@ -4763,7 +4911,7 @@ def main():
                             help="also show the validation songs one by one (rule 6: never to choose thresholds)")
     a = ap.parse_args()
     for nombre in ("fingering", "techniques", "sections", "dd", "mutes", "durations", "guitar", "chords", "chordrules",
-                   "basicpitch", "splits"):
+                   "basicpitch", "splits", "muscriptor"):
         if a.cmd == nombre:
             return por_conjuntos(globals()["cmd_" + nombre])(a)
     {"reference": cmd_reference, "same": cmd_same, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,

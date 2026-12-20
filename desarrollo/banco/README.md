@@ -237,6 +237,18 @@ hand-written rules, chosen by the bench:
   with AUC ≥ 0.80 (rule 5). `chords` prints the table, the level diagnostic and the winners; `g4_stage1` in its JSON.
 - `modelos_guitarra.bat [run]` (default `0.9.3-b2`) runs both measures one after the other (development with `mix,g6s,gsw`,
   validation with `mix,g6s`, both with `cnn,btc`) and leaves `g4-dev.txt` and `g4-val.txt` in the auto-cdlc folder.
+- **Measured 20-12-2026: no winner** (development: BTC on the mix +4.4 compat, +3.6 type, +2.6 precision; the guitar
+  stems don't help; the guitar's level doesn't separate, AUC 0.59 and 0.58, because most beats with no official chord
+  hold a single note: riffs, not silence).
+
+**G4, stage 2 (written before the data; CPU).** `muscriptor [--model small] [--source mix,g6s,gsw]` (`muscriptor.bat`):
+MuScriptor (Kyutai x Mirelo, 2026; code MIT, weights CC-BY-NC 4.0 on Hugging Face after accepting them) transcribes
+each bench song into notes with their instrument. It runs apart from auto-cdlc with `uvx` (version pinned, its own
+environment) and keeps each song's event stream in `datos/guitar/muscriptor-<model>/`. Its guitar notes become our guitar
+part with no rule on top (notes within 40 ms are one event; a chord with 2+ pitches), scored like `guitar` (chords and
+single notes). Decision (`PUERTA_G4_2`): mean score +10 over madmom on the mix (from the `chords` result `g4-e1`) or single
+notes F ≥ 0.30, and in both cases `ch_compat` down 1 point at most; validation the same way. `muscriptor.bat` asks for the
+Hugging Face login once if needed (the token stays on the PC) and runs development and validation.
 
 **Phase E1 (roadmap G5, 18-12-2026; rules, gate and winner written before the data, above `G1_PARAMS` in
 `auto_cdlc.py`; all off in the program).** Strong beats: the first beat of each bar and, in bars of an even number of 4
@@ -516,6 +528,19 @@ reglas escritas a mano, y elige el banco:
 - `modelos_guitarra.bat [medida]` (por defecto `0.9.3-b2`) hace las dos medidas una detrás de otra (desarrollo con
   `mix,g6s,gsw`, validación con `mix,g6s`, las dos con `cnn,btc`) y deja `g4-dev.txt` y `g4-val.txt` en la carpeta de
   auto-cdlc.
+- **Medida el 20-12-2026: sin ganadora** (desarrollo: BTC sobre la mezcla +4,4 de compat, +3,6 de tipo, +2,6 de precisión;
+  las pistas de guitarra no ayudan; el nivel de la guitarra no separa, AUC 0,59 y 0,58, porque casi todos los pulsos sin
+  acorde oficial tienen una nota suelta: son riffs, no silencio).
+
+**G4, etapa 2 (escrita antes de los datos; CPU).** `muscriptor [--model small] [--source mix,g6s,gsw]` (`muscriptor.bat`):
+MuScriptor (Kyutai x Mirelo, 2026; código MIT, pesos CC-BY-NC 4.0 en Hugging Face tras aceptarlos) transcribe cada canción
+del banco en notas con su instrumento. Corre aparte de auto-cdlc con `uvx` (versión fijada, entorno propio) y guarda el
+flujo de eventos de cada canción en `datos/guitar/muscriptor-<modelo>/`. Sus notas de guitarra son nuestra guitarra sin
+reglas encima (notas a menos de 40 ms son un evento; acorde si tiene 2 o más alturas), puntuada como `guitar` (acordes y
+notas sueltas). Decisión (`PUERTA_G4_2`): score medio +10 sobre madmom en la mezcla (del resultado `g4-e1` de `chords`) o
+notas sueltas con F ≥ 0,30, y en los dos casos `ch_compat` sin bajar más de 1 punto; validación en el mismo sentido.
+`muscriptor.bat` pide una vez el inicio de sesión de Hugging Face si hace falta (el token se queda en el PC) y hace
+desarrollo y validación.
 
 **Fase E1 (roadmap G5, 18-12-2026; reglas, puerta y ganadora escritas antes de los datos, encima de `G1_PARAMS` en
 `auto_cdlc.py`; todo apagado en el programa).** Tiempos fuertes: el primero de cada compás y, en compases de un número par
