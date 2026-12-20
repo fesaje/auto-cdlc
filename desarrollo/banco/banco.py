@@ -4160,11 +4160,13 @@ def notas_muscriptor(audio, cache, modelo):
         r = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode != 0 or not tmp.exists():
             txt = (r.stderr or "") + (r.stdout or "")
-            if any(w in txt.lower() for w in ("401", "403", "gated", "access to model", "authenticat", "token")):
+            ultimas = " | ".join(l.strip() for l in txt.strip().splitlines()[-4:] if l.strip())[-700:]
+            if any(w in txt.lower() for w in ("401 client error", "403 client error", "gatedrepoerror",
+                                              "gated repo", "access to model")):
                 raise RuntimeError(f"Hugging Face says no: accept the licence at "
                                    f"https://huggingface.co/MuScriptor/muscriptor-{modelo} and log in once with "
-                                   f"'uvx hf auth login' (your token stays on your PC)")
-            raise RuntimeError(f"MuScriptor failed: {txt.strip()[-600:]}")
+                                   f"'uvx hf auth login' (your token stays on your PC). Its message: {ultimas}")
+            raise RuntimeError(f"MuScriptor failed: {ultimas}")
         tmp.replace(cache)
     eventos = json.loads(cache.read_text(encoding="utf-8"))
     inicios = {}
