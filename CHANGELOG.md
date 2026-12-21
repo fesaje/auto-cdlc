@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap G5, phases E0 and E1, and maintenance; 17 and 18-12-2026).
+- **1.0.1** (roadmap G5, phases E0 and E1, and G4: the MuScriptor guitar; maintenance; 17 to 21-12-2026).
   - Guitar accompaniment (experimental): it now says "experimental" in the game too, as its tone's name
     ("Accompaniment (experimental)"); the arrangement order, the DLC key and the `.psarc` name don't change. Songs
     already made get it with any `--regenerate` (`--regenerate all` too). The usage guide, the FAQ, `config.txt` and

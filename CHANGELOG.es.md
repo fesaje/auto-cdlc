@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (roadmap G5, fases E0 y E1, y mantenimiento; 17 y 18-12-2026).
+- **1.0.1** (roadmap G5, fases E0 y E1, y G4: la guitarra de MuScriptor; mantenimiento; 17 a 21-12-2026).
   - Guitarra de acompañamiento (experimental): ahora dice «experimental» también dentro del juego, en el nombre de su
     tono («Acompañamiento (experimental)»); no cambian el orden de los arreglos, la clave DLC ni el nombre del `.psarc`.
     Las canciones ya hechas lo toman con cualquier `--regenerate` (también `--regenerate all`). La guía de uso, las
