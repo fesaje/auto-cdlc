@@ -376,6 +376,205 @@ class Valorar(ModalScreen):
         self.dismiss(None)
 
 
+# ---------------------------------------------------------------- MuScriptor set-up wizard
+def abrir_web(url):
+    import webbrowser
+    try:
+        webbrowser.open(url)
+    except Exception:
+        pass
+
+
+class ConfigurarMuscriptor(ModalScreen):
+    """MuScriptor's one-time set-up, step by step: uv, a Hugging Face session on this PC, the weights' licence and a
+    10-second test. Each step says ✓ or ✗ and what to do; buttons open the pages and Hugging Face's own login window
+    (the token is pasted there, auto-cdlc never sees it). After any button it keeps checking by itself for a while, so
+    the user only follows the steps. Returns True if MuScriptor is ready."""
+    BINDINGS = [Binding("escape", "cerrar", T("Cerrar", "Close"))]
+
+    def __init__(self):
+        super().__init__()
+        self.estado = None
+        self.probando = False
+        self.vigilar_hasta = 0.0
+        self.ronda = 0
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="dialogo"):
+            yield Label(T("[b]Configurar MuScriptor[/b] (guitarra transcrita, experimental)",
+                          "[b]Set up MuScriptor[/b] (transcribed guitar, experimental)"))
+            yield Label(T("[dim]Se hace una vez. Los pesos de MuScriptor son gratis para uso no comercial, pero Hugging "
+                          "Face pide una cuenta y aceptar su licencia. Sigue los pasos en orden: esta ventana se "
+                          "actualiza sola. auto-cdlc nunca ve tu token.[/dim]",
+                          "[dim]Done once. MuScriptor's weights are free for non-commercial use, but Hugging Face asks "
+                          "for an account and for accepting their licence. Follow the steps in order: this window "
+                          "updates by itself. auto-cdlc never sees your token.[/dim]"))
+            yield Label(id="mu-1", classes="paso")
+            yield Label(id="mu-2", classes="paso")
+            with Horizontal(classes="botones-paso"):
+                yield Button(T("Crear cuenta", "Create account"), id="mu-cuenta")
+                yield Button(T("Crear token (Read)", "Create token (Read)"), id="mu-token")
+                yield Button(T("Entrar", "Log in"), id="mu-entrar")
+                yield Button(T("Cambiar de cuenta", "Switch account"), id="mu-cambiar")
+            yield Label(id="mu-3", classes="paso")
+            with Horizontal(classes="botones-paso"):
+                yield Button(T("Abrir la licencia", "Open the licence"), id="mu-licencia")
+            yield Label(id="mu-4", classes="paso")
+            yield Label(id="mu-que")
+            yield Label(id="mu-detalle")
+            with Horizontal(id="botones"):
+                yield Button(T("Comprobar otra vez", "Check again"), variant="primary", id="mu-comprobar")
+                yield Button(T("Probar otra vez", "Test again"), id="mu-probar")
+                yield Button(T("Cerrar", "Close"), id="mu-cerrar")
+
+    def on_mount(self):
+        self.pintar()
+        self.comprobar()
+
+    # ----- drawing
+    def pintar(self, comprobando=False):
+        e = self.estado or {}
+        ok, no, gris = "[green]✓[/green]", "[red]✗[/red]", "[dim]·[/dim]"
+        acc = e.get("acceso")
+        uv = e.get("uv")
+        sesion = acc in ("ok", "licencia") or (acc not in (None, "sin_sesion", "token") and e.get("usuario"))
+        listo = c.muscriptor_listo()
+        self.query_one("#mu-1", Label).update(
+            f"{gris if uv is None else ok if uv else no} " + T("1. uv (lo instala auto-cdlc)", "1. uv (installed by auto-cdlc)"))
+        self.query_one("#mu-2", Label).update(
+            f"{gris if acc is None or acc in ('red', 'error') else ok if sesion else no} " +
+            T("2. Sesión de Hugging Face en este PC", "2. Hugging Face session on this PC") +
+            (f": [b]{escape(e['usuario'])}[/b]" if e.get("usuario") else ""))
+        self.query_one("#mu-3", Label).update(
+            f"{ok if acc == 'ok' else no if acc == 'licencia' else gris} " +
+            T("3. Licencia de los pesos aceptada", "3. Weights' licence accepted") + f"  [dim]{c.MUSC_LICENCIA}[/dim]")
+        self.query_one("#mu-4", Label).update(
+            f"{ok if listo else ('[yellow]…[/yellow]' if self.probando else gris)} " +
+            T("4. Prueba de 10 segundos", "4. 10-second test") +
+            (T("  [yellow]bajando el entorno y los pesos y transcribiendo; la primera vez, varios minutos…[/yellow]",
+               "  [yellow]downloading the environment and weights and transcribing; the first time, several "
+               "minutes…[/yellow]") if self.probando else ""))
+        if listo and not self.probando:
+            que = T("[green][b]MuScriptor está listo.[/b] Ya puedes elegirlo en la Tanda.[/green]",
+                    "[green][b]MuScriptor is ready.[/b] You can pick it in the Batch tab.[/green]")
+        elif comprobando:
+            que = T("[dim]Comprobando…[/dim]", "[dim]Checking…[/dim]")
+        elif acc is None:
+            que = ""
+        elif not uv:
+            que = T("[yellow]No se encuentra uv: cierra auto-cdlc y vuelve a ejecutar install.[/yellow]",
+                    "[yellow]uv not found: close auto-cdlc and run install again.[/yellow]")
+        else:
+            que = "[yellow]" + escape(c.que_hacer_hugging_face(acc)) + "[/yellow]"
+        self.query_one("#mu-que", Label).update(que)
+        det = e.get("detalle") or ""
+        self.query_one("#mu-detalle", Label).update(f"[dim]{escape(det)}[/dim]" if det and acc not in ("ok",) else "")
+        self.query_one("#mu-entrar", Button).variant = "primary" if acc == "sin_sesion" else "default"
+        self.query_one("#mu-cambiar", Button).variant = "primary" if acc == "token" else "default"
+        self.query_one("#mu-licencia", Button).variant = "primary" if acc == "licencia" else "default"
+        self.query_one("#mu-probar", Button).disabled = acc != "ok" or self.probando
+        self.query_one("#mu-comprobar", Button).disabled = self.probando
+
+    # ----- checking (in a thread: uv and the network take seconds)
+    def comprobar(self):
+        self.ronda += 1
+        self.pintar(comprobando=True)
+        self._comprobar(self.ronda)
+
+    @work(thread=True, exclusive=True, group="mu-comprobar")
+    def _comprobar(self, ronda):
+        import time
+        while True:
+            e = c.comprobar_hugging_face()
+            if ronda != self.ronda:
+                return
+            self.app.call_from_thread(self._comprobado, e)
+            if e.get("acceso") == "ok" or time.time() > self.vigilar_hasta:
+                return
+            time.sleep(8)          # the user is doing a step in the browser or the login window: look again
+
+    def _comprobado(self, e):
+        self.estado = e
+        self.pintar()
+        if e.get("acceso") == "ok" and not c.muscriptor_listo() and not self.probando:
+            self.probar()
+
+    def vigilar(self):
+        import time
+        self.vigilar_hasta = time.time() + 600
+        self.comprobar()
+
+    def probar(self):
+        self.probando = True
+        self.pintar()
+        self._probar()
+
+    @work(thread=True, exclusive=True, group="mu-probar")
+    def _probar(self):
+        ok, msg = c.probar_muscriptor()
+        self.app.call_from_thread(self._probado, ok, msg)
+
+    def _probado(self, ok, msg):
+        self.probando = False
+        if self.estado is not None:
+            self.estado["detalle"] = "" if ok else msg
+        self.pintar()
+        if not ok:
+            self.query_one("#mu-que", Label).update(
+                "[yellow]" + T("La prueba no ha salido; el detalle está debajo. Pulsa «Probar otra vez».",
+                               "The test didn't work; the detail is below. Press 'Test again'.") + "[/yellow]")
+
+    # ----- buttons
+    @on(Button.Pressed, "#mu-cuenta")
+    def _cuenta(self):
+        abrir_web(c.MUSC_HF_CUENTA)
+        self.vigilar()
+
+    @on(Button.Pressed, "#mu-token")
+    def _token(self):
+        abrir_web(c.MUSC_HF_TOKENS)
+
+    @on(Button.Pressed, "#mu-entrar")
+    def _entrar(self):
+        self._login(False)
+
+    @on(Button.Pressed, "#mu-cambiar")
+    def _cambiar(self):
+        self._login(True)
+
+    def _login(self, cambiar):
+        a_mano = c.abrir_login_hf(cambiar)
+        if a_mano:
+            self.query_one("#mu-detalle", Label).update(
+                T("No he podido abrir una ventana. Abre una terminal y ejecuta: ", "Couldn't open a window. Open a "
+                  "terminal and run: ") + f"[b]{escape(a_mano)}[/b]")
+        else:
+            self.notify(T("Se ha abierto la ventana de Hugging Face: pega allí tu token.",
+                          "Hugging Face's window is open: paste your token there."))
+        self.vigilar()
+
+    @on(Button.Pressed, "#mu-licencia")
+    def _licencia(self):
+        abrir_web(c.MUSC_LICENCIA)
+        self.vigilar()
+
+    @on(Button.Pressed, "#mu-comprobar")
+    def _otra_vez(self):
+        self.comprobar()
+
+    @on(Button.Pressed, "#mu-probar")
+    def _probar_otra(self):
+        self.probar()
+
+    @on(Button.Pressed, "#mu-cerrar")
+    def _cerrar(self):
+        self.action_cerrar()
+
+    def action_cerrar(self):
+        self.ronda += 1            # stops the polling
+        self.dismiss(c.muscriptor_listo())
+
+
 # ---------------------------------------------------------------- retouch dialog
 class Retocar(ModalScreen):
     """Dialog to change a song's settings and rebuild it."""
@@ -600,14 +799,22 @@ class AutoCdlc(App):
     #ajustes Horizontal { height: auto; }
     #ajustes Label { width: 50; padding: 1 1 0 0; }
     #ajustes Input, #ajustes Select { width: 1fr; }
-    Retocar, ElegirDlc, Valorar { align: center middle; }
+    Retocar, ElegirDlc, Valorar, ConfigurarMuscriptor { align: center middle; }
+    ConfigurarMuscriptor #dialogo { width: 90%; max-width: 110; max-height: 100%; overflow-y: auto; }
+    ConfigurarMuscriptor Label { width: 100%; }
+    ConfigurarMuscriptor .paso { margin-top: 1; }
+    ConfigurarMuscriptor .botones-paso { height: auto; margin-left: 2; }
+    ConfigurarMuscriptor .botones-paso Button { margin-right: 1; }
+    #mu-que { margin-top: 1; }
+    #t-musc-fila { height: auto; }
+    #t-musc-estado { width: 1fr; }
     #dlcs { height: auto; max-height: 12; margin-top: 1; }
     ElegirDlc #dialogo { width: 90%; max-width: 120; }
     Retocar #dialogo { max-height: 100%; overflow-y: auto; }
     Valorar #dialogo Label { width: 100%; }
     Valorar .fila-switch Label { width: 1fr; }
     ElegirDlc Label { width: 100%; }
-    #cfg-buscar-dlc { margin-left: 1; }
+    #cfg-buscar-dlc, #cfg-musc-config { margin-left: 1; }
     #dialogo { width: 70; height: auto; border: thick $primary; background: $surface; padding: 1 2; }
     #botones { height: auto; margin-top: 1; }
     #botones Button { margin-right: 2; }
@@ -693,6 +900,22 @@ class AutoCdlc(App):
                         with ContentSwitcher(initial="tanda-opciones", id="tanda-derecha"):
                             with VerticalScroll(id="tanda-opciones"):
                                 yield Label(T("OPCIONES DE LA TANDA", "BATCH OPTIONS"), classes="titulo")
+                                yield Label(T("[b]Qué generar[/b]", "[b]What to make[/b]"))
+                                yield Select([(T("Solo bajo", "Bass only"), "bajo"),
+                                              (T("Bajo + guitarra (experimental)", "Bass + guitar (experimental)"),
+                                               "bajo_guitarra")],
+                                             id="t-arreglos", allow_blank=False, value="bajo")
+                                yield Label(T("Guitarra", "Guitar"), id="t-guitarra-txt")
+                                yield Select([(T("MuScriptor: transcrita, acordes y notas (unos 15 min más por canción)",
+                                                 "MuScriptor: transcribed, chords and notes (about 15 min more per song)"),
+                                               "muscriptor"),
+                                              (T("Acompañamiento: acordes de madmom (un minuto más por canción)",
+                                                 "Accompaniment: madmom's chords (about a minute more per song)"),
+                                               "accompaniment")],
+                                             id="t-guitarra", allow_blank=False, value="muscriptor")
+                                with Horizontal(id="t-musc-fila"):
+                                    yield Label(id="t-musc-estado")
+                                    yield Button(T("Configurar MuScriptor…", "Set up MuScriptor…"), id="t-musc-config")
                                 yield Label(T("Tono del bajo", "Bass tone"))
                                 yield Select([(T("el de cada disco / config", "each album's / config"), "")] +
                                              [(t, t) for t in TONOS], id="t-tono", allow_blank=False, value="")
@@ -713,14 +936,6 @@ class AutoCdlc(App):
                                 yield Input(id="t-dd")
                                 yield Label(T("[dim]0 = la canción empieza en el nivel más fácil[/dim]",
                                               "[dim]0 = the song starts at the easiest level[/dim]"))
-                                yield Label(T("Guitarra (experimental)", "Guitar (experimental)"))   # C1, G4 I8
-                                yield Select([("no", "no"),
-                                              (T("acompañamiento (madmom, un minuto más por canción)",
-                                                 "accompaniment (madmom, about a minute more per song)"), "accompaniment"),
-                                              (T("MuScriptor (transcrita, unos 15 minutos más por canción)",
-                                                 "MuScriptor (transcribed, about 15 minutes more per song)"),
-                                               "muscriptor")],
-                                             id="t-guitarra", allow_blank=False, value="no")
                                 with Horizontal(classes="fila-switch"):
                                     yield Switch(id="t-enviar", value=True)
                                     yield Label(T("Enviar resultados anónimos", "Send anonymous results"))
@@ -753,6 +968,8 @@ class AutoCdlc(App):
                                 yield Input(id=f"cfg-{clave}")
                             if clave == "psarc_folder":
                                 yield Button(T("Buscar Rocksmith…", "Find Rocksmith…"), id="cfg-buscar-dlc")
+                            if clave == "guitar_accompaniment":
+                                yield Button(T("Configurar MuScriptor…", "Set up MuScriptor…"), id="cfg-musc-config")
                     yield Button(T("Guardar en config.txt", "Save to config.txt"), variant="primary", id="cfg-guardar")
         yield Static(T("Cargando…", "Loading…"), id="carga")
         yield Footer()
@@ -766,8 +983,9 @@ class AutoCdlc(App):
         envio = c._traducir("send_results", self.conf.get("send_results", "ask"))[1].lower()
         self._q("#t-enviar", Switch).value = envio != "no"
         _g = c._traducir("guitar_accompaniment", self.conf.get("guitar_accompaniment", "no"))[1].strip().lower()
-        self._q("#t-guitarra", Select).value = "muscriptor" if _g == "muscriptor" else (
-            "accompaniment" if _g in SI else "no")
+        self._q("#t-arreglos", Select).value = "bajo_guitarra" if _g == "muscriptor" or _g in SI else "bajo"
+        self._q("#t-guitarra", Select).value = "accompaniment" if _g in SI else "muscriptor"
+        self.estado_guitarra_tanda()
         sep = self.conf.get("separation_model", "auto").strip().lower()
         if sep in ("auto", "mdx"):
             self._q("#t-sep", Select).value = sep
@@ -1241,8 +1459,56 @@ class AutoCdlc(App):
         self.actualizar_resumen()
 
     @on(Select.Changed, "#t-guitarra")
+    @on(Select.Changed, "#t-arreglos")
     def guitarra_cambiada(self):
+        self.estado_guitarra_tanda()
         self.actualizar_resumen()
+
+    def guitarra_tanda(self):
+        """What the batch makes for the guitar: 'no', 'accompaniment' or 'muscriptor' (the --guitar value)."""
+        try:
+            if self._q("#t-arreglos", Select).value != "bajo_guitarra":
+                return "no"
+            return self._q("#t-guitarra", Select).value or "muscriptor"
+        except Exception:
+            return "no"
+
+    def texto_arreglos(self):
+        g = self.guitarra_tanda()
+        return {"no": T("solo bajo", "bass only"),
+                "accompaniment": T("bajo + guitarra de acompañamiento (madmom)", "bass + accompaniment guitar (madmom)"),
+                "muscriptor": T("bajo + guitarra de MuScriptor", "bass + MuScriptor guitar")}[g]
+
+    def estado_guitarra_tanda(self):
+        """Shows the guitar choice only with 'Bass + guitar', and whether MuScriptor is set up."""
+        try:
+            con = self._q("#t-arreglos", Select).value == "bajo_guitarra"
+            musc = con and self._q("#t-guitarra", Select).value == "muscriptor"
+            self._q("#t-guitarra-txt", Label).display = con
+            self._q("#t-guitarra", Select).display = con
+            self._q("#t-musc-fila").display = musc
+            if musc:
+                listo = c.muscriptor_listo()
+                self._q("#t-musc-estado", Label).update(
+                    T("[green]✓ listo[/green]", "[green]✓ ready[/green]") if listo else
+                    T("[yellow]✗ falta configurarlo (una vez)[/yellow]",
+                      "[yellow]✗ not set up yet (once)[/yellow]"))
+                self._q("#t-musc-config", Button).label = (T("Revisar…", "Check…") if listo else
+                                                           T("Configurar MuScriptor…", "Set up MuScriptor…"))
+        except Exception:
+            pass
+
+    @on(Button.Pressed, "#t-musc-config")
+    @on(Button.Pressed, "#cfg-musc-config")
+    def _boton_muscriptor(self):
+        self.configurar_muscriptor()
+
+    def configurar_muscriptor(self, despues=None):
+        def hecho(listo):
+            self.estado_guitarra_tanda()
+            if listo and despues:
+                despues()
+        self.push_screen(ConfigurarMuscriptor(), hecho)
 
     def actualizar_resumen(self):
         marcadas = [i for i in self.items if i["marcada"]]
@@ -1265,7 +1531,7 @@ class AutoCdlc(App):
             completa = self.separacion_completa()
             seg = (c.historial(self.salida, completa)[0] or (540.0 if completa else 270.0)) * len(marcadas)
             try:
-                g = self._q("#t-guitarra", Select).value      # C1: madmom, a minute; I8: MuScriptor, ~15 min
+                g = self.guitarra_tanda()                      # C1: madmom, a minute; I8: MuScriptor, ~15 min
                 seg += {"accompaniment": 60.0, "muscriptor": 900.0}.get(g, 0.0) * len(marcadas)
             except Exception:
                 pass
@@ -1275,6 +1541,7 @@ class AutoCdlc(App):
                 txt += T(f" ({nuevas} nuevas, {len(marcadas) - nuevas} se repiten)",
                          f" ({nuevas} new, {len(marcadas) - nuevas} redone)")
             txt += T(" · unos ", " · about ") + c.duracion_txt(seg)
+            txt += T(" · se genera: [b]", " · makes: [b]") + self.texto_arreglos() + "[/b]"
             txt += self.texto_afin_tanda(marcadas)
         self._q("#tanda-resumen", Label).update(txt)
         self._q("#t-empezar", Button).disabled = not marcadas
@@ -1366,6 +1633,11 @@ class AutoCdlc(App):
         if not marcadas:
             self.notify(T("No hay canciones marcadas", "No songs ticked"), severity="warning")
             return
+        if self.guitarra_tanda() == "muscriptor" and not c.muscriptor_listo():
+            self.notify(T("Antes, configura MuScriptor (una vez): la tanda empieza al terminar.",
+                          "Set up MuScriptor first (once): the batch starts when it's done."))
+            self.configurar_muscriptor(despues=self.empezar)
+            return
         if self.por_afinacion:                   # D8: processed in the tree's order, tuning by tuning
             self.grupos_afin()
             marcadas.sort(key=self.clave_afinacion)
@@ -1382,7 +1654,7 @@ class AutoCdlc(App):
         orden += ["--send", "yes" if self._q("#t-enviar", Switch).value else "no"]
         self.envio_tanda = self._q("#t-enviar", Switch).value
         self.valorar_tanda = self._q("#t-valorar", Switch).value
-        orden += ["--guitar", self._q("#t-guitarra", Select).value or "no"]
+        orden += ["--guitar", self.guitarra_tanda()]
         if self._q("#t-sep", Select).value:
             orden += ["--separation", self._q("#t-sep", Select).value]
         if any(i["estado"] != "nueva" for i in marcadas):

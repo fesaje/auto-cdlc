@@ -43,6 +43,12 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     de acorde muy cortas se unen a su vecina y ningún acorde pide una cejilla sobre una cuerda que suena más grave. Banco (solo
     desarrollo): `muscriptor --stage i8` comprueba, con las cachés, que lo que escribe el programa conserva lo que da
     MuScriptor.
+  - Elección más clara en la tanda y MuScriptor configurado en una ventana (interfaz): La pestaña Tanda empieza con **Qué
+    generar** (Solo bajo / Bajo + guitarra) y, con guitarra, **Guitarra** (MuScriptor / Acompañamiento); el resumen y la
+    consola dicen qué lleva cada canción. **Ajustes > Configurar MuScriptor…** comprueba uv, la sesión de Hugging Face, la
+    licencia y una prueba de 10 segundos, marca cada paso con ✓ o ✗ y qué hacer, abre las páginas y la ventana de entrada
+    de Hugging Face (tu token nunca pasa por auto-cdlc) y arregla una cuenta equivocada o un token caducado con
+    **Cambiar de cuenta**.
   - Mantenimiento: un mensaje de ffmpeg con caracteres de la página de códigos de la consola de Windows (un nombre de
     archivo o una etiqueta con acentos) ya no rompe el hilo que lo lee (visto en el banco con `PYTHONUTF8=1`).
   - README: el semáforo de fiabilidad en «Del mp3 a tocar», qué tal sale la transcripción con los arreglos oficiales

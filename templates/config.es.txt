@@ -167,7 +167,7 @@ no_bass_version = no
 # Para una canción ya procesada: process.bat --regenerate "output\Artista - Título" --guitar accompaniment
 # muscriptor (experimental, roadmap G4 I8): en su lugar, la guitarra transcrita por MuScriptor (acordes y notas
 # sueltas; mejor que el acompañamiento en el banco, pero unos 15 minutos más por canción en la CPU, y sus pesos son
-# de uso no comercial: la primera vez pide aceptar su licencia en Hugging Face y entrar allí).
+# de uso no comercial; se configura una vez en auto-cdlc > Ajustes > "Configurar MuScriptor...").
 guitar_accompaniment = no
 
 # Marcar en el título del juego las canciones cuya tablatura puede no ser fiable (la misma fiabilidad del

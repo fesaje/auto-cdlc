@@ -323,6 +323,11 @@ doing (checking for a new version, opening), and once open a line at the bottom 
   cursor (a whole album or artist at once); **All**, **None**, **Only new** and **Invert** (keys t, n, v,
   i) act on the songs shown. The filter box (key /) narrows the list by artist, album or title, and
   **Only ticked** (key m) hides the unticked ones; while a batch runs, only its songs are shown. A ticked song that was already processed is done again.
+  The first batch option, **What to make**, says what each song's `.psarc` gets: **Bass only**, or **Bass + guitar
+  (experimental)**; with the guitar, **Guitar** picks **MuScriptor** (transcribed chords and notes, about 15 minutes
+  more per song) or **Accompaniment** (madmom's chords, about a minute more). The summary at the bottom repeats it
+  (`makes: bass + MuScriptor guitar`). If MuScriptor isn't set up yet, the line under it says so and **Start** opens
+  the set-up first (see "MuScriptor guitar").
   Processed songs show their tuning next to them (the batch's own songs get it when they finish), and the
   summary at the bottom says how many different tunings the ticked songs have (`3 different tunings: E 4,
   Drop D 2, Eb 1`); tunings only 10 cents or less apart count as one (`E -30 to -38¢`), since nobody retunes for
@@ -420,8 +425,8 @@ The same options without `--regenerate` apply to a whole batch and skip those qu
 
 ### Guitar accompaniment (experimental)
 
-With `guitar_accompaniment = yes` in `config.txt` (or **Settings**; for one batch, the **Guitar accompaniment** switch in
-the Batch tab or `--guitar accompaniment`), each
+With `guitar_accompaniment = yes` in `config.txt` (or **Settings**; for one batch, **What to make: Bass + guitar** and **Guitar:
+Accompaniment** in the Batch tab, or `--guitar accompaniment`), each
 song's `.psarc` also gets a **rhythm guitar part**: a Combo arrangement, on the game's **Rhythm** path, next to the
 bass. A guitarist can play along with you, or the game's two-player mode can pick bass and guitar. For a song already
 processed: `--regenerate "output\Artist - Title" --guitar accompaniment`, or **e** (Retouch) in the interface.
@@ -485,7 +490,7 @@ still works.
 
 ### MuScriptor guitar (experimental, roadmap G4)
 
-With `guitar_accompaniment = muscriptor` (in **Settings**, the **Guitar** choice of the Batch tab, `--guitar
+With `guitar_accompaniment = muscriptor` (in **Settings**, **What to make: Bass + guitar** with **Guitar: MuScriptor** in the Batch tab, `--guitar
 muscriptor` for a batch, or `--regenerate "output\Artist - Title" --guitar muscriptor`; also **e**, Retouch), the
 guitar part is **transcribed by MuScriptor** (Kyutai and Mirelo) instead of madmom's chords: a model that listens to the
 mix and writes the notes it hears, with their instrument. Its guitar notes become the Combo arrangement: its chords
@@ -501,10 +506,22 @@ strings by hand position, as the bass is.
 - **It is slow**: about 15 minutes for a 4-minute song on the CPU (it is kept in `muscriptor.json`, so later retouches
   take seconds). It runs apart with uv (its own environment, downloaded the first time; nothing is added to the
   install).
-- **Licence**: its code is MIT and its weights CC-BY-NC 4.0 (non-commercial use, like madmom's models). The first time,
-  `process.bat` explains it, opens the licence page at Hugging Face and runs Hugging Face's own login: you accept the
-  licence with your account and paste your token in Hugging Face's tool; it stays on your PC and auto-cdlc never sees
-  it. From the interface it can't ask: then the song goes on without guitar and the report says what to do.
+- **Licence**: its code is MIT and its weights CC-BY-NC 4.0 (non-commercial use, like madmom's models). Hugging Face
+  asks for a (free) account and for accepting that licence, once.
+- **Setting it up (once)**: in the interface, **Settings > Set up MuScriptor…** (or the button under the Guitar choice
+  of the Batch tab; **Start** opens it too if it's missing). It checks four steps and marks each ✓ or ✗ with what to do:
+  1. **uv** (auto-cdlc installs it; if it's missing, run install again).
+  2. **A Hugging Face session on this PC**: **Create account** and **Create token (Read)** open the pages; **Log in**
+     opens Hugging Face's own login in a window of its own, where you paste the token (it doesn't show while you
+     paste; it stays on your PC and auto-cdlc never sees it). **Switch account** logs out first: use it if the saved
+     token stopped working or it's the wrong account.
+  3. **The weights' licence**: **Open the licence**, and accept it with the same account.
+  4. **A 10-second test**: it downloads MuScriptor's environment and weights (several minutes the first time) and
+     transcribes a short clip. When it says **MuScriptor is ready**, you're done.
+
+  The window checks again by itself every few seconds while you do the steps, so you only follow them; **Check
+  again** and **Test again** repeat a step at once. Without the interface, the first song in `process.bat` asks for
+  the licence and the login in the console.
 - In the game its tone is called **MuScriptor guitar (experimental)**. The report says how many chords and single
   notes it wrote. `--guitar no` removes it; `--guitar accompaniment` goes back to madmom's chords.
 

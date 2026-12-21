@@ -327,7 +327,12 @@ está haciendo (buscar versión nueva, abrir), y ya abierta, una línea abajo en
   línea del cursor (un disco o un artista entero de una vez); **Todas**, **Ninguna**, **Solo nuevas** e
   **Invertir** (teclas t, n, v, i) actúan sobre las que se ven. El filtro (tecla /) reduce la lista por
   artista, álbum o título, y **Solo marcadas** (tecla m) esconde las no marcadas; mientras corre una tanda
-  solo se ven las suyas. Una canción ya procesada que marques se repite. Las ya procesadas llevan su
+  solo se ven las suyas. Una canción ya procesada que marques se repite. La primera opción de la tanda, **Qué
+  generar**, dice qué lleva el `.psarc` de cada canción: **Solo bajo**, o **Bajo + guitarra (experimental)**; con
+  guitarra, **Guitarra** elige **MuScriptor** (acordes y notas transcritos, unos 15 minutos más por canción) o
+  **Acompañamiento** (acordes de madmom, un minuto más). El resumen de abajo lo repite (`se genera: bajo + guitarra de
+  MuScriptor`). Si MuScriptor no está configurado todavía, la línea de debajo lo dice y **Empezar** abre antes la
+  configuración (ver "Guitarra de MuScriptor"). Las ya procesadas llevan su
   afinación al lado (la toman al terminar las que hace la tanda), y el resumen de abajo dice cuántas
   afinaciones distintas hay entre las marcadas (`3 afinaciones distintas: E 4, Drop D 2, Eb 1`); las que solo se
   separan 10 cents o menos cuentan como una (`E -30 a -38¢`), porque no se reafina por tan poco. **Por
@@ -431,8 +436,8 @@ Las mismas opciones sin `--regenerate` valen para toda una tanda y se saltan esa
 
 ### Guitarra de acompañamiento (experimental)
 
-Con `guitar_accompaniment = yes` en `config.txt` (o en **Ajustes**; para una tanda, el interruptor **Guitarra de
-acompañamiento** de la pestaña Tanda o `--guitar accompaniment`), el
+Con `guitar_accompaniment = yes` en `config.txt` (o en **Ajustes**; para una tanda, **Qué generar: Bajo + guitarra** y
+**Guitarra: Acompañamiento** en la pestaña Tanda, o `--guitar accompaniment`), el
 `.psarc` de cada canción lleva además una **guitarra rítmica**: un arreglo Combo, en el camino **Rítmica** del juego,
 junto al bajo. Un guitarrista puede tocar contigo, o el modo de dos jugadores puede elegir bajo y guitarra. Para una
 canción ya procesada: `--regenerate "output\Artista - Título" --guitar accompaniment`, o **e** (Retocar) en la interfaz.
@@ -499,7 +504,7 @@ nombre antiguo y sigue valiendo.
 
 ### Guitarra de MuScriptor (experimental, roadmap G4)
 
-Con `guitar_accompaniment = muscriptor` (en **Ajustes**, en la opción **Guitarra** de la pestaña Tanda, con `--guitar
+Con `guitar_accompaniment = muscriptor` (en **Ajustes**, con **Qué generar: Bajo + guitarra** y **Guitarra: MuScriptor** en la pestaña Tanda, con `--guitar
 muscriptor` para una tanda o con `--regenerate "output\Artista - Título" --guitar muscriptor`; también con **e**,
 Retocar), la guitarra la **transcribe MuScriptor** (Kyutai y Mirelo) en lugar de los acordes de madmom: un modelo que
 escucha la mezcla y escribe las notas que oye, con su instrumento. Sus notas de guitarra pasan al arreglo Combo: sus
@@ -515,11 +520,23 @@ sueltas digitadas en las seis cuerdas por posición de la mano, como el bajo.
 - **Es lenta**: unos 15 minutos con una canción de 4 minutos en la CPU (se guarda en `muscriptor.json`, así que los
   retoques siguientes tardan segundos). Corre aparte con uv (su propio entorno, que se baja la primera vez; no añade
   nada a la instalación).
-- **Licencia**: su código es MIT y sus pesos CC-BY-NC 4.0 (uso no comercial, como los modelos de madmom). La primera
-  vez, `process.bat` lo explica, abre la página de la licencia en Hugging Face y lanza el inicio de sesión de Hugging
-  Face: aceptas la licencia con tu cuenta y pegas tu token en la herramienta de Hugging Face; se queda en tu PC y
-  auto-cdlc no lo ve. Desde la interfaz no puede preguntar: entonces la canción sigue sin guitarra y el informe dice qué
-  hacer.
+- **Licencia**: su código es MIT y sus pesos CC-BY-NC 4.0 (uso no comercial, como los modelos de madmom). Hugging Face
+  pide una cuenta (gratis) y aceptar esa licencia, una vez.
+- **Configurarla (una vez)**: en la interfaz, **Ajustes > Configurar MuScriptor…** (o el botón de debajo de la opción
+  Guitarra de la pestaña Tanda; **Empezar** también la abre si falta). Comprueba cuatro pasos y marca cada uno con ✓ o ✗
+  y qué hacer:
+  1. **uv** (lo instala auto-cdlc; si falta, vuelve a ejecutar install).
+  2. **Sesión de Hugging Face en este PC**: **Crear cuenta** y **Crear token (Read)** abren las páginas; **Entrar** abre
+     el inicio de sesión de Hugging Face en una ventana aparte, donde pegas el token (al pegarlo no se ve; se queda en
+     tu PC y auto-cdlc no lo ve). **Cambiar de cuenta** cierra antes la sesión: úsalo si el token guardado dejó de
+     valer o es otra cuenta.
+  3. **Licencia de los pesos**: **Abrir la licencia** y aceptarla con la misma cuenta.
+  4. **Prueba de 10 segundos**: baja el entorno y los pesos de MuScriptor (varios minutos la primera vez) y transcribe
+     un fragmento corto. Cuando dice **MuScriptor está listo**, ya está.
+
+  La ventana vuelve a comprobar sola cada pocos segundos mientras haces los pasos, así que solo tienes que seguirlos;
+  **Comprobar otra vez** y **Probar otra vez** repiten un paso al momento. Sin la interfaz, la primera canción de
+  `process.bat` pide la licencia y la entrada en la consola.
 - En el juego su tono se llama **Guitarra MuScriptor (experimental)**. El informe dice cuántos acordes y notas sueltas
   escribió. `--guitar no` la quita; `--guitar accompaniment` vuelve a los acordes de madmom.
 

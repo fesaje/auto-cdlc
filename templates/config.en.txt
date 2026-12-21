@@ -164,7 +164,7 @@ no_bass_version = no
 # For a song already processed: process.bat --regenerate "output\Artist - Title" --guitar accompaniment
 # muscriptor (experimental, roadmap G4 I8): the guitar transcribed by MuScriptor instead (chords and single notes;
 # better than the accompaniment on the bench, but about 15 minutes more per song on the CPU, and its weights are
-# for non-commercial use: the first time it asks you to accept their licence on Hugging Face and log in there).
+# for non-commercial use; set it up once in auto-cdlc > Settings > "Set up MuScriptor...").
 guitar_accompaniment = no
 
 # Tag in the game's title the songs whose tab may be unreliable (the same reliability as in the report and

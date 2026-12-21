@@ -839,6 +839,75 @@ def prueba_cdlc_pack_compila():
     print(f"    {psarcs[0].name}: {psarcs[0].stat().st_size // 1024} KB in {time.time() - t0:.0f} s")
 
 
+def prueba_configurar_muscriptor():
+    """The MuScriptor set-up wizard's checks, without the network: the Hugging Face script reads each case right (no
+    token, a token that no longer works, licence not accepted, no network, all set) with a stand-in huggingface_hub,
+    each case has its instructions; the 10-second test passes with a stand-in MuScriptor (and marks it ready) and fails
+    clearly when Hugging Face closes the door; the login window's script runs Hugging Face's own login."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        hf = tmp / "falso" / "huggingface_hub"
+        (hf / "utils").mkdir(parents=True)
+        (hf / "utils" / "__init__.py").write_text("class GatedRepoError(Exception):\n    pass\n")
+        (hf / "__init__.py").write_text(
+            "import os\nfrom .utils import GatedRepoError\n"
+            "class LocalTokenNotFoundError(EnvironmentError):\n    pass\n"
+            "class ProxyError(Exception):\n    pass\n"
+            "CASO = os.environ['CASO']\n"
+            "def whoami():\n"
+            "    if CASO == 'sin_sesion': raise LocalTokenNotFoundError('no token found')\n"
+            "    if CASO == 'token': raise Exception('401 Client Error: Unauthorized for url')\n"
+            "    if CASO == 'red': raise ProxyError('403 Forbidden (proxy)')\n"
+            "    return {'name': 'bajista'}\n"
+            "def auth_check(repo):\n"
+            "    assert repo == 'MuScriptor/muscriptor-small', repo\n"
+            "    if CASO == 'licencia': raise GatedRepoError('Access to model is restricted')\n")
+        for caso in ("sin_sesion", "token", "red", "licencia", "ok"):
+            r = subprocess.run([sys.executable, "-c", c._SCRIPT_HF, c.MUSC_REPO], capture_output=True, text=True,
+                               env={**os.environ, "PYTHONPATH": str(hf.parent), "CASO": caso})
+            linea = next(l for l in r.stdout.splitlines() if l.startswith("AUTOCDLC-HF "))
+            d = json.loads(linea[len("AUTOCDLC-HF "):])
+            assert d["acceso"] == caso, (caso, d, r.stderr)
+            assert d["usuario"] == ("bajista" if caso in ("licencia", "ok") else None), d
+            assert c.que_hacer_hugging_face(caso), caso
+        # the 10-second test with a stand-in MuScriptor (uvx --from muscriptor==... muscriptor transcribe AUDIO ...)
+        falso = tmp / "muscriptor_falso.py"
+        falso.write_text(
+            "import json, os, sys\n"
+            "a = sys.argv\n"
+            "assert 'transcribe' in a and os.path.getsize(a[a.index('transcribe') + 1]) > 100000\n"
+            "if os.environ.get('CERRADO'):\n"
+            "    print('huggingface_hub.errors.GatedRepoError: 403 Client Error. Access to model is restricted')\n"
+            "    sys.exit(1)\n"
+            "ev = [{'type': 'start', 'index': 0, 'start_time': 0.1, 'pitch': 60, 'instrument': 'acoustic_guitar'},\n"
+            "      {'type': 'end', 'index': 1, 'start_event_index': 0, 'end_time': 1.0}]\n"
+            "open(a[a.index('--output') + 1], 'w').write(json.dumps(ev))\n")
+        aqui, uvx = c.AQUI, c.orden_uvx
+        try:
+            c.AQUI = tmp / "instalacion"
+            c.AQUI.mkdir()
+            c.orden_uvx = lambda: [sys.executable, str(falso)]
+            assert not c.muscriptor_listo()
+            os.environ["CERRADO"] = "1"
+            ok, msg = c.probar_muscriptor()
+            assert not ok and "Hugging Face" in msg and "GatedRepoError" in msg and not c.muscriptor_listo(), msg
+            del os.environ["CERRADO"]
+            ok, msg = c.probar_muscriptor()
+            assert ok and "1" in msg and c.muscriptor_listo(), msg
+            if os.name != "nt" and sys.platform != "darwin":
+                ruta, os.environ["PATH"] = os.environ["PATH"], ""          # no terminal to open: the script's path
+                try:
+                    sh = c.abrir_login_hf(cambiar=True)
+                finally:
+                    os.environ["PATH"] = ruta
+                txt = Path(sh).read_text(encoding="utf-8")
+                assert 0 <= txt.index("hf auth logout") < txt.index("hf auth login"), txt
+        finally:
+            c.AQUI, c.orden_uvx = aqui, uvx
+            os.environ.pop("CERRADO", None)
+
+
 def main():
     global ACTUALIZAR
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])

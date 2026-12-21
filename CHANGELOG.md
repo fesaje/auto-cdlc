@@ -41,6 +41,11 @@ files: code, configuration, README and installers.
     picked at once are written as a single note instead of a two-note chord, very short chord shapes join their
     neighbour, and no chord asks for a barre over a string that rings lower. Bench (development only):
     `muscriptor --stage i8` checks, from the caches, that what the program writes keeps what MuScriptor gives.
+  - Clearer batch choice and one-window MuScriptor set-up (interface): The Batch tab starts with **What to make** (Bass only /
+    Bass + guitar) and, with the guitar, **Guitar** (MuScriptor / Accompaniment); the summary and the console say what
+    each song gets. **Settings > Set up MuScriptor…** checks uv, the Hugging Face session, the licence and a 10-second
+    test, marks each step ✓ or ✗ with what to do, opens the pages and Hugging Face's own login window (your token never
+    goes through auto-cdlc), and fixes a wrong account or an expired token with **Switch account**.
   - Maintenance: an ffmpeg message with characters from the Windows console's code page (an accented file name or
     tag) no longer breaks the thread that reads it (seen in the bench with `PYTHONUTF8=1`).
   - README: the reliability traffic light in "From mp3 to playing", how good the transcription is on the official

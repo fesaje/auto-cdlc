@@ -5650,6 +5650,10 @@ MUSC_TOCABLE = {"dobles_a_nota": True, "unir_s": 0.25}
 SUFIJO_MUSCRIPTOR = "muscriptor.json"
 MUSC_LICENCIA = f"https://huggingface.co/MuScriptor/muscriptor-{MUSC_MODELO}"
 INTERACTIVO = False              # main: True with a terminal and questions on (never from the interface)
+MUSC_REPO = f"MuScriptor/muscriptor-{MUSC_MODELO}"
+MUSC_HF_CUENTA = "https://huggingface.co/join"
+MUSC_HF_TOKENS = "https://huggingface.co/settings/tokens"
+MUSC_LISTO = Path("models") / "muscriptor_ok.json"   # under AQUI: written when the 10-second test passed
 
 
 def orden_uvx():
@@ -5692,6 +5696,227 @@ def entrar_hugging_face():
     return r.returncode == 0
 
 
+def orden_uv():
+    """uv's own executable (for 'uv run'), or None."""
+    import shutil
+    p = shutil.which("uv")
+    if not p:
+        casa = Path.home() / ".local" / "bin" / ("uv.exe" if os.name == "nt" else "uv")
+        p = str(casa) if casa.exists() else None
+    return p
+
+
+# Checks the Hugging Face side with huggingface_hub's own functions, in a throwaway uv environment, on this PC: who is
+# logged in (the name only) and whether that account may download MuScriptor's weights. The token never leaves
+# huggingface_hub: auto-cdlc only reads the one-line JSON this prints.
+_SCRIPT_HF = r"""
+import json, sys
+r = {"usuario": None, "acceso": "error", "detalle": ""}
+def tipo(e):
+    n = type(e).__name__
+    txt = (n + " " + str(e)).lower()
+    if any(w in txt for w in ("connection", "timeout", "offline", "resolve", "unreachable", "ssl", "proxy")):
+        return "red"
+    if " 401" in txt or "unauthorized" in txt or "invalid" in txt:
+        return "token"
+    return None
+try:
+    from huggingface_hub import whoami, auth_check
+    from huggingface_hub.utils import GatedRepoError
+except Exception as e:
+    r["detalle"] = repr(e)[:300]
+else:
+    try:
+        r["usuario"] = whoami()["name"]
+    except Exception as e:
+        r["acceso"] = tipo(e) or "sin_sesion"
+        r["detalle"] = repr(e)[:300]
+    else:
+        try:
+            auth_check(sys.argv[1])
+            r["acceso"] = "ok"
+        except GatedRepoError as e:
+            r["acceso"] = "licencia"
+            r["detalle"] = repr(e)[:300]
+        except Exception as e:
+            r["acceso"] = tipo(e) or "error"
+            r["detalle"] = repr(e)[:300]
+print("AUTOCDLC-HF " + json.dumps(r))
+"""
+
+
+def comprobar_hugging_face():
+    """The Hugging Face steps for MuScriptor: {'uv': bool, 'usuario': name or None, 'acceso': 'ok' | 'sin_sesion' |
+    'token' (the saved token is not valid) | 'licencia' (licence not accepted, or not approved yet) | 'red' | 'error',
+    'detalle': text}. Uses the token huggingface_hub saved on this PC; never reads it."""
+    import json, subprocess
+    uv = orden_uv()
+    if uv is None:
+        return {"uv": False, "usuario": None, "acceso": "error", "detalle": "uv"}
+    try:
+        r = subprocess.run([uv, "run", "--no-project", "--quiet", "--with", "huggingface_hub>=0.34", "python", "-c",
+                            _SCRIPT_HF, MUSC_REPO], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=300)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return {"uv": True, "usuario": None, "acceso": "red", "detalle": repr(e)[:300]}
+    for linea in (r.stdout or "").splitlines():
+        if linea.startswith("AUTOCDLC-HF "):
+            d = json.loads(linea[len("AUTOCDLC-HF "):])
+            d["uv"] = True
+            return d
+    txt = ((r.stderr or "") + (r.stdout or "")).strip()
+    red = any(w in txt.lower() for w in ("connect", "dns", "timed out", "network", "resolve"))
+    return {"uv": True, "usuario": None, "acceso": "red" if red else "error", "detalle": txt[-300:]}
+
+
+def que_hacer_hugging_face(acceso):
+    """What the user does next for each result of comprobar_hugging_face, in one or two sentences."""
+    return {
+        "ok": T("Todo listo en Hugging Face.", "All set on Hugging Face."),
+        "sin_sesion": T("No has entrado en Hugging Face en este PC. Si no tienes cuenta, créala (gratis). Luego crea un "
+                        "token de tipo Read y pulsa «Entrar»: se abre una ventana aparte donde lo pegas (auto-cdlc no "
+                        "lo ve).",
+                        "You're not logged in to Hugging Face on this PC. If you have no account, create one (free). "
+                        "Then create a Read token and press 'Log in': a separate window opens where you paste it "
+                        "(auto-cdlc never sees it)."),
+        "token": T("El token guardado en este PC no vale (caducado o borrado). Crea uno nuevo de tipo Read y pulsa "
+                   "«Cambiar de cuenta» para pegarlo.",
+                   "The token saved on this PC doesn't work (expired or deleted). Create a new Read token and press "
+                   "'Switch account' to paste it."),
+        "licencia": T("Tu cuenta todavía no puede bajar los pesos: abre la licencia, entra con la misma cuenta y "
+                      "acéptala. Si ya la aceptaste, comprueba que es la misma cuenta (o espera unos minutos).",
+                      "Your account can't download the weights yet: open the licence, log in with the same account "
+                      "and accept it. If you already did, check it's the same account (or wait a few minutes)."),
+        "red": T("No se llega a Hugging Face: mira la conexión a internet (en España, durante los partidos de fútbol "
+                 "algunas webs se bloquean) y comprueba otra vez.",
+                 "Hugging Face can't be reached: check the internet connection and try again."),
+        "error": T("Algo no ha ido bien al comprobar Hugging Face; el detalle está debajo. Comprueba otra vez y, si "
+                   "sigue, cuéntanoslo en GitHub.",
+                   "Something went wrong checking Hugging Face; the detail is below. Check again and, if it goes on, "
+                   "tell us on GitHub."),
+    }.get(acceso, "")
+
+
+def abrir_login_hf(cambiar=False):
+    """Opens Hugging Face's own login in a window of its own (the token is pasted there and stays on this PC; auto-cdlc
+    never sees it). With cambiar, logs out first. Returns None if the window opened, or the command to run by hand."""
+    import shlex, subprocess
+    uvx = orden_uvx()
+    if uvx is None:
+        return T("no se encuentra uv: vuelve a ejecutar install", "uv not found: run install again")
+    hf = uvx + ["--from", "huggingface_hub>=0.34", "hf", "auth"]
+    aviso = T("Pega aqui tu token de Hugging Face (tipo Read). Al pegarlo no se ve: es normal. Luego vuelve a auto-cdlc "
+              "y pulsa Comprobar otra vez.",
+              "Paste your Hugging Face token (Read type) here. It doesn't show while you paste: that's normal. Then go "
+              "back to auto-cdlc and press Check again.")
+    carpeta = AQUI / "models"
+    carpeta.mkdir(exist_ok=True)
+    if os.name == "nt":
+        q = lambda a: f'"{a}"' if " " in a else a
+        lineas = ["@echo off", "chcp 65001 >nul", "title Hugging Face - auto-cdlc"]
+        if cambiar:
+            lineas.append(" ".join(q(a) for a in hf + ["logout"]))
+        lineas += [f"echo {aviso}", "echo.", " ".join(q(a) for a in hf + ["login"]), "echo.", "pause"]
+        bat = carpeta / "hf_login.bat"
+        bat.write_text("\r\n".join(lineas) + "\r\n", encoding="utf-8")
+        try:
+            subprocess.Popen(["cmd", "/c", str(bat)], creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+            return None
+        except OSError:
+            return str(bat)
+    lineas = ["#!/bin/sh"] + ([shlex.join(hf + ["logout"])] if cambiar else []) + [
+        f"echo {shlex.quote(aviso)}", shlex.join(hf + ["login"]), "echo", "printf 'Enter... '; read x"]
+    sh = carpeta / ("hf_login.command" if sys.platform == "darwin" else "hf_login.sh")
+    sh.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+    sh.chmod(0o755)
+    import shutil
+    if sys.platform == "darwin":
+        intentos = [["open", "-a", "Terminal", str(sh)]]
+    else:
+        intentos = [[t, "-e", str(sh)] for t in ("x-terminal-emulator", "konsole", "xfce4-terminal", "xterm")
+                    if shutil.which(t)]
+        if shutil.which("gnome-terminal"):
+            intentos.insert(0, ["gnome-terminal", "--", str(sh)])
+    for orden in intentos:
+        try:
+            subprocess.Popen(orden)
+            return None
+        except OSError:
+            continue
+    return str(sh)
+
+
+def audio_prueba_muscriptor(ruta, segundos=10.0):
+    """A short guitar-like clip (C, G, A minor and F, strummed, with harmonics) to check that MuScriptor runs."""
+    import numpy as np, soundfile as sf
+    sr = 44100
+    y = np.zeros(int(sr * segundos))
+    acordes = [[48, 52, 55, 60, 64], [43, 47, 50, 55, 59], [45, 52, 57, 60, 64], [41, 48, 53, 57, 60]]
+    paso = segundos / 8
+    for k in range(8):
+        for j, p in enumerate(acordes[(k // 2) % 4]):
+            t0 = int(sr * (k * paso + 0.012 * j))
+            n = int(sr * paso) - int(0.012 * j * sr)
+            tt = np.arange(n) / sr
+            f = 440.0 * 2 ** ((p - 69) / 12)
+            nota = sum(np.sin(2 * np.pi * f * h * tt) / h ** 1.5 for h in range(1, 7)) * np.exp(-3.0 * tt)
+            y[t0:t0 + n] += 0.12 * nota[:len(y) - t0]
+    sf.write(str(ruta), np.stack([y, y], axis=1).astype(np.float32), sr)
+
+
+def ejecutar_muscriptor(audio, salida):
+    """Runs MuScriptor on an audio file into a JSON file. Returns (ok, its last lines, closed by Hugging Face?)."""
+    import subprocess
+    uvx = orden_uvx()
+    if uvx is None:
+        return False, T("no se encuentra uv (lo instala auto-cdlc): vuelve a ejecutar install",
+                        "uv not found (auto-cdlc installs it): run install again"), False
+    orden = uvx + ["--from", f"muscriptor=={MUSC_VERSION}", "muscriptor", "transcribe", str(audio), "--model",
+                   MUSC_MODELO, "--device", "cpu", "--format", "json", "--output", str(salida)]
+    r = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    txt = (r.stderr or "") + (r.stdout or "")
+    ultimas = " | ".join(l.strip() for l in txt.strip().splitlines()[-3:] if l.strip())[-500:]
+    cerrado = any(w in txt.lower() for w in ("401 client error", "403 client error", "gatedrepoerror",
+                                             "gated repo", "access to model", "not logged in", "token"))
+    return r.returncode == 0 and Path(salida).exists(), ultimas, cerrado
+
+
+def probar_muscriptor():
+    """The wizard's last step: MuScriptor on a 10-second clip (the first time it also downloads its environment and
+    weights, several minutes). Returns (ok, message); when ok, writes MUSC_LISTO."""
+    import json, tempfile, time
+    with tempfile.TemporaryDirectory() as tmp:
+        audio, salida = Path(tmp) / "prueba.wav", Path(tmp) / "prueba.json"
+        try:
+            audio_prueba_muscriptor(audio)
+        except Exception as e:
+            return False, repr(e)[:300]
+        ok, ultimas, cerrado = ejecutar_muscriptor(audio, salida)
+        if ok:
+            try:
+                n = sum(1 for e in json.loads(salida.read_text(encoding="utf-8")) if e.get("type") == "start")
+            except Exception:
+                n = 0
+            (AQUI / MUSC_LISTO).parent.mkdir(exist_ok=True)
+            (AQUI / MUSC_LISTO).write_text(json.dumps({"version": MUSC_VERSION, "modelo": MUSC_MODELO, "notas": n,
+                                                       "fecha": time.strftime("%Y-%m-%d %H:%M")}), encoding="utf-8")
+            return True, T(f"MuScriptor funciona ({n} notas en la prueba).", f"MuScriptor works ({n} notes in the test).")
+    if cerrado:
+        return False, T("Hugging Face no deja bajar los pesos: revisa los pasos de arriba. ",
+                        "Hugging Face won't let the weights download: check the steps above. ") + ultimas
+    return False, T("MuScriptor falló: ", "MuScriptor failed: ") + ultimas
+
+
+def muscriptor_listo():
+    """True if the wizard's test passed with this MuScriptor version and model."""
+    import json
+    try:
+        d = json.loads((AQUI / MUSC_LISTO).read_text(encoding="utf-8"))
+        return d.get("version") == MUSC_VERSION and d.get("modelo") == MUSC_MODELO
+    except Exception:
+        return False
+
+
 def notas_muscriptor_cancion(ogg, cache):
     """MuScriptor's notes [(start, end, MIDI pitch, instrument)] of the song's audio, in its own time, run once with uv
     and kept in cache (with the audio's size and date: a new audio runs it again). Raises RuntimeError with what to do
@@ -5718,28 +5943,29 @@ def notas_muscriptor_cancion(ogg, cache):
         for intento in (1, 2):
             with tempfile.TemporaryDirectory() as tmp:
                 salida = Path(tmp) / "muscriptor.json"
-                orden = uvx + ["--from", f"muscriptor=={MUSC_VERSION}", "muscriptor", "transcribe", str(ogg), "--model",
-                               MUSC_MODELO, "--device", "cpu", "--format", "json", "--output", str(salida)]
-                r = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", errors="replace")
-                if r.returncode == 0 and salida.exists():
+                ok, ultimas, cerrado = ejecutar_muscriptor(ogg, salida)
+                if ok:
                     eventos = json.loads(salida.read_text(encoding="utf-8"))
                     break
-            txt = (r.stderr or "") + (r.stdout or "")
-            ultimas = " | ".join(l.strip() for l in txt.strip().splitlines()[-3:] if l.strip())[-500:]
-            cerrado = any(w in txt.lower() for w in ("401 client error", "403 client error", "gatedrepoerror",
-                                                     "gated repo", "access to model", "not logged in", "token"))
             if cerrado and intento == 1 and entrar_hugging_face():
                 continue
             if cerrado:
-                raise RuntimeError(T(f"Hugging Face no deja bajar los pesos: acepta la licencia en {MUSC_LICENCIA} y "
-                                     f"entra una vez con 'uvx --from huggingface_hub hf auth login' (o vuelve a "
-                                     f"regenerar la canción desde process.bat, que te lo pide). Mensaje: {ultimas}",
-                                     f"Hugging Face won't let the weights download: accept the licence at "
-                                     f"{MUSC_LICENCIA} and log in once with 'uvx --from huggingface_hub hf auth login' "
-                                     f"(or regenerate the song from process.bat, which asks for it). Message: {ultimas}"))
+                raise RuntimeError(T(f"Hugging Face no deja bajar los pesos de MuScriptor. Abre auto-cdlc > Ajustes > "
+                                     f"«Configurar MuScriptor…»: te dice qué falta y lo arregla paso a paso. "
+                                     f"Mensaje: {ultimas}",
+                                     f"Hugging Face won't let MuScriptor's weights download. Open auto-cdlc > "
+                                     f"Settings > 'Set up MuScriptor…': it tells you what's missing and fixes it step "
+                                     f"by step. Message: {ultimas}"))
             raise RuntimeError(T(f"MuScriptor falló: {ultimas}", f"MuScriptor failed: {ultimas}"))
         cache.write_text(json.dumps({"version": MUSC_VERSION, "modelo": MUSC_MODELO, "huella": huella,
                                      "eventos": eventos}, ensure_ascii=False), encoding="utf-8")
+        if not muscriptor_listo():           # it ran: it is set up (the wizard's test would pass too)
+            try:
+                (AQUI / MUSC_LISTO).parent.mkdir(exist_ok=True)
+                (AQUI / MUSC_LISTO).write_text(json.dumps({"version": MUSC_VERSION, "modelo": MUSC_MODELO,
+                                                           "notas": len(eventos), "fecha": "cancion"}), encoding="utf-8")
+            except OSError:
+                pass
     inicios, notas = {}, []
     for e in eventos:
         if e.get("type") == "start":
@@ -7956,11 +8182,19 @@ def planificar(archivos, salida, forzar, preguntar):
         + (T("completa (MDX y Demucs)", "full (MDX and Demucs)") if SEPARACION_AUTO
            else "Demucs" if MODELO_BAJO == MODELOS_SEPARACION["demucs"] else T("rápida (solo MDX)", "fast (MDX only)")))
     if GUITARRA_ACOMP == "muscriptor":
-        log(T("Guitarra de MuScriptor (experimental): sí, unos 15 minutos más por canción en la CPU",
-              "MuScriptor guitar (experimental): yes, about 15 minutes more per song on the CPU"))
+        log(T("Se genera: bajo + guitarra de MuScriptor (experimental, camino Rítmica; unos 15 minutos más por canción "
+              "en la CPU)", "Makes: bass + MuScriptor guitar (experimental, Rhythm path; about 15 minutes more per song "
+              "on the CPU)"))
+        if not muscriptor_listo():
+            log(T("  MuScriptor aún no está configurado: lo más fácil es auto-cdlc > Ajustes > «Configurar MuScriptor…» "
+                  "(si no, en la primera canción se te pide aquí).",
+                  "  MuScriptor isn't set up yet: the easiest way is auto-cdlc > Settings > 'Set up MuScriptor…' "
+                  "(otherwise the first song asks for it here)."))
     elif GUITARRA_ACOMP:
-        log(T("Guitarra de acompañamiento (experimental): sí, un minuto más por canción",
-              "Guitar accompaniment (experimental): yes, about a minute more per song"))
+        log(T("Se genera: bajo + guitarra de acompañamiento (experimental, camino Rítmica; un minuto más por canción)",
+              "Makes: bass + accompaniment guitar (experimental, Rhythm path; about a minute more per song)"))
+    else:
+        log(T("Se genera: solo bajo", "Makes: bass only"))
     if MARCA_FIABILIDAD:
         log(T("Marca de fiabilidad en el título del juego: sí (\"[?]\" media, \"[??]\" baja)",
               "Reliability tag in the game's title: yes (\"[?]\" medium, \"[??]\" low)"))
