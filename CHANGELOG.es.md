@@ -38,7 +38,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     MuScriptor (acordes con formas de verdad y notas sueltas digitadas en seis cuerdas) en lugar de los acordes de
     madmom. En el banco puntúa 49 frente a 28 del acompañamiento (43 frente a 16 en las canciones de validación), pero
     tarda unos 15 minutos más por canción en la CPU, y sus pesos son de uso no comercial: la primera vez, `process.bat`
-    pide aceptar su licencia en Hugging Face y entrar allí (el token se queda en tu PC). Apagada por defecto. Banco (solo
+    pide aceptar su licencia en Hugging Face y entrar allí (el token se queda en tu PC). Apagada por defecto. Más fácil de
+    seguir: dos notas punteadas a la vez se escriben como una nota suelta en lugar de un «acorde» de dos notas, las formas
+    de acorde muy cortas se unen a su vecina y ningún acorde pide una cejilla sobre una cuerda que suena más grave. Banco (solo
     desarrollo): `muscriptor --stage i8` comprueba, con las cachés, que lo que escribe el programa conserva lo que da
     MuScriptor.
   - Mantenimiento: un mensaje de ffmpeg con caracteres de la página de códigos de la consola de Windows (un nombre de

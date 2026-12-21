@@ -795,6 +795,24 @@ def prueba_guitarra_muscriptor():
         assert rr.returncode == 0 and list(destino.glob("*.psarc")) and not malas, texto[-1500:]
     regenerar(d, guitarra="no")
     assert c.modo_guitarra(d, NOMBRE) is None and not xml.exists()
+    # playability (21-12-2026): a barre can't skip a lower played string; two-note chords that are not fifths or
+    # octaves become single notes; a short one-strum shape joins a neighbour that holds its notes
+    assert not c.dedos_validos([3, -1, 0, 2, 3, 3], [4, -1, -1, 1, 4, 4])          # Cerca del mar's template 47
+    assert c.dedos_validos([1, 3, 3, 2, 1, 1], [1, 3, 4, 2, 1, 1])                   # F with its barre
+    assert c.dedos_posibles([3, -1, 0, 2, 3, 3], [4, -1, -1, 1, 4, 4]) == [2, -1, -1, 1, 3, 4]
+    assert c.dedos_posibles([3, 3, 0, 2, 3, 3], [4, 4, -1, 1, 4, 4]) is None         # five fretted notes, no barre
+    ab = [b + 0 for b in c.GUITARRA_ABIERTAS]
+    ev = [(0.0, [48, 52, 55], 0.4, True), (0.5, [55, 59], 0.1, True), (0.6, [52, 55], 0.1, True),
+          (0.7, [48, 55], 0.1, True), (0.8, [48, 52, 55], 0.1, True), (0.9, [55, 60, 64], 0.5, True)]
+    *_, cuenta0 = c.eventos_guitarra_muscriptor(ev, [0] * 6, 0.0, 3.0, tocable={})
+    pl, acs, notas_m, formas, anclas, cuenta = c.eventos_guitarra_muscriptor(ev, [0] * 6, 0.0, 3.0)
+    assert cuenta["dobles_a_nota"] == 2 and [n[0] for n in notas_m] == [0.5, 0.6], (cuenta, notas_m)   # B-G, E-G thirds
+    antes = c.eventos_guitarra_muscriptor(ev, [0] * 6, 0.0, 3.0, tocable={})[3]
+    assert len(antes) == 5 and cuenta0["unidas"] == 0, antes                  # C, G-B, E-G, C5, C (0.8 and 0.9 s)
+    # the C-G fifth at 0.7 s (one strum, 0.1 s, its pitch classes inside C) joins the C shape after it
+    assert cuenta["unidas"] == 1 and [f[1] for f in formas] == [0.0, 0.7], (cuenta, formas)
+    assert [(a[0], a[2]) for a in acs] == [(0.0, True), (0.7, True), (0.8, False), (0.9, False)], acs
+    assert all(c.dedos_validos(p[2], p[3]) for p in pl)
 
 
 def prueba_cdlc_pack_compila():

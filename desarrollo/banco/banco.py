@@ -5279,6 +5279,38 @@ def cmd_muscriptor_2c(a):
 # madmom on the mix (measured in the same command). Development decides; validation must agree (rule 6). It decides
 # only whether the option is offered as it is; it stays off by default either way (rule 2).
 I8_PUERTA = {"score_baja": 2.0, "ch_f_baja": 0.02}
+# Playability (21-12-2026, written before the data, after the user saw a real song's file: Cerca del mar, 349 hand
+# shapes in 3.5 minutes, median 0.16 s). The program now writes with auto_cdlc.MUSC_TOCABLE (two-note chords that are
+# not fifths or octaves as single notes; a one-strum hand shape shorter than 0.25 s joined to a neighbour that holds its
+# notes) and never a barre over a lower played string. The command also writes the part with those switches off
+# ("program, before") and counts, from the XML, hand shapes, those shorter than 0.25 s per minute, anchors per minute,
+# anchor jumps of 5 frets or more and impossible barres. Criterion: the program keeps I8_PUERTA against MuScriptor as it
+# is AND has at least 30 % fewer short hand shapes per minute than "program, before", with no impossible barre; in
+# development, and validation in the same direction (rule 6). If it fails, the switches go back off.
+I8_TOCABLE = {"cortas_s": 0.25, "menos_cortas": 0.30, "salto": 5}
+
+
+def tocabilidad_xml(ruta):
+    """Playability counts of a guitar XML (see I8_TOCABLE): minutes, hand shapes, short ones, anchors, jumps and
+    impossible barres."""
+    raiz = ET.parse(ruta).getroot()
+    nivel = _hijos(raiz, "levels")[0]
+    hs = [(float(h.get("startTime")), float(h.get("endTime"))) for h in _hijos(nivel, "handShapes")]
+    an = [int(a.get("fret")) for a in _hijos(nivel, "anchors")]
+    malas = 0
+    for c in _hijos(raiz, "chordTemplates"):
+        fr = [int(c.get(f"fret{i}", -1)) for i in range(6)]
+        fi = [int(c.get(f"finger{i}", -1)) for i in range(6)]
+        for d in {x for x in fi if x > 0}:
+            cs = [s for s in range(6) if fi[s] == d]
+            if len({fr[s] for s in cs}) > 1 or any(0 <= fr[s] < fr[cs[0]] for s in range(min(cs) + 1, max(cs))):
+                malas += 1
+                break
+    t0 = min([h[0] for h in hs] + [float(n.get("time")) for n in _hijos(nivel, "notes")] or [0.0])
+    t1 = max([h[1] for h in hs] + [float(n.get("time")) for n in _hijos(nivel, "notes")] or [0.0])
+    return {"min": max(t1 - t0, 1.0) / 60, "shapes": len(hs), "short": sum(1 for a, b in hs if b - a < I8_TOCABLE["cortas_s"]),
+            "anchors": len(an), "jumps": sum(1 for a, b in zip(an, an[1:]) if abs(a - b) >= I8_TOCABLE["salto"]),
+            "bad_barres": malas}
 
 
 def cmd_muscriptor_i8(a):
@@ -5291,8 +5323,9 @@ def cmd_muscriptor_i8(a):
     musc_dir = DATOS / "guitar" / f"muscriptor-{a.model}"
     mad_dir = DATOS / "guitar" / f"chords-{run.name}"
     tmp = Path(tempfile.mkdtemp(prefix="banco-i8-"))
-    filas = {"MuScriptor": [], "program": [], "madmom": []}
-    cuentas = {"acordes": 0, "notas": 0, "sin_forma": 0, "otros": 0}
+    filas = {"MuScriptor": [], "program": [], "program, before": [], "madmom": []}
+    toca = {"program": [], "program, before": []}
+    cuentas = {"acordes": 0, "notas": 0, "sin_forma": 0, "otros": 0, "dobles_a_nota": 0, "unidas": 0}
     saltadas = []
     refs = sorted(dir_refs().glob("*.json"))
     print(f"G4 I8: MuScriptor {a.model} as auto-cdlc writes it, grid and tuning of {run}; caches only", flush=True)
@@ -5323,12 +5356,16 @@ def cmd_muscriptor_i8(a):
             escribir_xml_acordes(ruta_m, eventos_en_rejilla(seg, beats), beats, beats[-1] + 2.0 if beats else 0.0)
             notas = notas_muscriptor(None, cache_m, a.model)
             ruta_p = tmp / f"{len(filas['madmom'])}-program.xml"
-            cuenta = c.escribir_xml_guitarra_muscriptor(xml, ruta_p, None, None,
-                                                        notas=[(t0 + pad, t1 + pad, p, i) for t0, t1, p, i in notas])
+            notas_p = [(t0 + pad, t1 + pad, p, i) for t0, t1, p, i in notas]
+            cuenta = c.escribir_xml_guitarra_muscriptor(xml, ruta_p, None, None, notas=notas_p)
+            ruta_a = tmp / f"{len(filas['madmom'])}-before.xml"
+            c.escribir_xml_guitarra_muscriptor(xml, ruta_a, None, None, notas=notas_p, tocable={})
             for k in cuentas:
                 cuentas[k] += cuenta.get(k, 0)
+            toca["program"].append(tocabilidad_xml(ruta_p))
+            toca["program, before"].append(tocabilidad_xml(ruta_a))
             partes = {"MuScriptor": guitarra_de_notas(notas), "program": leer_guitarra(ruta_p, pad),
-                      "madmom": leer_guitarra(ruta_m, 0.0)}
+                      "program, before": leer_guitarra(ruta_a, pad), "madmom": leer_guitarra(ruta_m, 0.0)}
             for v, est in partes.items():
                 est["beats"], est["compases"] = ga["beats"], ga["compases"]
                 m = medir_guitarra(ga, gn, est)
@@ -5367,12 +5404,30 @@ def cmd_muscriptor_i8(a):
     conserva = d_sc >= -I8_PUERTA["score_baja"] - 1e-9 and d_f >= -I8_PUERTA["ch_f_baja"] - 1e-9 and pasa_g4
     print(f"  program - MuScriptor as it is: score {d_sc:+.2f}, ch_f {d_f:+.4f}; PUERTA_G4_2C against madmom: "
           + ("passes" if pasa_g4 else "does not pass"))
+    suma = lambda v: {k: sum(x[k] for x in toca[v]) for k in toca[v][0]} if toca[v] else {}
+    tp, ta = suma("program"), suma("program, before")
+    pm = lambda s, k: round(s[k] / s["min"], 2) if s else None
+    print(f"  Playability (I8_TOCABLE), per minute of guitar part: {'':8} shapes  short<{I8_TOCABLE['cortas_s']}s  anchors  "
+          f"jumps>={I8_TOCABLE['salto']}  impossible barres")
+    for v, s in (("program", tp), ("program, before", ta)):
+        print(f"    {v:17} {pm(s, 'shapes'):>8} {pm(s, 'short'):>12} {pm(s, 'anchors'):>8} {pm(s, 'jumps'):>9} "
+              f"{s.get('bad_barres', 0):>8}")
+    menos = None if not ta or not ta["short"] else round(1 - pm(tp, "short") / pm(ta, "short"), 3)
+    tocable = bool(menos is not None and menos >= I8_TOCABLE["menos_cortas"] - 1e-9 and tp.get("bad_barres", 0) == 0)
+    print(f"  short shapes {('-' if menos is None else f'{-menos:+.0%}')} against before "
+          f"({cuentas['dobles_a_nota']} two-note chords written as a note, {cuentas['unidas']} short shapes joined); "
+          f"playability: " + ("better as written (30 %+ fewer short shapes, no impossible barre)" if tocable else
+                              "NOT as written"))
+    conserva = conserva and tocable
     print(f"  Written: {cuentas['acordes']} chords ({cuentas['otros']} runs of 'other' chords with their own pitches, "
           f"{cuentas['sin_forma']} runs left out with no shape), {cuentas['notas']} single notes")
-    print("  I8 in this set: " + ("KEEPS what MuScriptor gives (the option can be offered, off by default)" if conserva
-                                  else "DOES NOT keep it: look at what the writing loses before offering it"))
+    print("  I8 in this set: " + ("KEEPS what MuScriptor gives and is more playable (the switches stay on; the option "
+                                  "stays off by default)" if conserva else
+                                  "DOES NOT pass: look at what the writing loses (or turn MUSC_TOCABLE off) before "
+                                  "offering it"))
     out = {"run": str(run), "model": a.model, "d_score": d_sc, "d_ch_f": d_f, "passes_g4_2c": pasa_g4,
-           "keeps": conserva, "counts": cuentas, "skipped": len(saltadas),
+           "keeps": conserva, "counts": cuentas, "skipped": len(saltadas), "playable": tocable,
+           "playability": {"program": tp, "program, before": ta, "fewer_short": menos},
            "variants": {v: {"total": r["total"], "gate": r["gate"]} for v, r in res.items()}}
     if CONJUNTO != "dev":
         try:

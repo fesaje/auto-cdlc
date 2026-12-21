@@ -5635,6 +5635,18 @@ MUSC_VERSION = "0.4.0"
 MUSC_MODELO = "small"
 MUSC_JUNTAS_S = 0.04
 MUSC_SUENA_S = 2.0               # an event with no sustain rings until the next one, at most this long (the bench's)
+# Playability (21-12-2026, seen in the game file of a real song, Jorge Drexler - Cerca del mar: 349 hand shapes in 3.5
+# minutes, median 0.16 s, the hand moving at almost every one; MuScriptor hears two notes of a picked line as a two-note
+# chord). Measured on the bench with 'muscriptor --stage i8' (the same criterion as I8; see I8_TOCABLE in banco.py):
+#   dobles_a_nota  a two-note chord that is neither a fifth (or a fourth, its inversion) nor an octave is written as a
+#                  single note (the higher one,
+#                  usually the picked melody), not as a hand shape
+#   unir_s         a run of one chord event that rings less than this, next to a hand shape with no single note in
+#                  between, whose pitch classes are all in that shape's but one at most, becomes one more strum of that
+#                  shape (the one before; if not, the one after)
+# Also (a fix, not a choice): a barre can't hold strings with a played string at a lower fret between them
+# (dedos_posibles); such a chord gets one finger per fretted note, or no shape if that takes more than four.
+MUSC_TOCABLE = {"dobles_a_nota": True, "unir_s": 0.25}
 SUFIJO_MUSCRIPTOR = "muscriptor.json"
 MUSC_LICENCIA = f"https://huggingface.co/MuScriptor/muscriptor-{MUSC_MODELO}"
 INTERACTIVO = False              # main: True with a terminal and questions on (never from the interface)
@@ -5771,15 +5783,61 @@ def digitar_acorde(alturas, abiertas):
             out = [-1] * 6
             for s, f in zip(cuerdas, trastes):
                 out[s] = f
+            if dedos_posibles(out) is None:              # no hand can hold it
+                continue
             mejor = (coste, out)
     return None if mejor is None else mejor[1]
 
 
-def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin):
+def dedos_validos(trastes, dedos):
+    """False if one finger holds different frets, or holds strings of one fret with a played string at a lower fret
+    (or open) between them (a barre can't skip it)."""
+    if dedos is None:
+        return False
+    for d in {x for x in dedos if x > 0}:
+        cs = [s for s in range(6) if dedos[s] == d]
+        if len({trastes[s] for s in cs}) > 1:
+            return False
+        f = trastes[cs[0]]
+        if any(0 <= trastes[s] < f for s in range(min(cs) + 1, max(cs))):
+            return False
+    return True
+
+
+def dedos_posibles(trastes, dedos=None):
+    """The fingers given (or dedos_genericos') if a hand can do them; else one finger per fretted note, by fret and
+    then string; None if that takes more than four."""
+    dedos = dedos if dedos is not None else dedos_genericos(trastes)
+    if dedos is not None:
+        dedos = [-1 if f <= 0 else d for f, d in zip(trastes, dedos)]
+        if dedos_validos(trastes, dedos):
+            return dedos
+    pisadas = sorted((f, s) for s, f in enumerate(trastes) if f > 0)
+    if len(pisadas) > 4:
+        return None
+    out = [-1] * 6
+    for d, (f, s) in enumerate(pisadas, 1):
+        out[s] = d
+    return out
+
+
+def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin, tocable=None):
     """Chord templates, chords, single notes, hand shapes and anchors (rellenar_xml_guitarra's lists) from MuScriptor's
-    events between t_ini and t_fin (see above), and the counts."""
+    events between t_ini and t_fin (see above), and the counts. tocable: MUSC_TOCABLE's switches (the bench turns them
+    off to compare)."""
+    tocable = MUSC_TOCABLE if tocable is None else tocable
     abiertas = [b + o for b, o in zip(GUITARRA_ABIERTAS, offsets)]
     ev = [e for e in eventos if t_ini - 1e-3 <= e[0] < t_fin - 0.05]
+    dobles = 0
+    if tocable.get("dobles_a_nota"):
+        nuevos = []
+        for t, ps, sus, ac in ev:
+            if ac and len(ps) == 2 and (ps[1] - ps[0]) % 12 not in (0, 7, 5):
+                nuevos.append((t, [ps[1]], sus, False))
+                dobles += 1
+            else:
+                nuevos.append((t, ps, sus, ac))
+        ev = nuevos
     tramos = []                                   # [label (root, kind), [event indices]]
     for k, (t, ps, sus, ac) in enumerate(ev):
         e = etiqueta_acorde(ps) if ac else None
@@ -5790,23 +5848,60 @@ def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin):
             tramos[-1][1].append(k)
         else:
             tramos.append([clave, [k]])
+    unidas = 0
+    if tocable.get("unir_s"):
+        def suena(k):
+            sig = ev[k + 1][0] if k + 1 < len(ev) else t_fin
+            return min(max(ev[k][2], min(sig - ev[k][0], MUSC_SUENA_S)), sig - ev[k][0])
+        pcs = lambda k: {p % 12 for p in ev[k][1]}
+        i = 0
+        while i < len(tramos):
+            clave, ks = tramos[i]
+            if len(ks) == 1 and suena(ks[0]) < tocable["unir_s"]:
+                k = ks[0]
+                antes = tramos[i - 1] if i > 0 and tramos[i - 1][1][-1] == k - 1 else None
+                despues = tramos[i + 1] if i + 1 < len(tramos) and tramos[i + 1][1][0] == k + 1 else None
+                for vecino, delante in ((antes, False), (despues, True)):
+                    if vecino is not None and len(pcs(k) - pcs(vecino[1][0])) <= 1:
+                        if delante:
+                            vecino[1].insert(0, k)
+                        else:
+                            vecino[1].append(k)
+                        del tramos[i]
+                        unidas += 1
+                        break
+                else:
+                    i += 1
+                continue
+            i += 1
+        # neighbours that are now one chord again, back to back
+        juntos = []
+        for c, ks in tramos:
+            if juntos and juntos[-1][0] == c and juntos[-1][1][-1] == ks[0] - 1:
+                juntos[-1][1] += ks
+            else:
+                juntos.append([c, ks])
+        tramos = juntos
     elegidas = elegir_formas([c if c[1] in ("maj", "min", "5") else (c[0], "other") for c, _ in tramos], offsets)
     plantillas, ids = [], {}
     acordes, formas, anclas, notas_sueltas = [], [], [], []
-    cuenta = {"tramos": len(tramos), "sin_forma": 0, "abiertas": 0, "cejillas": 0, "quintas": 0, "otros": 0}
+    cuenta = {"tramos": len(tramos), "sin_forma": 0, "abiertas": 0, "cejillas": 0, "quintas": 0, "otros": 0,
+              "dobles_a_nota": dobles, "unidas": unidas}
     ocupado = []                                  # hand-shape spans, to keep anchors out of them
     for (clave, ks), forma in zip(tramos, elegidas):
         primero = ev[ks[0]]
+        if forma is not None and dedos_posibles(forma[0], forma[1]) is None:
+            forma = None
         if forma is not None:
             trastes, dedos, nombre, base = forma
+            dedos = dedos_posibles(trastes, dedos)
             mostrar = nombre_acorde_g(*clave) if clave[1] in ("maj", "min", "5") else ""
         else:
             trastes = digitar_acorde(primero[1], abiertas)
-            dedos = dedos_genericos(trastes) if trastes else None
+            dedos = dedos_posibles(trastes) if trastes else None
             if trastes is None or dedos is None:
                 cuenta["sin_forma"] += 1
                 continue
-            dedos = [-1 if f <= 0 else d for f, d in zip(trastes, dedos)]
             pisadas = [f for f in trastes if f > 0]
             nombre, base = "otro", (min(pisadas) if pisadas else 0)
             mostrar = ""
@@ -5854,7 +5949,7 @@ def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin):
     return plantillas, acordes, notas_xml, formas, anclas_u, cuenta
 
 
-def escribir_xml_guitarra_muscriptor(xml_bajo, ruta, carpeta, nombre, notas=None):
+def escribir_xml_guitarra_muscriptor(xml_bajo, ruta, carpeta, nombre, notas=None, tocable=None):
     """I8: writes the guitar from MuScriptor (Combo) from the song's bass XML and its mix (<name>.ogg, MuScriptor once,
     kept in muscriptor.json); notas: MuScriptor's notes already in the arrangement's time (the bench). Returns counts."""
     arbol, raiz, compases_t, dentro, offsets = base_xml_guitarra(xml_bajo)
@@ -5863,7 +5958,7 @@ def escribir_xml_guitarra_muscriptor(xml_bajo, ruta, carpeta, nombre, notas=None
     t_ini = dentro[0][0] if dentro else 0.0
     t_fin = dentro[-1][0] if dentro else float(raiz.findtext("songLength"))
     plantillas, acordes, notas_xml, formas, anclas, cuenta = eventos_guitarra_muscriptor(
-        eventos_de_muscriptor(notas), offsets, t_ini, t_fin)
+        eventos_de_muscriptor(notas), offsets, t_ini, t_fin, tocable)
     props = raiz.find("arrangementProperties")
     props.set("powerChords", str(int(cuenta["quintas"] > 0)))
     props.set("barreChords", str(int(cuenta["cejillas"] > 0)))

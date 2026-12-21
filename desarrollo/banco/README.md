@@ -295,7 +295,11 @@ fingered in the song's tuning, between the first phrase and END), from MuScripto
 arrangement time, against MuScriptor as it is and madmom on the mix. Criterion: score at most 2 points and `ch_f` at
 most 0.02 below MuScriptor as it is, and still passing `PUERTA_G4_2C` against madmom; development decides, validation
 must agree. It only says whether the option can be offered as it is: it stays off by default. JSON `g4_i8` in
-`datos/results/g4-i8.json`. Written above `I8_PUERTA` in `banco.py`.
+`datos/results/g4-i8.json`. Written above `I8_PUERTA` in `banco.py`. Since 21-12-2026 it also writes the part without
+the playability switches (`MUSC_TOCABLE`: two-note chords that are not fifths or octaves as single notes, very short
+one-strum hand shapes joined to a neighbour) and counts, per minute, hand shapes, those shorter than 0.25 s, anchors,
+anchor jumps of 5+ frets and impossible barres; the switches stay on only if they keep the I8 criterion and give 30 %+
+fewer short hand shapes (`I8_TOCABLE`).
 
 **Phase E1 (roadmap G5, 18-12-2026; rules, gate and winner written before the data, above `G1_PARAMS` in
 `auto_cdlc.py`; all off in the program).** Strong beats: the first beat of each bar and, in bars of an even number of 4
@@ -637,7 +641,12 @@ notas sueltas digitadas en la afinación de la canción, entre la primera frase 
 al tiempo del arreglo de la medida, frente a MuScriptor tal cual y madmom sobre la mezcla. Criterio: score como mucho 2
 puntos y `ch_f` como mucho 0,02 por debajo de MuScriptor tal cual, y seguir pasando `PUERTA_G4_2C` frente a madmom;
 decide desarrollo y validación tiene que coincidir. Solo dice si la opción se puede ofrecer tal cual: sigue apagada por
-defecto. JSON `g4_i8` en `datos/results/g4-i8.json`. Escrito encima de `I8_PUERTA` en `banco.py`.
+defecto. JSON `g4_i8` en `datos/results/g4-i8.json`. Escrito encima de `I8_PUERTA` en `banco.py`. Desde el 21-12-2026
+escribe también la guitarra sin los interruptores de tocabilidad (`MUSC_TOCABLE`: los «acordes» de dos notas que no son
+quintas ni octavas como notas sueltas, y las formas de un solo rasgueo muy cortas unidas a una vecina) y cuenta, por
+minuto, formas de mano, las de menos de 0,25 s, anclas, saltos de ancla de 5 trastes o más y cejillas imposibles; los
+interruptores se quedan encendidos solo si cumplen el criterio de I8 y dan un 30 % menos de formas cortas o más
+(`I8_TOCABLE`).
 
 **Fase E1 (roadmap G5, 18-12-2026; reglas, puerta y ganadora escritas antes de los datos, encima de `G1_PARAMS` en
 `auto_cdlc.py`; todo apagado en el programa).** Tiempos fuertes: el primero de cada compás y, en compases de un número par
