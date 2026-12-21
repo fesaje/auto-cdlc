@@ -449,8 +449,33 @@ It is an **accompaniment, not a transcription** of the song's guitar:
   too).
 - It takes about a minute more per song (madmom runs once and is kept in `acordes.json`, so later retouches take
   seconds). The report has a GUITAR ACCOMPANIMENT line.
-- To get past the game's 6-string tuner with a bass: play E, A, D and G at the 12th fret of each string, B at the
-  16th fret of the G string and the high E at its 21st fret.
+- The guitar is tuned like the bass: its four low strings go down as much as the bass's four, and its B and high E
+  go down as much as the bass's G string (the MuScriptor guitar too). The cents (Tuning Pitch) are the same:
+
+  | Bass (4 strings) | Guitar (6 strings) |
+  | --- | --- |
+  | E A D G (E standard) | E A D G B E (E standard) |
+  | Eb Ab Db Gb (Eb standard) | Eb Ab Db Gb Bb Eb (Eb standard) |
+  | D G C F (D standard) | D G C F A D (D standard) |
+  | C# F# B E (C# standard) | C# F# B E G# C# (C# standard) |
+  | C F Bb Eb (C standard) | C F Bb Eb G C (C standard) |
+  | B E A D (BEAD / B standard) | B E A D F# B (B standard) |
+  | D A D G (Drop D) | D A D G B E (Drop D) |
+  | C# G# C# F# (Drop C#) | C# G# C# F# A# D# (Drop C#) |
+  | C G C F (Drop C) | C G C F A D (Drop C) |
+  | B F# B E (Drop B) | B F# B E G# C# (Drop B) |
+
+- To get past the game's 6-string tuner with a bass, tune the bass for the song first; then the frets are the same in
+  every tuning, because each guitar string sounds one octave above its bass string:
+
+  | Guitar string | Play on the bass |
+  | --- | --- |
+  | 6th (lowest) | lowest string the song uses, 12th fret |
+  | 5th | next string, 12th fret |
+  | 4th | next string, 12th fret |
+  | 3rd | highest string the song uses (G; D in BEAD), 12th fret |
+  | 2nd (B) | that same highest string, 16th fret |
+  | 1st (high E) | that same highest string, 21st fret |
 
 It is experimental, and the opinions of guitarists who try it are very welcome: rate its guitar from 1 to 5 after
 playing it (key **p** in Songs, or after each song of the batch; see "Rating a song"), or tell us on the GitHub issues

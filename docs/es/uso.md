@@ -462,8 +462,34 @@ Es un **acompañamiento, no una transcripción** de la guitarra de la canción:
   all`).
 - Tarda alrededor de un minuto más por canción (madmom corre una vez y se guarda en `acordes.json`, así que los retoques
   siguientes tardan segundos). El informe tiene una línea GUITARRA DE ACOMPAÑAMIENTO.
-- Para pasar el afinador de 6 cuerdas del juego con un bajo: toca Mi, La, Re y Sol en el traste 12 de cada cuerda, el Si
-  en el traste 16 de la Sol y el Mi agudo en su traste 21.
+- La guitarra se afina como el bajo: sus cuatro cuerdas graves bajan lo mismo que las cuatro del bajo, y el Si y el Mi
+  agudo bajan lo mismo que la cuerda de Sol del bajo (también la guitarra de MuScriptor). Los cents (Tuning Pitch) son
+  los mismos:
+
+  | Bajo (4 cuerdas) | Guitarra (6 cuerdas) |
+  | --- | --- |
+  | E A D G (E estándar) | E A D G B E (E estándar) |
+  | Eb Ab Db Gb (Eb estándar) | Eb Ab Db Gb Bb Eb (Eb estándar) |
+  | D G C F (D estándar) | D G C F A D (D estándar) |
+  | C# F# B E (C# estándar) | C# F# B E G# C# (C# estándar) |
+  | C F Bb Eb (C estándar) | C F Bb Eb G C (C estándar) |
+  | B E A D (BEAD / B estándar) | B E A D F# B (B estándar) |
+  | D A D G (Drop D) | D A D G B E (Drop D) |
+  | C# G# C# F# (Drop C#) | C# G# C# F# A# D# (Drop C#) |
+  | C G C F (Drop C) | C G C F A D (Drop C) |
+  | B F# B E (Drop B) | B F# B E G# C# (Drop B) |
+
+- Para pasar el afinador de 6 cuerdas del juego con un bajo, afina antes el bajo para la canción; así los trastes son los
+  mismos en todas las afinaciones, porque cada cuerda de la guitarra suena una octava por encima de su cuerda del bajo:
+
+  | Cuerda de la guitarra | Qué tocar en el bajo |
+  | --- | --- |
+  | 6.ª (la más grave) | la cuerda más grave que usa la canción, traste 12 |
+  | 5.ª | la siguiente, traste 12 |
+  | 4.ª | la siguiente, traste 12 |
+  | 3.ª | la más aguda que usa la canción (Sol; Re en BEAD), traste 12 |
+  | 2.ª (Si) | esa misma cuerda aguda, traste 16 |
+  | 1.ª (Mi agudo) | esa misma cuerda aguda, traste 21 |
 
 Es experimental, y las opiniones de guitarristas que la prueben son muy bienvenidas: puntúa su guitarra de 1 a 5
 después de tocarla (tecla **p** en Canciones, o al acabar cada canción de la tanda; ver "Valorar una canción"), o
