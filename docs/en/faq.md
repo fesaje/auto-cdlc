@@ -156,7 +156,10 @@ transcription of the song's guitar: on the bench it gets the chord's root right 
 and fails on songs built on riffs and power chords. In the game its tone is called "Accompaniment (experimental)". Transcribing the real guitar (riffs, solos,
 power chords) is much harder than a bass line and waits for an open model that passes the bench. See *Guitar
 accompaniment* in the usage guide; guitarists' opinions are welcome (rate its guitar from 1 to 5 with key **p** in
-Songs).
+Songs). Since roadmap G4 there is also an experimental **MuScriptor guitar** (`guitar_accompaniment = muscriptor`): a
+model transcribes the guitar's chords and single notes; better than the accompaniment on the bench, but about 15
+minutes more per song on the CPU, and its weights are for non-commercial use (see *MuScriptor guitar* in the usage
+guide).
 
 ### Mac or Linux?
 No, Windows only for now: Rocksmith 2014, Wwise and the packaging tool are set up for Windows.

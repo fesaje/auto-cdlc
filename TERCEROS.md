@@ -39,6 +39,7 @@ licencias.
 |---|---|
 | [iminashi/tones](https://github.com/iminashi/tones) | Base de tonos oficiales de Rocksmith (la misma que usa DLC Builder) |
 | [LRCLIB](https://lrclib.net) | Letras sincronizadas. Las letras pertenecen a sus autores. |
+| [MuScriptor](https://huggingface.co/MuScriptor/muscriptor-small) (Kyutai x Mirelo), solo con `guitar_accompaniment = muscriptor` | Transcripción de la guitarra, con uv en su propio entorno. Código MIT; **pesos CC-BY-NC 4.0 (uso no comercial)**, se bajan de Hugging Face después de aceptar su licencia con tu cuenta |
 | iTunes Search API, Deezer API | Carátula, álbum y año |
 
 ## Lo instalas tú

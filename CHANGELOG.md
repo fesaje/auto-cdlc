@@ -32,6 +32,13 @@ files: code, configuration, README and installers.
     chords are notes of the chord (if so, arpeggios become hand shapes) and whether something that doesn't read the
     official chart tells when MuScriptor or madmom is right (if so, a selector between them), with the new gate (`ch_f`
     not below madmom's) written before the data.
+  - Guitar (experimental, roadmap G4): a second guitar option, `guitar_accompaniment = muscriptor` (also `--guitar
+    muscriptor`, the Guitar choice of the Batch tab, Settings and Retouch): the guitar transcribed by MuScriptor
+    (chords with real shapes and single notes fingered on six strings) instead of madmom's chords. On the bench it scores
+    49 against the accompaniment's 28 (43 against 16 on the validation songs), but it takes about 15 minutes more per
+    song on the CPU, and its weights are for non-commercial use: the first time, `process.bat` asks you to accept their
+    licence on Hugging Face and log in there (your token stays on your PC). Off by default. Bench (development only):
+    `muscriptor --stage i8` checks, from the caches, that what the program writes keeps what MuScriptor gives.
   - Maintenance: an ffmpeg message with characters from the Windows console's code page (an accented file name or
     tag) no longer breaks the thread that reads it (seen in the bench with `PYTHONUTF8=1`).
   - README: the reliability traffic light in "From mp3 to playing", how good the transcription is on the official

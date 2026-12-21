@@ -289,6 +289,14 @@ diagnostics, and a variant only for the one that passes:
    `--tables` also prints the per-song tables of MuScriptor and madmom. Everything written above `PUERTA_G4_2C` in
    `banco.py`. Nothing changes in the program.
 
+**G4, I8 (written before the data; CPU, caches only).** `muscriptor --stage i8 [--run 0.9.3-b2]` (`muscriptor_i8.bat`,
+minutes): MuScriptor's guitar as the program writes it with `--guitar muscriptor` (real chord shapes, single notes
+fingered in the song's tuning, between the first phrase and END), from MuScriptor's cache moved into the run's
+arrangement time, against MuScriptor as it is and madmom on the mix. Criterion: score at most 2 points and `ch_f` at
+most 0.02 below MuScriptor as it is, and still passing `PUERTA_G4_2C` against madmom; development decides, validation
+must agree. It only says whether the option can be offered as it is: it stays off by default. JSON `g4_i8` in
+`datos/results/g4-i8.json`. Written above `I8_PUERTA` in `banco.py`.
+
 **Phase E1 (roadmap G5, 18-12-2026; rules, gate and winner written before the data, above `G1_PARAMS` in
 `auto_cdlc.py`; all off in the program).** Strong beats: the first beat of each bar and, in bars of an even number of 4
 or more beats, the middle one; a half bar is a strong beat and the beats up to the next one.
@@ -622,6 +630,14 @@ Dos diagnósticos de la regla 5, y una variante solo para el que pase:
    ganadora de desarrollo. Bloque «G4 stage 2c», JSON `g4_stage2c` en `datos/results/g4-2c.json` (y `-validation.json`);
    `--tables` enseña también las tablas por canción de MuScriptor y madmom. Todo escrito encima de `PUERTA_G4_2C` en
    `banco.py`. No cambia nada en el programa.
+
+**G4, I8 (escrito antes de los datos; CPU, solo cachés).** `muscriptor --stage i8 [--run 0.9.3-b2]` (`muscriptor_i8.bat`,
+minutos): la guitarra de MuScriptor tal como la escribe el programa con `--guitar muscriptor` (formas de acorde de verdad,
+notas sueltas digitadas en la afinación de la canción, entre la primera frase y END), desde la caché de MuScriptor pasada
+al tiempo del arreglo de la medida, frente a MuScriptor tal cual y madmom sobre la mezcla. Criterio: score como mucho 2
+puntos y `ch_f` como mucho 0,02 por debajo de MuScriptor tal cual, y seguir pasando `PUERTA_G4_2C` frente a madmom;
+decide desarrollo y validación tiene que coincidir. Solo dice si la opción se puede ofrecer tal cual: sigue apagada por
+defecto. JSON `g4_i8` en `datos/results/g4-i8.json`. Escrito encima de `I8_PUERTA` en `banco.py`.
 
 **Fase E1 (roadmap G5, 18-12-2026; reglas, puerta y ganadora escritas antes de los datos, encima de `G1_PARAMS` en
 `auto_cdlc.py`; todo apagado en el programa).** Tiempos fuertes: el primero de cada compás y, en compases de un número par

@@ -104,7 +104,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `scroll_speed` | 0.5–5, or `auto 1.3` | How fast notes travel down the highway (see below). |
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Simplified second arrangement. Asked for each batch. |
 | `no_bass_version` | `yes` / `no` (`no`) | Also build a `.psarc` with the song without bass (see below). |
-| `guitar_accompaniment` | `yes` / `no` (`no`) | Experimental: a rhythm guitar part (chords of the mix, one strum per beat) in each song's `.psarc`, on the Rhythm path. Not a transcription of the song's guitar (see below). About a minute more per song. Also `--guitar accompaniment\|no`. |
+| `guitar_accompaniment` | `yes` / `no` / `muscriptor` (`no`) | Experimental: a rhythm guitar part (chords of the mix, one strum per beat) in each song's `.psarc`, on the Rhythm path. Not a transcription of the song's guitar (see below). About a minute more per song. `muscriptor`: the guitar transcribed by MuScriptor instead (about 15 minutes more per song; see below). Also `--guitar accompaniment\|muscriptor\|no`. |
 | `reliability_mark` | `yes` / `no` (`no`) | Tag in the game's title the songs whose tab may be unreliable: `Title [?]` (medium) or `Title [??]` (low); high reliability gets no tag. Their place in the game's alphabetical list doesn't change. Also `--reliability-mark yes\|no`, and per song with Retouch (see "The reliability traffic light"). |
 | `lyrics` | `yes` / `no` | On-screen lyrics from LRCLIB. |
 | `question_timeout` | seconds (60) | Time without an answer before starting with the defaults. |
@@ -457,6 +457,31 @@ playing it (key **p** in Songs, or after each song of the batch; see "Rating a s
 or the Reddit and CustomsForge posts. Once a song has it, it stays through other retouches (`--tone`, `--dd`…) and when the song is
 processed again with `--force`; `--guitar no` (or "no" in Retouch) removes it. `--guitar chords` is the old name and
 still works.
+
+### MuScriptor guitar (experimental, roadmap G4)
+
+With `guitar_accompaniment = muscriptor` (in **Settings**, the **Guitar** choice of the Batch tab, `--guitar
+muscriptor` for a batch, or `--regenerate "output\Artist - Title" --guitar muscriptor`; also **e**, Retouch), the
+guitar part is **transcribed by MuScriptor** (Kyutai and Mirelo) instead of madmom's chords: a model that listens to the
+mix and writes the notes it hears, with their instrument. Its guitar notes become the Combo arrangement: its chords
+with real shapes in the song's tuning (one hand shape per run of the same chord, a strum where MuScriptor hears one;
+chords that are not major, minor or a power chord keep their own notes), and its single notes fingered on the six
+strings by hand position, as the bass is.
+
+- On the bench (official guitar arrangements, 21-12-2026) it is clearly better than the accompaniment: guitar score 49
+  against 28 (43 against 16 on the validation songs), chord kind right on 60 % of the chord beats against 42 %, and it
+  plays single notes (F 0.34) where the accompaniment puts chords. Its weak point: on 1 beat in 4 of an official chord
+  it plays a single note or another root (the chord root right on 74 % against 82 %). It is still a model's
+  transcription, not checked by anyone.
+- **It is slow**: about 15 minutes for a 4-minute song on the CPU (it is kept in `muscriptor.json`, so later retouches
+  take seconds). It runs apart with uv (its own environment, downloaded the first time; nothing is added to the
+  install).
+- **Licence**: its code is MIT and its weights CC-BY-NC 4.0 (non-commercial use, like madmom's models). The first time,
+  `process.bat` explains it, opens the licence page at Hugging Face and runs Hugging Face's own login: you accept the
+  licence with your account and paste your token in Hugging Face's tool; it stays on your PC and auto-cdlc never sees
+  it. From the interface it can't ask: then the song goes on without guitar and the report says what to do.
+- In the game its tone is called **MuScriptor guitar (experimental)**. The report says how many chords and single
+  notes it wrote. `--guitar no` removes it; `--guitar accompaniment` goes back to madmom's chords.
 
 ### Guitar test part (roadmap G0, for testing)
 

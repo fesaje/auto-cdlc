@@ -433,7 +433,8 @@ AFINACIONES = [
 BEAD = "BEAD"
 CINCO_CUERDAS = False      # 5-string bass: BEAD whenever the song goes below E1, no retuning; config.txt: five_string
 VERSION_SIN_BAJO = False   # extra .psarc with the song without bass, to play along with it; config.txt: no_bass_version
-GUITARRA_ACOMP = False     # roadmap C1: guitar accompaniment (G1's chords) in each song's .psarc; config.txt: guitar_accompaniment
+GUITARRA_ACOMP = False     # roadmap C1: guitar accompaniment in each song's .psarc: False, "chords" (G1's chords) or
+                           # "muscriptor" (G4, I8); config.txt: guitar_accompaniment = no / yes / muscriptor
 MARCA_FIABILIDAD = False   # roadmap C3 (A16): medium/low reliability marked in the game's title; config.txt: reliability_mark
 SUFIJO_SIN_BAJO = "_nobass"   # its audio and project in the song's folder: <name>_nobass.ogg / .rs2dlc
 # Índice de púa (contraste agudo ataque/sostenido, dB). Umbral calibrado con canciones conocidas:
@@ -4850,6 +4851,8 @@ def nombre_tono_guitarra(modo):
     its key ("guitar"), the arrangement order, the DLC key and the .psarc name don't change."""
     if modo == "chords":
         return T("Acompañamiento (experimental)", "Accompaniment (experimental)")
+    if modo == "muscriptor":
+        return T("Guitarra MuScriptor (experimental)", "MuScriptor guitar (experimental)")
     return TONO_GUITARRA["Name"]
 
 
@@ -4876,9 +4879,11 @@ def poner_guitarra(proyecto_path, quitar=False, modo="test"):
         bajo = next(a["Fields"][0] for a in pr["Arrangements"] if a["Case"] == "Instrumental")
         if modo == "chords":
             cuenta = escribir_xml_guitarra_acordes(carpeta / bajo["XML"], xml_g, carpeta, nombre)
+        elif modo == "muscriptor":
+            cuenta = escribir_xml_guitarra_muscriptor(carpeta / bajo["XML"], xml_g, carpeta, nombre)
         else:
             cuenta = escribir_xml_guitarra_prueba(carpeta / bajo["XML"], xml_g)
-        if modo == "chords" or (carpeta / SUFIJO_ACORDES).exists():
+        if modo in ("chords", "muscriptor") or (carpeta / SUFIJO_ACORDES).exists():
             _anotar_modo_guitarra(carpeta, modo)
         s = zlib.crc32((pr["DLCKey"] + "guitarra").encode())
         _, pid = _ids(pr["DLCKey"] + "guitarra")
@@ -5587,12 +5592,13 @@ def guitarra_en_tanda(proyecto):
     song: if madmom fails, the song goes on without guitar. Returns the report line."""
     carpeta, nombre = proyecto.parent, proyecto.stem
     antes = modo_guitarra(carpeta, nombre)
-    modo = "chords" if GUITARRA_ACOMP else antes
+    modo = (GUITARRA_ACOMP if GUITARRA_ACOMP in ("chords", "muscriptor") else "chords") if GUITARRA_ACOMP else antes
     if not modo:
         DIAG["guitarra"] = None
         return T("no (actívala con guitar_accompaniment = yes en config.txt, o con --regenerate --guitar accompaniment)",
                  "no (turn it on with guitar_accompaniment = yes in config.txt, or --regenerate --guitar accompaniment)")
-    log(T("  Guitarra de acompañamiento (experimental)...", "  Guitar accompaniment (experimental)..."))
+    if modo != "muscriptor":
+        log(T("  Guitarra de acompañamiento (experimental)...", "  Guitar accompaniment (experimental)..."))
     try:
         with fase("guitarra"):
             cuenta = poner_guitarra(proyecto, modo=modo)
@@ -5603,8 +5609,280 @@ def guitarra_en_tanda(proyecto):
     DIAG["guitarra"] = {"modo": modo, **{k: v for k, v in (cuenta or {}).items() if isinstance(v, (int, float))}}
     if modo == "test":
         return T("guitarra de prueba (G0), de una tanda anterior", "test part (G0), from an earlier run")
+    if modo == "muscriptor":
+        return texto_guitarra_muscriptor(cuenta, con_nombre=False)
     return texto_guitarra_acordes(cuenta, con_nombre=False)
 
+
+# ---------------- guitar from MuScriptor (roadmap G4, I8, 21-12-2026) ----------------
+# An experimental option, off by default (guitar_accompaniment = muscriptor in config.txt, --guitar muscriptor for a
+# batch or with --regenerate): MuScriptor (Kyutai x Mirelo; code MIT, weights CC-BY-NC 4.0 on Hugging Face after
+# accepting their licence) transcribes the song's mix into notes; its guitar notes become the Combo arrangement. It runs
+# apart with uv's tool runner (its own pinned environment, downloaded the first time; the installer doesn't grow) on the
+# CPU, about 800 s for a 4-minute song, and is kept in muscriptor.json in the song's folder. On the bench (G4 stages 2
+# and 2c, 21-12-2026) it gave a guitar score of 49 against madmom's 28 (validation 43 against 16), chord kind 60 % and
+# single notes F 0.34; it doesn't win the stage-2 gate (ch_compat -7 points) but passes the I7 one (ch_f 0.546 against
+# 0.335). How it is written:
+#   - MuScriptor's notes with "guitar" (not "bass") in their instrument; notes starting within MUSC_JUNTAS_S are one
+#     event, a chord with 2+ pitches (as the bench reads it).
+#   - Chords: each run of chord events with the same root and kind (no single note in between) is one hand shape with
+#     a real shape (formas_posibles / elegir_formas, as the accompaniment), a strum at every event, from the first one
+#     to where the last one stops ringing; chords that are not major, minor or a fifth ("other": sus, octaves...) keep
+#     their own pitches, fingered within four frets (digitar_acorde).
+#   - Single notes: fingered on the 6 strings with the hand-position Viterbi of the bass (digitar_mano, B6), moved by
+#     octaves into the guitar's range, with an anchor wherever the hand moves (never inside a hand shape).
+MUSC_VERSION = "0.4.0"
+MUSC_MODELO = "small"
+MUSC_JUNTAS_S = 0.04
+MUSC_SUENA_S = 2.0               # an event with no sustain rings until the next one, at most this long (the bench's)
+SUFIJO_MUSCRIPTOR = "muscriptor.json"
+MUSC_LICENCIA = f"https://huggingface.co/MuScriptor/muscriptor-{MUSC_MODELO}"
+INTERACTIVO = False              # main: True with a terminal and questions on (never from the interface)
+
+
+def orden_uvx():
+    """The command that runs a tool with uv (uvx, or 'uv tool run'), or None."""
+    import shutil
+    for nombre in ("uvx", "uv"):
+        p = shutil.which(nombre)
+        if not p:
+            casa = Path.home() / ".local" / "bin" / (nombre + (".exe" if os.name == "nt" else ""))
+            p = str(casa) if casa.exists() else None
+        if p:
+            return [p] if nombre == "uvx" else [p, "tool", "run"]
+    return None
+
+
+def entrar_hugging_face():
+    """MuScriptor's weights need the user's yes to their licence and a Hugging Face login, once. Explains it, opens the
+    licence page and runs Hugging Face's own login (the token is typed there and stays on this PC; auto-cdlc never sees
+    it). Only with a terminal and questions on. Returns True if the login ran."""
+    import subprocess, webbrowser
+    uvx = orden_uvx()
+    if not INTERACTIVO or uvx is None:
+        return False
+    log(T(f"MuScriptor necesita, una vez: (1) aceptar la licencia de sus pesos (CC-BY-NC 4.0: uso no comercial) en\n"
+          f"  {MUSC_LICENCIA}\n  con tu cuenta de Hugging Face, y (2) entrar en Hugging Face en este PC (el token se "
+          f"escribe en la herramienta de Hugging Face y se queda en tu PC; auto-cdlc no lo ve).",
+          f"MuScriptor needs, once: (1) accepting its weights' licence (CC-BY-NC 4.0: non-commercial use) at\n"
+          f"  {MUSC_LICENCIA}\n  with your Hugging Face account, and (2) logging in to Hugging Face on this PC (the "
+          f"token is typed into Hugging Face's own tool and stays on your PC; auto-cdlc doesn't see it)."))
+    try:
+        webbrowser.open(MUSC_LICENCIA)
+    except Exception:
+        pass
+    try:
+        input(T("Cuando hayas aceptado la licencia, pulsa Intro para entrar en Hugging Face... ",
+                "Once you have accepted the licence, press Enter to log in to Hugging Face... "))
+    except EOFError:
+        return False
+    r = subprocess.run(uvx + ["--from", "huggingface_hub", "hf", "auth", "login"])
+    return r.returncode == 0
+
+
+def notas_muscriptor_cancion(ogg, cache):
+    """MuScriptor's notes [(start, end, MIDI pitch, instrument)] of the song's audio, in its own time, run once with uv
+    and kept in cache (with the audio's size and date: a new audio runs it again). Raises RuntimeError with what to do
+    when it can't run."""
+    import json, subprocess, tempfile
+    huella = [ogg.stat().st_size, int(ogg.stat().st_mtime)]
+    eventos = None
+    if cache.exists():
+        try:
+            d = json.loads(cache.read_text(encoding="utf-8"))
+            if d.get("huella") == huella and d.get("version") == MUSC_VERSION:
+                eventos = d["eventos"]
+        except Exception:
+            eventos = None
+    if eventos is None:
+        uvx = orden_uvx()
+        if uvx is None:
+            raise RuntimeError(T("no se encuentra uv (lo instala auto-cdlc): vuelve a ejecutar install",
+                                 "uv not found (auto-cdlc installs it): run install again"))
+        log(T("  MuScriptor (guitarra, CPU; unos 15 minutos con una canción de 4 minutos; la primera vez baja su "
+              "entorno y sus pesos)...",
+              "  MuScriptor (guitar, CPU; about 15 minutes for a 4-minute song; the first time it downloads its "
+              "environment and weights)..."))
+        for intento in (1, 2):
+            with tempfile.TemporaryDirectory() as tmp:
+                salida = Path(tmp) / "muscriptor.json"
+                orden = uvx + ["--from", f"muscriptor=={MUSC_VERSION}", "muscriptor", "transcribe", str(ogg), "--model",
+                               MUSC_MODELO, "--device", "cpu", "--format", "json", "--output", str(salida)]
+                r = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                if r.returncode == 0 and salida.exists():
+                    eventos = json.loads(salida.read_text(encoding="utf-8"))
+                    break
+            txt = (r.stderr or "") + (r.stdout or "")
+            ultimas = " | ".join(l.strip() for l in txt.strip().splitlines()[-3:] if l.strip())[-500:]
+            cerrado = any(w in txt.lower() for w in ("401 client error", "403 client error", "gatedrepoerror",
+                                                     "gated repo", "access to model", "not logged in", "token"))
+            if cerrado and intento == 1 and entrar_hugging_face():
+                continue
+            if cerrado:
+                raise RuntimeError(T(f"Hugging Face no deja bajar los pesos: acepta la licencia en {MUSC_LICENCIA} y "
+                                     f"entra una vez con 'uvx --from huggingface_hub hf auth login' (o vuelve a "
+                                     f"regenerar la canción desde process.bat, que te lo pide). Mensaje: {ultimas}",
+                                     f"Hugging Face won't let the weights download: accept the licence at "
+                                     f"{MUSC_LICENCIA} and log in once with 'uvx --from huggingface_hub hf auth login' "
+                                     f"(or regenerate the song from process.bat, which asks for it). Message: {ultimas}"))
+            raise RuntimeError(T(f"MuScriptor falló: {ultimas}", f"MuScriptor failed: {ultimas}"))
+        cache.write_text(json.dumps({"version": MUSC_VERSION, "modelo": MUSC_MODELO, "huella": huella,
+                                     "eventos": eventos}, ensure_ascii=False), encoding="utf-8")
+    inicios, notas = {}, []
+    for e in eventos:
+        if e.get("type") == "start":
+            inicios[e["index"]] = e
+        elif e.get("type") == "end" and e.get("start_event_index") in inicios:
+            st = inicios.pop(e["start_event_index"])
+            notas.append((float(st["start_time"]), float(e["end_time"]), int(st["pitch"]), str(st.get("instrument"))))
+    for st in inicios.values():
+        notas.append((float(st["start_time"]), float(st["start_time"]) + 0.5, int(st["pitch"]), str(st.get("instrument"))))
+    return sorted(notas)
+
+
+def eventos_de_muscriptor(notas):
+    """MuScriptor's guitar notes as events [(time, sorted pitches, sustain, is a chord)] (the bench's reading)."""
+    g = [n for n in notas if "guitar" in n[3].lower() and "bass" not in n[3].lower()]
+    eventos = []
+    for t0, t1, p, _ in sorted(g):
+        if eventos and t0 - eventos[-1][0] <= MUSC_JUNTAS_S:
+            t, ps, fin = eventos[-1]
+            eventos[-1] = (t, ps | {p}, max(fin, t1))
+        else:
+            eventos.append((t0, {p}, t1))
+    return [(t, sorted(ps), max(fin - t, 0.0), len(ps) > 1) for t, ps, fin in eventos]
+
+
+def digitar_acorde(alturas, abiertas):
+    """Frets [6] (-1 = not played) that sound these pitches, one per string, lower pitches on lower strings, the
+    fretted ones within four frets and up to fret 17; the most compact and lowest. None if they don't fit."""
+    import itertools
+    ps = sorted(set(alturas))[:6]
+    mejor = None
+    for cuerdas in itertools.combinations(range(6), len(ps)):
+        trastes = [p - abiertas[s] for p, s in zip(ps, cuerdas)]
+        if any(f < 0 or f > 17 for f in trastes):
+            continue
+        pisadas = [f for f in trastes if f > 0]
+        if pisadas and max(pisadas) - min(pisadas) > 3:
+            continue
+        coste = (max(pisadas) - min(pisadas) if pisadas else 0) + 0.2 * (min(pisadas) if pisadas else 0)
+        if mejor is None or coste < mejor[0]:
+            out = [-1] * 6
+            for s, f in zip(cuerdas, trastes):
+                out[s] = f
+            mejor = (coste, out)
+    return None if mejor is None else mejor[1]
+
+
+def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin):
+    """Chord templates, chords, single notes, hand shapes and anchors (rellenar_xml_guitarra's lists) from MuScriptor's
+    events between t_ini and t_fin (see above), and the counts."""
+    abiertas = [b + o for b, o in zip(GUITARRA_ABIERTAS, offsets)]
+    ev = [e for e in eventos if t_ini - 1e-3 <= e[0] < t_fin - 0.05]
+    tramos = []                                   # [label (root, kind), [event indices]]
+    for k, (t, ps, sus, ac) in enumerate(ev):
+        e = etiqueta_acorde(ps) if ac else None
+        if e is None:
+            continue
+        clave = e[:2]
+        if tramos and tramos[-1][0] == clave and tramos[-1][1][-1] == k - 1:
+            tramos[-1][1].append(k)
+        else:
+            tramos.append([clave, [k]])
+    elegidas = elegir_formas([c if c[1] in ("maj", "min", "5") else (c[0], "other") for c, _ in tramos], offsets)
+    plantillas, ids = [], {}
+    acordes, formas, anclas, notas_sueltas = [], [], [], []
+    cuenta = {"tramos": len(tramos), "sin_forma": 0, "abiertas": 0, "cejillas": 0, "quintas": 0, "otros": 0}
+    ocupado = []                                  # hand-shape spans, to keep anchors out of them
+    for (clave, ks), forma in zip(tramos, elegidas):
+        primero = ev[ks[0]]
+        if forma is not None:
+            trastes, dedos, nombre, base = forma
+            mostrar = nombre_acorde_g(*clave) if clave[1] in ("maj", "min", "5") else ""
+        else:
+            trastes = digitar_acorde(primero[1], abiertas)
+            dedos = dedos_genericos(trastes) if trastes else None
+            if trastes is None or dedos is None:
+                cuenta["sin_forma"] += 1
+                continue
+            dedos = [-1 if f <= 0 else d for f, d in zip(trastes, dedos)]
+            pisadas = [f for f in trastes if f > 0]
+            nombre, base = "otro", (min(pisadas) if pisadas else 0)
+            mostrar = ""
+        cid = ids.setdefault((clave, tuple(trastes)), len(plantillas))
+        if cid == len(plantillas):
+            plantillas.append((mostrar, mostrar, list(trastes), list(dedos)))
+        cuenta["otros" if nombre == "otro" else "quintas" if clave[1] == "5" else
+               "abiertas" if nombre == "abierta" else "cejillas"] += 1
+        ult = ks[-1]
+        sig = ev[ult + 1][0] if ult + 1 < len(ev) else t_fin
+        fin = min(ev[ult][0] + max(ev[ult][2], min(sig - ev[ult][0], MUSC_SUENA_S)), sig, t_fin)
+        t0 = primero[0]
+        for k in ks:
+            acordes.append((ev[k][0], cid, k == ks[0]))
+        formas.append((cid, t0, max(fin, t0 + 0.05)))
+        ocupado.append((t0, fin))
+        anclas.append((t0, max(1, base)))
+    # single notes, moved into the guitar's range and fingered with the hand-position Viterbi (B6)
+    bajo, alto = abiertas[0], abiertas[5] + TRASTE_MAX
+    for k, (t, ps, sus, ac) in enumerate(ev):
+        if ac:
+            continue
+        p = ps[0]
+        while p < bajo:
+            p += 12
+        while p > alto:
+            p -= 12
+        notas_sueltas.append((-1 - k, t, p))
+    notas_xml = []
+    r = digitar_mano(notas_sueltas, abiertas[::-1]) if notas_sueltas else None
+    if r is not None:
+        tab, _, manos = r
+        notas_xml = [(t, 6 - cuerda_gp, traste) for _, t, _, cuerda_gp, traste in tab]   # GP string 1 = the highest
+        previa = None
+        for (t, _, _), h in zip(notas_xml, manos):
+            if h != previa and not any(a - 1e-4 < t < b + 1e-4 for a, b in ocupado):
+                anclas.append((t, h))
+                previa = h
+    cuenta.update(acordes=len(acordes), notas=len(notas_xml), plantillas=len(plantillas))
+    vistas, anclas_u = set(), []
+    for t, f in sorted(anclas):
+        if round(t, 3) not in vistas:
+            vistas.add(round(t, 3))
+            anclas_u.append((t, f))
+    return plantillas, acordes, notas_xml, formas, anclas_u, cuenta
+
+
+def escribir_xml_guitarra_muscriptor(xml_bajo, ruta, carpeta, nombre, notas=None):
+    """I8: writes the guitar from MuScriptor (Combo) from the song's bass XML and its mix (<name>.ogg, MuScriptor once,
+    kept in muscriptor.json); notas: MuScriptor's notes already in the arrangement's time (the bench). Returns counts."""
+    arbol, raiz, compases_t, dentro, offsets = base_xml_guitarra(xml_bajo)
+    if notas is None:
+        notas = notas_muscriptor_cancion(carpeta / f"{nombre}.ogg", carpeta / SUFIJO_MUSCRIPTOR)
+    t_ini = dentro[0][0] if dentro else 0.0
+    t_fin = dentro[-1][0] if dentro else float(raiz.findtext("songLength"))
+    plantillas, acordes, notas_xml, formas, anclas, cuenta = eventos_guitarra_muscriptor(
+        eventos_de_muscriptor(notas), offsets, t_ini, t_fin)
+    props = raiz.find("arrangementProperties")
+    props.set("powerChords", str(int(cuenta["quintas"] > 0)))
+    props.set("barreChords", str(int(cuenta["cejillas"] > 0)))
+    props.set("openChords", str(int(any(0 in p[2] for p in plantillas))))
+    props.set("doubleStops", "0")
+    rellenar_xml_guitarra(arbol, raiz, ruta, plantillas, acordes, notas_xml, formas, anclas)
+    return {**cuenta, "formas": len(formas), "compases": len(compases_t)}
+
+
+def texto_guitarra_muscriptor(c, con_nombre=True):
+    """One line for the report and the regeneration log."""
+    return T(("guitarra de MuScriptor " if con_nombre else "sí, de MuScriptor ") +
+             f"(experimental, camino Rítmica): {c['acordes']} acordes en {c['tramos']} formas ({c['abiertas']} "
+             f"abiertas, {c['cejillas']} con cejilla, {c['quintas']} quintas, {c['otros']} otras) y {c['notas']} notas "
+             f"sueltas; transcrita por un modelo, sin revisar; en el juego, tono «{nombre_tono_guitarra('muscriptor')}»",
+             ("MuScriptor guitar " if con_nombre else "yes, from MuScriptor ") +
+             f"(experimental, Rhythm path): {c['acordes']} chords in {c['tramos']} shapes ({c['abiertas']} open, "
+             f"{c['cejillas']} barre, {c['quintas']} fifths, {c['otros']} other) and {c['notas']} single notes; "
+             f"transcribed by a model, not checked; in the game, tone \"{nombre_tono_guitarra('muscriptor')}\"")
 
 # ---------------- no-bass version (roadmap A1) ----------------
 def es_proyecto_sin_bajo(ruta):
@@ -7582,7 +7860,10 @@ def planificar(archivos, salida, forzar, preguntar):
     log(T("Separación del bajo: ", "Bass separation: ")
         + (T("completa (MDX y Demucs)", "full (MDX and Demucs)") if SEPARACION_AUTO
            else "Demucs" if MODELO_BAJO == MODELOS_SEPARACION["demucs"] else T("rápida (solo MDX)", "fast (MDX only)")))
-    if GUITARRA_ACOMP:
+    if GUITARRA_ACOMP == "muscriptor":
+        log(T("Guitarra de MuScriptor (experimental): sí, unos 15 minutos más por canción en la CPU",
+              "MuScriptor guitar (experimental): yes, about 15 minutes more per song on the CPU"))
+    elif GUITARRA_ACOMP:
         log(T("Guitarra de acompañamiento (experimental): sí, un minuto más por canción",
               "Guitar accompaniment (experimental): yes, about a minute more per song"))
     if MARCA_FIABILIDAD:
@@ -8123,13 +8404,15 @@ def main():
                    help="note durations: each note up to the next (off) or cut where the bass loudness falls (on; see "
                         "durations in config.txt). With --regenerate it changes them without analysing again (songs "
                         "processed with 0.9.2 or later)")
-    g.add_argument("--guitar", choices=["accompaniment", "chords", "test", "no"],
+    g.add_argument("--guitar", choices=["accompaniment", "chords", "muscriptor", "test", "no"],
                    help="guitar accompaniment (experimental, roadmap C1): a rhythm guitar part (Combo, Rhythm path) in "
                         "the song's .psarc with the chords madmom hears in the mix, one strum per beat; not a "
                         "transcription of the song's guitar. For a batch: 'accompaniment' or 'no' (see "
                         "guitar_accompaniment in config.txt). With --regenerate: 'accompaniment' adds it, 'no' removes "
                         "it and 'test' puts the hand-made test part (roadmap G0). 'chords' is the old name of "
-                        "'accompaniment'")
+                        "'accompaniment'. 'muscriptor' (roadmap G4, I8): the guitar transcribed by MuScriptor instead "
+                        "(chords and single notes; about 15 minutes per song on the CPU; its weights need accepting their "
+                        "licence on Hugging Face and logging in once)")
     g.add_argument("--reliability-mark", choices=["yes", "no"],
                    help="tag the songs of medium or low reliability at the end of their title in the game: "
                         "'Title [?]' (medium) or 'Title [??]' (low); the alphabetical order doesn't change (see "
@@ -8153,6 +8436,8 @@ def main():
     ap.add_argument("--find-rocksmith", action="store_true",
                     help="look for Rocksmith installs on this PC and choose where the .psarc files go")
     a = ap.parse_args()
+    global INTERACTIVO
+    INTERACTIVO = not getattr(a, "sin_preguntas", False) and bool(sys.stdin and sys.stdin.isatty())
     if a.setup is not None:
         sys.exit(preparar_instalacion(a.setup))
     if a.find_rocksmith:
@@ -8186,7 +8471,8 @@ def main():
     CENTS_DISCO = si("album_cents")
     VERSION_SIN_BAJO = conf.get("no_bass_version", "no").strip().lower() not in no
     global GUITARRA_ACOMP
-    GUITARRA_ACOMP = conf.get("guitar_accompaniment", "no").strip().lower() not in no
+    _g = conf.get("guitar_accompaniment", "no").strip().lower()
+    GUITARRA_ACOMP = False if _g in no else ("muscriptor" if _g == "muscriptor" else "chords")
     global MARCA_FIABILIDAD
     MARCA_FIABILIDAD = conf.get("reliability_mark", "no").strip().lower() not in no
     global DIGITACION
@@ -8272,7 +8558,7 @@ def main():
                   "--guitar test only works with --regenerate (G0's test part)"))
             sys.exit(2)
         if a.guitar:
-            GUITARRA_ACOMP = a.guitar != "no"
+            GUITARRA_ACOMP = {"no": False, "muscriptor": "muscriptor"}.get(a.guitar, "chords")
         if a.reliability_mark:
             MARCA_FIABILIDAD = a.reliability_mark == "yes"
         if a.onset_detector:
@@ -9020,14 +9306,17 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
     if guitarra == "no" and modo_g:
         poner_guitarra(info["proyecto"], quitar=True)
         cambios.append(T("guitarra quitada", "guitar removed"))
-    elif guitarra == "chords" or (modo_g == "chords" and guitarra != "no" and guitarra != "test"):
+    elif guitarra in ("chords", "muscriptor") or (modo_g in ("chords", "muscriptor") and guitarra not in ("no", "test")):
+        modo_n = guitarra if guitarra in ("chords", "muscriptor") else modo_g
         try:
-            cuenta = poner_guitarra(info["proyecto"], modo="chords")
+            cuenta = poner_guitarra(info["proyecto"], modo=modo_n)
         except Exception as ex:
-            return [], T(f"no se pudo hacer la guitarra de acompañamiento: {ex}",
-                         f"couldn't make the guitar accompaniment: {ex}"), cambios
+            return [], T(f"no se pudo hacer la guitarra ({modo_n}): {ex}",
+                         f"couldn't make the guitar ({modo_n}): {ex}"), cambios
         if guitarra == "chords":
             cambios.append(texto_guitarra_acordes(cuenta))
+        elif guitarra == "muscriptor":
+            cambios.append(texto_guitarra_muscriptor(cuenta))
     elif guitarra == "test" or (modo_g == "test" and guitarra != "no"):
         cuenta = poner_guitarra(info["proyecto"])
         if guitarra == "test":

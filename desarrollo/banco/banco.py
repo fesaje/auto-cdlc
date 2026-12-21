@@ -4203,6 +4203,9 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "2c":
         a.label = a.label or "g4-2c"
         return cmd_muscriptor_2c(a)
+    if getattr(a, "stage", None) == "i8":
+        a.label = a.label or "g4-i8"
+        return cmd_muscriptor_i8(a)
     if getattr(a, "hybrid", False):
         a.label = a.label or "g4-hib"
         return cmd_muscriptor_hibrido(a)
@@ -5266,6 +5269,126 @@ def cmd_muscriptor_2c(a):
     print(f"-> {salida}")
 
 
+# ---- G4, I8 (21-12-2026; written before any data of it, after the user chose, from stage 2c's I7 data, to put
+# MuScriptor as it is into the program as an option that stays off). Before it is offered, the bench checks that what
+# the program writes (auto_cdlc.escribir_xml_guitarra_muscriptor: real chord shapes, single notes fingered in the song's
+# tuning, only between the first phrase and END) keeps what the bench measured for MuScriptor as it is. From the caches
+# only (MuScriptor's mix.json, moved by the run's lead-in silence into the arrangement's time; madmom's segments for the
+# gate), on the run's bass XML. Criterion, per set on the same songs: pooled score at most 2 points below MuScriptor as
+# it is, ch_f over the gate songs at most 0.02 below, and the program's version still passing PUERTA_G4_2C against
+# madmom on the mix (measured in the same command). Development decides; validation must agree (rule 6). It decides
+# only whether the option is offered as it is; it stays off by default either way (rule 2).
+I8_PUERTA = {"score_baja": 2.0, "ch_f_baja": 0.02}
+
+
+def cmd_muscriptor_i8(a):
+    """G4, I8: MuScriptor's guitar as auto-cdlc writes it, against MuScriptor as it is and madmom (see above)."""
+    import tempfile
+    c = auto_cdlc()
+    run = Path(a.run) if Path(a.run).is_dir() else DATOS / "outputs" / a.run
+    if not run.is_dir():
+        raise SystemExit(f"No bench run {a.run} (datos/outputs/<run>).")
+    musc_dir = DATOS / "guitar" / f"muscriptor-{a.model}"
+    mad_dir = DATOS / "guitar" / f"chords-{run.name}"
+    tmp = Path(tempfile.mkdtemp(prefix="banco-i8-"))
+    filas = {"MuScriptor": [], "program": [], "madmom": []}
+    cuentas = {"acordes": 0, "notas": 0, "sin_forma": 0, "otros": 0}
+    saltadas = []
+    refs = sorted(dir_refs().glob("*.json"))
+    print(f"G4 I8: MuScriptor {a.model} as auto-cdlc writes it, grid and tuning of {run}; caches only", flush=True)
+    try:
+        for r in refs:
+            ref = json.loads(r.read_text(encoding="utf-8"))
+            rg = referencias_guitarra(ref, a.ref)
+            if rg is None:
+                continue
+            nombre = nombre_archivo(ref["song"])
+            cache_m = musc_dir / nombre / "mix.json"
+            cache_d = mad_dir / nombre / "mix-cnn.json"
+            carpeta = buscar_carpeta(ref, run)
+            guardado = json.loads(cache_d.read_text(encoding="utf-8")) if cache_d.exists() else {}
+            if not (cache_m.exists() and carpeta is not None and guardado.get("fingerprint") == ref.get("fingerprint")
+                    and "segments" in guardado):
+                saltadas.append(ref["song"])
+                print(f"  skipped {ref['song']}: a cache or its folder in {run.name} is missing", flush=True)
+                continue
+            ga, gn, ta, tn = rg
+            refs_txt = ta if ta == tn else f"{ta[:3]}+{tn[:3]}"
+            _, xml, diag = carpeta_cancion(carpeta)
+            pad = silencio_inicial(carpeta, diag)
+            _, _, beats = leer_xml(xml, pad)
+            beats = [b for b in beats if b >= -0.5]
+            seg = [(x[0], x[1], tuple(x[2]) if x[2] else None) for x in guardado["segments"]]
+            ruta_m = tmp / f"{len(filas['madmom'])}-madmom.xml"
+            escribir_xml_acordes(ruta_m, eventos_en_rejilla(seg, beats), beats, beats[-1] + 2.0 if beats else 0.0)
+            notas = notas_muscriptor(None, cache_m, a.model)
+            ruta_p = tmp / f"{len(filas['madmom'])}-program.xml"
+            cuenta = c.escribir_xml_guitarra_muscriptor(xml, ruta_p, None, None,
+                                                        notas=[(t0 + pad, t1 + pad, p, i) for t0, t1, p, i in notas])
+            for k in cuentas:
+                cuentas[k] += cuenta.get(k, 0)
+            partes = {"MuScriptor": guitarra_de_notas(notas), "program": leer_guitarra(ruta_p, pad),
+                      "madmom": leer_guitarra(ruta_m, 0.0)}
+            for v, est in partes.items():
+                est["beats"], est["compases"] = ga["beats"], ga["compases"]
+                m = medir_guitarra(ga, gn, est)
+                filas[v].append({"song": ref["song"], "refs": refs_txt, "file": f"i8-{v}",
+                                 **{k: x for k, x in m.items() if not k.startswith("_")}})
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    if not filas["MuScriptor"]:
+        raise SystemExit("No song has the caches: run muscriptor.bat and modelos_guitarra.bat first.")
+    puerta = {f["song"] for f in filas["madmom"] if f["chord_beats"] and f["chord_beats"] >= 0.2 * f["beats"]}
+    res = {}
+    for v, fs in filas.items():
+        t = totales_guitarra(fs)
+        if v == "program" or a.tables:
+            tabla_guitarra(fs, t, f"I8: {v}")
+        res[v] = {"songs": fs, "total": t, "gate": resumen_g1(fs, puerta)}
+    base_sc, base_f = res["madmom"]["total"]["score"], res["madmom"]["gate"]["ch_f"]
+    print("\n" + "-" * 100 + f"\nG4 I8, written before the data: the program's version at most {I8_PUERTA['score_baja']} "
+          f"points of score and {I8_PUERTA['ch_f_baja']} of ch_f below MuScriptor as it is, and passing PUERTA_G4_2C "
+          f"against madmom (score {base_sc}, ch_f {base_f}, {len(puerta)} gate songs)")
+    print(f"{'variant':12} {'score':>6} {'mono F':>6} {'root':>6} {'compat':>6} {'type':>6} {'prec':>6} {'ch_f':>6} "
+          f"{'chords':>6} {'chg/bar':>11} {'strum/bar':>11}")
+    for v, r in res.items():
+        g = r["gate"]
+        rt = g["rhythm"]
+        q = lambda x: "-/-" if not x or x.get("median") is None else f"{x['median']}/{x['median_ref']}"
+        print(f"{v:12} {r['total']['score']!s:>6} {r['total'].get('mono_f')!s:>6} {g['ch_root']:6.3f} "
+              f"{g['ch_compat']:6.3f} {g['ch_type']:6.3f} {g['ch_prec']:6.3f} {g['ch_f']:6.3f} {g['est_chord_beats']:>6} "
+              f"{q(rt.get('chg_bar')):>11} {q(rt.get('strum_bar')):>11}")
+    p, m = res["program"], res["MuScriptor"]
+    d_sc = round(p["total"]["score"] - m["total"]["score"], 2)
+    d_f = round(p["gate"]["ch_f"] - m["gate"]["ch_f"], 4)
+    pasa_g4 = bool((p["total"]["score"] - base_sc >= PUERTA_G4_2C["score"] - 1e-9
+                    or (p["total"].get("mono_f") or 0) >= PUERTA_G4_2C["mono_f"] - 1e-9)
+                   and p["gate"]["ch_f"] >= base_f - PUERTA_G4_2C["ch_f_baja"] - 1e-9)
+    conserva = d_sc >= -I8_PUERTA["score_baja"] - 1e-9 and d_f >= -I8_PUERTA["ch_f_baja"] - 1e-9 and pasa_g4
+    print(f"  program - MuScriptor as it is: score {d_sc:+.2f}, ch_f {d_f:+.4f}; PUERTA_G4_2C against madmom: "
+          + ("passes" if pasa_g4 else "does not pass"))
+    print(f"  Written: {cuentas['acordes']} chords ({cuentas['otros']} runs of 'other' chords with their own pitches, "
+          f"{cuentas['sin_forma']} runs left out with no shape), {cuentas['notas']} single notes")
+    print("  I8 in this set: " + ("KEEPS what MuScriptor gives (the option can be offered, off by default)" if conserva
+                                  else "DOES NOT keep it: look at what the writing loses before offering it"))
+    out = {"run": str(run), "model": a.model, "d_score": d_sc, "d_ch_f": d_f, "passes_g4_2c": pasa_g4,
+           "keeps": conserva, "counts": cuentas, "skipped": len(saltadas),
+           "variants": {v: {"total": r["total"], "gate": r["gate"]} for v, r in res.items()}}
+    if CONJUNTO != "dev":
+        try:
+            dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["g4_i8"]["keeps"]
+        except Exception:
+            dev = None
+        out["dev_keeps"] = dev
+        print("  Development: " + ("keeps" if dev else "does not keep" if dev is False else "no result yet")
+              + " -> " + ("CONFIRMED in validation" if dev and conserva else "not confirmed"))
+    salida = ruta_resultado(a.label)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({"variants": {v: {"songs": r["songs"], "total": r["total"]} for v, r in res.items()},
+                                  "g4_i8": out}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"-> {salida}")
+
+
 def cmd_chords(a):
     """The chord baseline before G1 (no new transcription code): madmom's chord recognizer on the mix and on Demucs'
     'other' stem of each bench song, placed on the beat grid of a bench run (its bass XML: the beats auto-cdlc found),
@@ -5839,11 +5962,12 @@ def main():
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: diagnostics I1 "
-                   "and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches only; --stage 2c "
-                   "alone implies --hybrid")
-    s.add_argument("--tables", action="store_true", help="with --stage 2c: also the per-song tables of MuScriptor and "
-                   "madmom as they are")
+    s.add_argument("--stage", choices=["2b", "2c", "i8"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+                   "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
+                   "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
+                   "muscriptor) against MuScriptor as it is, from the caches (label g4-i8)")
+    s.add_argument("--tables", action="store_true", help="with --stage 2c or i8: also the per-song tables of MuScriptor "
+                   "and madmom as they are")
     s = sub.add_parser("basicpitch", help="B5 (phase B1): rule 5's diagnostic of Basic Pitch on the bass stems a run kept: "
                                           "alone, as support for our notes, for their pitch, for the notes we miss")
     s.add_argument("output", nargs="?", help="a bench run with saved stems (default: the latest)")

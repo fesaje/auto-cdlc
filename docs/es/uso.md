@@ -107,7 +107,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `scroll_speed` | 0.5–5, o `auto 1.3` | Velocidad de las notas por el mástil (ver abajo). |
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Segundo arreglo simplificado. Se pregunta en cada tanda. |
 | `no_bass_version` | `yes` / `no` (`no`) | Crear también un `.psarc` con la canción sin bajo (ver abajo). |
-| `guitar_accompaniment` | `yes` / `no` (`no`) | Experimental: una guitarra rítmica (acordes de la mezcla, un rasgueo por tiempo) en el `.psarc` de cada canción, en el camino Rítmica. No es una transcripción de la guitarra de la canción (ver abajo). Un minuto más por canción. También `--guitar accompaniment\|no`. |
+| `guitar_accompaniment` | `yes` / `no` / `muscriptor` (`no`) | Experimental: una guitarra rítmica (acordes de la mezcla, un rasgueo por tiempo) en el `.psarc` de cada canción, en el camino Rítmica. No es una transcripción de la guitarra de la canción (ver abajo). Un minuto más por canción. `muscriptor`: en su lugar, la guitarra transcrita por MuScriptor (unos 15 minutos más por canción; ver abajo). También `--guitar accompaniment\|muscriptor\|no`. |
 | `reliability_mark` | `yes` / `no` (`no`) | Marcar en el título del juego las canciones cuya tablatura puede no ser fiable: `Título [?]` (media) o `Título [??]` (baja); la fiabilidad alta no lleva marca. No cambian de sitio en la lista alfabética del juego. También `--reliability-mark yes\|no`, y por canción con Retocar (ver "El semáforo de fiabilidad"). |
 | `lyrics` | `yes` / `no` | Letra en pantalla desde LRCLIB. |
 | `question_timeout` | segundos (60) | Tiempo sin respuesta antes de arrancar con los valores por defecto. |
@@ -470,6 +470,32 @@ después de tocarla (tecla **p** en Canciones, o al acabar cada canción de la t
 cuéntanoslo en las issues de GitHub o en los posts de Reddit y CustomsForge. Cuando una canción la tiene, se queda al retocarla con otras opciones (`--tone`,
 `--dd`…) y al volver a procesarla con `--force`; `--guitar no` (o "no" en Retocar) la quita. `--guitar chords` es el
 nombre antiguo y sigue valiendo.
+
+### Guitarra de MuScriptor (experimental, roadmap G4)
+
+Con `guitar_accompaniment = muscriptor` (en **Ajustes**, en la opción **Guitarra** de la pestaña Tanda, con `--guitar
+muscriptor` para una tanda o con `--regenerate "output\Artista - Título" --guitar muscriptor`; también con **e**,
+Retocar), la guitarra la **transcribe MuScriptor** (Kyutai y Mirelo) en lugar de los acordes de madmom: un modelo que
+escucha la mezcla y escribe las notas que oye, con su instrumento. Sus notas de guitarra pasan al arreglo Combo: sus
+acordes con formas de verdad en la afinación de la canción (una forma de mano por cada tramo del mismo acorde, un
+rasgueo donde MuScriptor oye uno; los acordes que no son mayores, menores ni quintas conservan sus notas) y sus notas
+sueltas digitadas en las seis cuerdas por posición de la mano, como el bajo.
+
+- En el banco (arreglos de guitarra oficiales, 21-12-2026) es claramente mejor que el acompañamiento: puntuación de
+  guitarra 49 frente a 28 (43 frente a 16 en las canciones de validación), tipo de acorde bien en el 60 % de los pulsos
+  de acorde frente al 42 %, y toca notas sueltas (F 0,34) donde el acompañamiento pone acordes. Su punto débil: en 1 de
+  cada 4 pulsos de acorde oficial da una nota suelta u otra fundamental (fundamental bien en el 74 % frente al 82 %).
+  Sigue siendo la transcripción de un modelo, sin revisar.
+- **Es lenta**: unos 15 minutos con una canción de 4 minutos en la CPU (se guarda en `muscriptor.json`, así que los
+  retoques siguientes tardan segundos). Corre aparte con uv (su propio entorno, que se baja la primera vez; no añade
+  nada a la instalación).
+- **Licencia**: su código es MIT y sus pesos CC-BY-NC 4.0 (uso no comercial, como los modelos de madmom). La primera
+  vez, `process.bat` lo explica, abre la página de la licencia en Hugging Face y lanza el inicio de sesión de Hugging
+  Face: aceptas la licencia con tu cuenta y pegas tu token en la herramienta de Hugging Face; se queda en tu PC y
+  auto-cdlc no lo ve. Desde la interfaz no puede preguntar: entonces la canción sigue sin guitarra y el informe dice qué
+  hacer.
+- En el juego su tono se llama **Guitarra MuScriptor (experimental)**. El informe dice cuántos acordes y notas sueltas
+  escribió. `--guitar no` la quita; `--guitar accompaniment` vuelve a los acordes de madmom.
 
 ### Guitarra de prueba (roadmap G0, para probar)
 

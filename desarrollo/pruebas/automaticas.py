@@ -728,6 +728,75 @@ def prueba_etapa_2c_muscriptor():
                           (7, "root", {"notes_beat": 0}), (8, "silent", {})], hc) == [5]
 
 
+def prueba_guitarra_muscriptor():
+    """G4, I8: the guitar from MuScriptor (--guitar muscriptor) on the fixture, from a hand-made muscriptor.json (so
+    MuScriptor doesn't run): its chord runs become hand shapes that read as the chords asked for (an 'other' chord keeps
+    its own pitches), its single notes are fingered at their pitch on 6 strings, anchors stay out of hand shapes, DLC
+    Builder's guitar checks find nothing, regenerating keeps it and 'no' removes it; with cdlc-pack here, it compiles
+    with no ERROR or AVISO line."""
+    d = cancion_de_prueba()
+    ogg = d / f"{NOMBRE}.ogg"
+    raiz = ET.parse(d / f"{NOMBRE}_bass_RS2.xml").getroot()
+    beats = [float(e.get("time")) for e in raiz.find("ebeats")]
+    t0 = float(raiz.find("phraseIterations")[1].get("time"))
+    k0 = next(i for i, t in enumerate(beats) if t >= t0)
+    C, G = b.alturas_acorde((0, "maj", 0)), b.alturas_acorde((7, "maj", 7))
+    notas, plan = [], []
+    for j in range(8):                     # C on 4 beats, G on 2, a sus chord, then a single-note line
+        t = beats[k0 + j]
+        ps = C if j < 4 else G if j < 6 else [50, 57, 62, 67] if j == 6 else None
+        if ps:
+            notas += [(t, beats[k0 + j + 1] - 0.02, p) for p in ps]
+        else:
+            notas += [(t + q * 0.1, t + q * 0.1 + 0.09, p) for q, p in enumerate([45, 48, 52, 57, 64, 69])]
+    eventos, k = [], 0
+    for a, z, p in notas:
+        eventos += [{"type": "start", "index": k, "start_time": a, "pitch": p, "instrument": "clean_electric_guitar"},
+                    {"type": "end", "index": k + 1, "start_event_index": k, "end_time": z}]
+        k += 2
+    eventos += [{"type": "start", "index": k, "start_time": beats[k0], "pitch": 33, "instrument": "electric_bass"},
+                {"type": "end", "index": k + 1, "start_event_index": k, "end_time": beats[k0 + 4]}]
+    (d / c.SUFIJO_MUSCRIPTOR).write_text(json.dumps({"version": c.MUSC_VERSION, "modelo": c.MUSC_MODELO,
+                                                     "huella": [ogg.stat().st_size, int(ogg.stat().st_mtime)],
+                                                     "eventos": eventos}), encoding="utf-8")
+    hechos = regenerar(d, guitarra="muscriptor")
+    assert any("MuScriptor" in h for h in hechos), hechos
+    assert c.modo_guitarra(d, NOMBRE) == "muscriptor"
+    proyecto = d / f"{NOMBRE}.rs2dlc"
+    assert c.comprobar_guitarra(proyecto) == []
+    pr = json.loads(proyecto.read_text(encoding="utf-8"))
+    assert any(t["Name"] == c.nombre_tono_guitarra("muscriptor") for t in pr["Tones"])
+    xml = d / f"{NOMBRE}{c.SUFIJO_GUITARRA}"
+    g = b.leer_guitarra(xml, 0.0)
+    etiquetas = [b.etiqueta_acorde(f[2])[:2] for f in g["formas"]]
+    assert etiquetas[:2] == [(0, "maj"), (7, "maj")] and len(g["formas"]) == 3, etiquetas
+    assert sorted({p % 12 for p in g["formas"][2][2]}) == [2, 7, 9], g["formas"][2]     # D G A: its own pitches
+    sueltas = [ps[0] for t, ps, s, ac in g["eventos"] if not ac]
+    assert sueltas == [45, 48, 52, 57, 64, 69], sueltas
+    r = ET.parse(xml).getroot()
+    nivel = r.find("levels")[0]
+    assert all(0 <= int(n.get("string")) <= 5 for n in nivel.find("notes"))
+    # what the bench reads on the beats: C, C, C, C, G, G, the sus chord, single notes
+    lab = b.etiquetas_por_pulso(g, beats[k0:k0 + 9])
+    assert [x[:2] if b._es_acorde(x) else x for x in lab][:6] == [(0, "maj")] * 4 + [(7, "maj")] * 2, lab
+    assert lab[7] == "mono"
+    regenerar(d)                               # a regeneration keeps it, from the cache
+    assert c.modo_guitarra(d, NOMBRE) == "muscriptor" and xml.exists()
+    exe = os.environ.get("CDLC_PACK") or str(c.ruta_cdlc_pack())
+    if Path(exe).exists():
+        for o in (ogg, d / f"{NOMBRE}_preview.ogg"):
+            shutil.copy(o, o.with_suffix(".wem"))
+        destino = d.parent / "psarc"
+        destino.mkdir()
+        rr = subprocess.run([exe, str(proyecto), "--salida", str(destino)], capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", timeout=600)
+        texto = (rr.stdout or "") + (rr.stderr or "")
+        malas = [l for l in texto.splitlines() if l.startswith(("ERROR", "AVISO"))]
+        assert rr.returncode == 0 and list(destino.glob("*.psarc")) and not malas, texto[-1500:]
+    regenerar(d, guitarra="no")
+    assert c.modo_guitarra(d, NOMBRE) is None and not xml.exists()
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""

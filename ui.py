@@ -439,7 +439,9 @@ class Retocar(ModalScreen):
                           "canción; la primera vez tarda un minuto)",
                           "Guitar accompaniment (experimental: chords of the mix, not the song's guitar; the "
                           "first time takes a minute)"))
-            yield Select([(T("sí (camino Rítmica)", "yes (Rhythm path)"), "chords"), ("no", "no")]
+            yield Select([(T("sí (camino Rítmica)", "yes (Rhythm path)"), "chords"),
+                          (T("MuScriptor (transcrita; la primera vez unos 15 minutos)",
+                             "MuScriptor (transcribed; the first time about 15 minutes)"), "muscriptor"), ("no", "no")]
                          + ([(T("guitarra de prueba (G0)", "test part (G0)"), "test")] if g == "test" else []),
                          value=g or "no", id="guitarra", allow_blank=False)
             # roadmap C3: the reliability tag at the end of the title in the game
@@ -529,8 +531,11 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("scroll_speed", "text", None, ("Velocidad de scroll (número o 'auto 1.3')", "Scroll speed (number or 'auto 1.3')")),
     ("simple_arrangement", "select", list(SIMPLE), ("Arreglo simplificado", "Simplified arrangement")),
     ("no_bass_version", "bool", None, ("Versión sin bajo (otro .psarc)", "No-bass version (another .psarc)")),
-    ("guitar_accompaniment", "bool", None, ("Guitarra de acompañamiento (experimental, un minuto más por canción)",
-                                            "Guitar accompaniment (experimental, about a minute more per song)")),
+    ("guitar_accompaniment", "select", ["no", "yes", "muscriptor"],
+     ("Guitarra (experimental): yes = acompañamiento de madmom, un minuto más por canción; muscriptor = transcrita "
+      "por MuScriptor, unos 15 minutos más por canción",
+      "Guitar (experimental): yes = madmom's accompaniment, about a minute more per song; muscriptor = transcribed by "
+      "MuScriptor, about 15 minutes more per song")),
     ("reliability_mark", "bool", None, ("Marcar en el título del juego la fiabilidad media [?] o baja [??]",
                                         "Tag medium [?] or low [??] reliability in the game's title")),
     ("lyrics", "bool", None, ("Letra en pantalla", "On-screen lyrics")),
@@ -553,7 +558,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("send_results", "select", ["ask", "yes", "no"], ("Enviar resultados anónimos", "Send anonymous results")),
 ]
 SI = ("yes", "si", "sí", "true", "1", "on")
-NO_POR_DEFECTO = {"five_string", "no_bass_version", "guitar_accompaniment", "reliability_mark"}        # yes/no keys that are "no" when missing from config.txt
+NO_POR_DEFECTO = {"five_string", "no_bass_version", "reliability_mark"}        # yes/no keys that are "no" when missing from config.txt
 
 
 # ---------------------------------------------------------------- the app
@@ -708,12 +713,14 @@ class AutoCdlc(App):
                                 yield Input(id="t-dd")
                                 yield Label(T("[dim]0 = la canción empieza en el nivel más fácil[/dim]",
                                               "[dim]0 = the song starts at the easiest level[/dim]"))
-                                with Horizontal(classes="fila-switch"):      # roadmap C1
-                                    yield Switch(id="t-guitarra", value=False)
-                                    yield Label(T("Guitarra de acompañamiento [dim](experimental, un minuto más por "
-                                                  "canción)[/dim]",
-                                                  "Guitar accompaniment [dim](experimental, about a minute more per "
-                                                  "song)[/dim]"))
+                                yield Label(T("Guitarra (experimental)", "Guitar (experimental)"))   # C1, G4 I8
+                                yield Select([("no", "no"),
+                                              (T("acompañamiento (madmom, un minuto más por canción)",
+                                                 "accompaniment (madmom, about a minute more per song)"), "accompaniment"),
+                                              (T("MuScriptor (transcrita, unos 15 minutos más por canción)",
+                                                 "MuScriptor (transcribed, about 15 minutes more per song)"),
+                                               "muscriptor")],
+                                             id="t-guitarra", allow_blank=False, value="no")
                                 with Horizontal(classes="fila-switch"):
                                     yield Switch(id="t-enviar", value=True)
                                     yield Label(T("Enviar resultados anónimos", "Send anonymous results"))
@@ -758,8 +765,9 @@ class AutoCdlc(App):
             self._q("#t-simple", Select).value = s
         envio = c._traducir("send_results", self.conf.get("send_results", "ask"))[1].lower()
         self._q("#t-enviar", Switch).value = envio != "no"
-        self._q("#t-guitarra", Switch).value = c._traducir(
-            "guitar_accompaniment", self.conf.get("guitar_accompaniment", "no"))[1].strip().lower() in SI
+        _g = c._traducir("guitar_accompaniment", self.conf.get("guitar_accompaniment", "no"))[1].strip().lower()
+        self._q("#t-guitarra", Select).value = "muscriptor" if _g == "muscriptor" else (
+            "accompaniment" if _g in SI else "no")
         sep = self.conf.get("separation_model", "auto").strip().lower()
         if sep in ("auto", "mdx"):
             self._q("#t-sep", Select).value = sep
@@ -941,6 +949,8 @@ class AutoCdlc(App):
         if g:
             texto += (T("[b]Guitarra de acompañamiento[/b] (experimental, camino Rítmica)",
                         "[b]Guitar accompaniment[/b] (experimental, Rhythm path)") if g == "chords"
+                      else T("[b]Guitarra de MuScriptor[/b] (experimental, camino Rítmica)",
+                             "[b]MuScriptor guitar[/b] (experimental, Rhythm path)") if g == "muscriptor"
                       else T("[b]Guitarra de prueba[/b] (G0)", "[b]Guitar test part[/b] (G0)")) + "\n\n"
         val = f["info"].get("valoracion")              # roadmap C2
         texto += (T("[b]Valoración[/b]: ", "[b]Rating[/b]: ") + escape(c.texto_valoracion(val, con_envio=True))
@@ -1230,7 +1240,7 @@ class AutoCdlc(App):
     def separacion_cambiada(self):
         self.actualizar_resumen()
 
-    @on(Switch.Changed, "#t-guitarra")
+    @on(Select.Changed, "#t-guitarra")
     def guitarra_cambiada(self):
         self.actualizar_resumen()
 
@@ -1255,8 +1265,8 @@ class AutoCdlc(App):
             completa = self.separacion_completa()
             seg = (c.historial(self.salida, completa)[0] or (540.0 if completa else 270.0)) * len(marcadas)
             try:
-                if self._q("#t-guitarra", Switch).value:      # C1: madmom's chords, about a minute per song
-                    seg += 60.0 * len(marcadas)
+                g = self._q("#t-guitarra", Select).value      # C1: madmom, a minute; I8: MuScriptor, ~15 min
+                seg += {"accompaniment": 60.0, "muscriptor": 900.0}.get(g, 0.0) * len(marcadas)
             except Exception:
                 pass
             txt = T(f"Se van a procesar [b]{len(marcadas)}\u00a0[/b]" + ("canción" if len(marcadas) == 1 else "canciones"),
@@ -1372,7 +1382,7 @@ class AutoCdlc(App):
         orden += ["--send", "yes" if self._q("#t-enviar", Switch).value else "no"]
         self.envio_tanda = self._q("#t-enviar", Switch).value
         self.valorar_tanda = self._q("#t-valorar", Switch).value
-        orden += ["--guitar", "accompaniment" if self._q("#t-guitarra", Switch).value else "no"]
+        orden += ["--guitar", self._q("#t-guitarra", Select).value or "no"]
         if self._q("#t-sep", Select).value:
             orden += ["--separation", self._q("#t-sep", Select).value]
         if any(i["estado"] != "nueva" for i in marcadas):

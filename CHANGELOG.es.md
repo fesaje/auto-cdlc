@@ -33,6 +33,14 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     diagnósticos, si las notas sueltas de MuScriptor sobre acorde oficial son notas del acorde (si lo son, los arpegios
     pasan a formas de mano) y si algo que no lee el arreglo oficial dice cuándo acierta MuScriptor y cuándo madmom (si lo
     dice, un selector entre los dos), con la puerta nueva (`ch_f` no por debajo del de madmom) escrita antes de los datos.
+  - Guitarra (experimental, roadmap G4): una segunda opción de guitarra, `guitar_accompaniment = muscriptor` (también
+    `--guitar muscriptor`, la opción Guitarra de la pestaña Tanda, Ajustes y Retocar): la guitarra transcrita por
+    MuScriptor (acordes con formas de verdad y notas sueltas digitadas en seis cuerdas) en lugar de los acordes de
+    madmom. En el banco puntúa 49 frente a 28 del acompañamiento (43 frente a 16 en las canciones de validación), pero
+    tarda unos 15 minutos más por canción en la CPU, y sus pesos son de uso no comercial: la primera vez, `process.bat`
+    pide aceptar su licencia en Hugging Face y entrar allí (el token se queda en tu PC). Apagada por defecto. Banco (solo
+    desarrollo): `muscriptor --stage i8` comprueba, con las cachés, que lo que escribe el programa conserva lo que da
+    MuScriptor.
   - Mantenimiento: un mensaje de ffmpeg con caracteres de la página de códigos de la consola de Windows (un nombre de
     archivo o una etiqueta con acentos) ya no rompe el hilo que lo lee (visto en el banco con `PYTHONUTF8=1`).
   - README: el semáforo de fiabilidad en «Del mp3 a tocar», qué tal sale la transcripción con los arreglos oficiales

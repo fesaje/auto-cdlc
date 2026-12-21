@@ -158,7 +158,10 @@ acordes abiertos rasgueados y falla en las de riffs y quintas. En el juego su to
 (experimental)». Transcribir la
 guitarra de verdad (riffs, solos, quintas) es mucho más difícil que una línea de bajo y espera a un modelo abierto que
 pase el banco. Mira *Guitarra de acompañamiento* en la guía de uso; las opiniones de guitarristas son bienvenidas (puntúa su guitarra
-de 1 a 5 con la tecla **p** en Canciones).
+de 1 a 5 con la tecla **p** en Canciones). Desde el roadmap G4 hay también una **guitarra de MuScriptor** experimental
+(`guitar_accompaniment = muscriptor`): un modelo transcribe los acordes y las notas sueltas de la guitarra; mejor que el
+acompañamiento en el banco, pero unos 15 minutos más por canción en la CPU, y sus pesos son de uso no comercial (mira
+*Guitarra de MuScriptor* en la guía de uso).
 
 ### ¿Mac o Linux?
 No, de momento solo Windows: Rocksmith 2014, Wwise y la herramienta de empaquetado están montados para

@@ -38,6 +38,7 @@ The madmom build in `vendor/` is the original, adapted to work without compiling
 |---|---|
 | [iminashi/tones](https://github.com/iminashi/tones) | Database of official Rocksmith tones (the one DLC Builder uses) |
 | [LRCLIB](https://lrclib.net) | Synced lyrics. Lyrics belong to their authors. |
+| [MuScriptor](https://huggingface.co/MuScriptor/muscriptor-small) (Kyutai x Mirelo), only with `guitar_accompaniment = muscriptor` | Guitar transcription, run with uv in its own environment. Code MIT; **weights CC-BY-NC 4.0 (non-commercial)**, downloaded from Hugging Face after you accept their licence with your account |
 | iTunes Search API, Deezer API | Album art, album and year |
 
 ## You install these yourself
