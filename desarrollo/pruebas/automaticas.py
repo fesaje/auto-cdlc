@@ -647,6 +647,87 @@ def prueba_mezcla_muscriptor_madmom():
     assert d["fill_adds_on_no_official_chord"] == {"none": 1, "mono": 0}
 
 
+def prueba_etapa_2c_muscriptor():
+    """G4 stage 2c (bench): I1, I2, I3 and H-c as written above PUERTA_G4_2C in banco.py, on cases made by hand: where an
+    official beat's chord comes from (arpeggio shape, other shape, event) and which of MuScriptor's single notes are chord
+    tones; half bars; I3 turns a triad or a fifth played as 3+ single notes into a hand shape and leaves the rest; H-c puts
+    madmom's chord on the chosen beats and lets MuScriptor's chord ring on after them; the I2 labels, AUC, threshold and
+    chosen beats."""
+    C, G, Am, E = (0, "maj", 0), (7, "maj", 7), (9, "min", 9), (4, "maj", 4)
+    nada = {"formas": [], "beats": [], "compases": [], "cents": 0.0, "capo": 0, "afinacion": [0] * 6}
+    beats = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    oficial = {**nada, "beats": beats, "compases": [0.0, 4.0],
+               "formas": [(0.0, 2.0, b.alturas_acorde(C), False), (2.0, 3.0, b.alturas_acorde(Am), True)],
+               "eventos": [(0.0, b.alturas_acorde(C), 0.0, True), (3.0, b.alturas_acorde(G), 0.9, True),
+                           (4.0, [57], 0.9, False), (5.0, [60], 0.9, False)]}
+    org = b.origen_por_pulso(oficial, beats)
+    assert [e for e, _, _ in org] == b.etiquetas_por_pulso(oficial, beats)
+    assert [o for _, _, o in org] == ["shape", "shape", "arp", "event", "event", "event"], org
+    assert org[0][1] == {0, 4, 7} and org[4][1] == {9}
+    musc = {**nada, "eventos": [(0.0, [64], 0.9, False), (1.0, [65], 0.9, False), (2.0, [57], 0.9, False),
+                                (3.0, [59], 0.9, False), (4.0, [45], 0.9, False), (5.0, [62], 0.9, False)]}
+    d = b.diagnostico_i1(oficial, musc)
+    assert d == {"chord": {"arp": [1, 1, 1], "shape": [2, 2, 1], "event": [1, 1, 1]}, "mono": [2, 2, 1]}, d
+    s = b.suma_i1([d, d])
+    assert s["notes"] == 8 and s["chord_tones"] == 6 and s["share"] == 0.75 and not s["builds_I3"]
+    assert b.suma_i1([{"chord": {"arp": [1, 5, 4], "shape": [0, 0, 0], "event": [0, 0, 0]}, "mono": [0, 0, 0]}])[
+        "builds_I3"]                                       # 80 % is enough
+    # half bars: a 4/4 bar has two, a 3/4 bar one
+    assert b.medios_compases([0, 1, 2, 3, 4, 5, 6, 7], [0, 4]) == [(0, 2), (2, 4), (4, 7)]
+    assert b.medios_compases([0, 1, 2, 3, 4, 5, 6], [0, 3]) == [(0, 3), (3, 6)]
+    assert b.clases_triada({0, 4, 7}) == (0, "maj") and b.clases_triada({9, 4}) == (9, "5")
+    assert b.clases_triada({0, 4, 7, 9}) is None and b.clases_triada({0, 2}) is None
+    # I3: C E G in the first half bar -> a C shape; two notes, a fourth pitch class or a chord in it -> nothing
+    medios = [(0.0, 2.0), (2.0, 4.0), (4.0, 6.0), (6.0, 8.0), (8.0, 10.0)]
+    arp = {**nada, "eventos": [(0.2, [48], 0.3, False), (0.6, [52], 0.3, False), (1.0, [55], 0.3, False),
+                               (2.0, [48], 0.3, False), (2.5, [52], 0.3, False),
+                               (4.0, [48], 0.3, False), (4.5, [52], 0.3, False), (5.0, [55], 0.3, False),
+                               (5.5, [57], 0.3, False),
+                               (6.0, b.alturas_acorde(G), 0.3, True), (6.5, [55], 0.3, False), (7.0, [59], 0.3, False),
+                               (7.5, [62], 0.3, False),
+                               (8.0, [45], 0.3, False), (8.5, [52], 0.3, False), (9.0, [57], 0.3, False)]}
+    i3, n = b.arpegio_a_forma(arp, medios)
+    assert n == 2 and i3["eventos"] == arp["eventos"], n
+    assert [(f[0], f[1], f[2], f[3]) for f in i3["formas"]] == [(0.2, 2.0, [48, 52, 55], True),
+                                                              (8.0, 10.0, [45, 52, 57], True)]
+    assert [x[:2] if b._es_acorde(x) else x for x in b.etiquetas_por_pulso(i3, [0.0, 1.0, 2.0, 8.0, 9.0])] == \
+        [(0, "maj"), (0, "maj"), "mono", (9, "5")]
+    # H-c: a C ringing three beats, madmom's G on the middle one -> C, G, C (struck again); a beat with a single note and
+    # one inside a hand shape take madmom's chord too, and the shape is cut around it
+    rej = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    mad = [C, G, C, E, Am, Am]
+    est = {**nada, "eventos": [(0.0, b.alturas_acorde(C), 2.9, True), (3.0, [52], 0.9, False)],
+           "formas": [(4.0, 6.0, b.alturas_acorde(Am), True)]}
+    sel, n = b.selector_pulsos(est, rej, [1, 3, 4], mad)
+    assert n == 3
+    assert [x[:2] if b._es_acorde(x) else x for x in b.etiquetas_por_pulso(sel, rej)] == \
+        [(0, "maj"), (7, "maj"), (0, "maj"), (4, "maj"), (9, "min"), (9, "min")]
+    assert [f[:2] for f in sel["formas"]] == [(5.0, 6.0)]
+    assert b.selector_pulsos(est, rej, [], mad) == (est, 0)
+    # I2: groups and labels, then a measure that separates perfectly and its threshold
+    mus = [C, "mono", None, C, Am, None]
+    madmom = [G, C, C, C, Am, None]
+    ref = [C, None, C, C, Am, None]
+    assert b.grupos_desacuerdo(mus, madmom) == [(0, "root"), (1, "silent"), (2, "silent")]
+    m = [{"notes_beat": k, "_instrument": "Electric Guitar"} for k in range(6)]
+    assert [(i, g, y) for i, g, y, _ in b.filas_i2(rej, ref, mus, madmom, m)] == [(0, "root", 1), (1, "silent", 1),
+                                                                                  (2, "silent", 0)]
+    filas = [(k, "silent", 1, {"notes_beat": 3, "madmom_change": 0, "_instrument": "A"}) for k in range(60)] + \
+            [(k, "silent", 0, {"notes_beat": 0, "madmom_change": 0, "_instrument": "A"}) for k in range(60, 120)] + \
+            [(k, "root", 1, {"notes_beat": 1, "madmom_change": 0, "_instrument": "A"}) for k in range(120, 130)]
+    d2 = b.diagnostico_i2(filas)
+    assert d2["groups"]["silent"]["measures"]["notes_beat"]["auc"] == 1.0
+    assert d2["groups"]["root"]["measures"]["notes_beat"]["auc"] is None          # fewer than 50 of each
+    assert d2["groups"]["silent"]["measures"]["madmom_change"]["auc"] == 0.5
+    ch = d2["chosen"]
+    assert ch["measure"] == "notes_beat" and ch["group"] == "silent" and ch["direction"] == "below", ch
+    u = b.umbral_youden(filas, ch)
+    assert u == {"threshold": 1.5, "youden_j": 1.0}, u
+    hc = {**ch, **u}
+    assert b.elegidos_hc([(5, "silent", {"notes_beat": 0}), (6, "silent", {"notes_beat": 2}),
+                          (7, "root", {"notes_beat": 0}), (8, "silent", {})], hc) == [5]
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""

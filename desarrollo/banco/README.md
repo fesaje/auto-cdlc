@@ -265,6 +265,30 @@ Hugging Face login once if needed (the token stays on the PC) and runs developme
    JSON `g4_stage2b` in `datos/results/g4-hib.json` (and `-validation.json`). Rules written above `HIB_DECIDEN` in
    `banco.py`. Nothing changes in the program.
 
+**G4, stage 2c (written before the data; CPU, caches only).** `muscriptor --stage 2c [--run 0.9.3-b2]`
+(`muscriptor_2c.bat`, minutes; the same caches as stage 2b, a song missing one is left out and said). Two rule-5
+diagnostics, and a variant only for the one that passes:
+1. **I1**, MuScriptor's single notes on official chords: on the official chord beats of the gate songs where MuScriptor
+   holds a single note, the share of its notes there whose pitch class is in the official chord, split by what holds the
+   official beat (a hand shape written as arpeggio, another hand shape, a chord event). **≥ 80 % in development → I3 is
+   built**: in each half bar of our grid with no MuScriptor chord, 3+ single notes whose pitch classes are exactly a
+   triad or a root and its fifth get a hand shape of that chord (as the game draws an arpeggio), keeping their notes.
+   As data, the same on official single-note beats.
+2. **I2**, who is right where MuScriptor and madmom disagree on our grid (other roots; or MuScriptor a single note or
+   nothing against a chord of madmom): measures that don't read the official chart (MuScriptor's pitch classes inside
+   madmom's chord in the beat and in the half bar, MuScriptor's notes in the beat, length of madmom's segment, madmom
+   changing chord inside the beat, MuScriptor's instrument), AUC between "MuScriptor right" and "only madmom right"
+   (judged with the official chart on our beats, as `ch_compat`). **A measure with AUC ≥ 0.80 or ≤ 0.20 in development
+   → H-c is built**: on those beats, madmom's chord where the measure says so, with the Youden threshold of the
+   development beats, kept in the development result and used as it is in validation.
+3. Gate `PUERTA_G4_2C` (the user's decision I7): score +10 or single notes F ≥ 0.30 over madmom on the mix, and `ch_f`
+   pooled over the gate songs not below madmom's. Winner: the most `ch_f` of I3, H-c and I3+H-c built and passing
+   (within 0.5 points, the simplest). MuScriptor and madmom as they are only as data (they must give stage 2b). In
+   validation the development decisions are used as they are, only totals are shown, and it says whether the development
+   winner is confirmed. Block "G4 stage 2c", JSON `g4_stage2c` in `datos/results/g4-2c.json` (and `-validation.json`);
+   `--tables` also prints the per-song tables of MuScriptor and madmom. Everything written above `PUERTA_G4_2C` in
+   `banco.py`. Nothing changes in the program.
+
 **Phase E1 (roadmap G5, 18-12-2026; rules, gate and winner written before the data, above `G1_PARAMS` in
 `auto_cdlc.py`; all off in the program).** Strong beats: the first beat of each bar and, in bars of an even number of 4
 or more beats, the middle one; a half bar is a strong beat and the beats up to the next one.
@@ -573,6 +597,31 @@ salta y se dice.
    las que pasan (a menos de 0,5 puntos, la más simple: H-a, H-b, H-a+H-b); la validación la tiene que confirmar (la misma
    puerta). Bloque «G4 stage 2b», JSON `g4_stage2b` en `datos/results/g4-hib.json` (y `-validation.json`). Reglas escritas
    encima de `HIB_DECIDEN` en `banco.py`. No cambia nada en el programa.
+
+**G4, etapa 2c (escrita antes de los datos; CPU, solo cachés).** `muscriptor --stage 2c [--run 0.9.3-b2]`
+(`muscriptor_2c.bat`, minutos; las mismas cachés que la etapa 2b, una canción a la que le falte una se salta y se dice).
+Dos diagnósticos de la regla 5, y una variante solo para el que pase:
+1. **I1**, notas sueltas de MuScriptor sobre acorde oficial: en los pulsos con acorde oficial de las canciones de la puerta
+   donde MuScriptor da nota suelta, qué parte de sus notas ahí tiene una clase de nota del acorde oficial, repartido por lo
+   que sujeta el pulso oficial (forma de mano escrita como arpegio, otra forma de mano, acorde fuera de formas). **≥ 80 %
+   en desarrollo → se construye I3**: en cada medio compás de nuestra rejilla sin acorde de MuScriptor, 3 o más notas
+   sueltas cuyas clases de nota son justo una tríada o una fundamental con su quinta pasan a una forma de mano con ese
+   acorde (como dibuja el juego un arpegio) y conservan sus notas. Como dato, lo mismo en los pulsos oficiales de nota
+   suelta.
+2. **I2**, quién acierta donde MuScriptor y madmom no coinciden en nuestra rejilla (otra fundamental; o nota suelta o nada
+   de MuScriptor frente a un acorde de madmom): medidas que no leen el arreglo oficial (clases de nota de MuScriptor dentro
+   del acorde de madmom en el pulso y en el medio compás, notas de MuScriptor en el pulso, duración del segmento de madmom,
+   si madmom cambia de acorde dentro del pulso, instrumento de MuScriptor), AUC entre «acierta MuScriptor» y «acierta solo
+   madmom» (juzgado con el arreglo oficial en nuestros pulsos, como `ch_compat`). **Una medida con AUC ≥ 0,80 o ≤ 0,20 en
+   desarrollo → se construye H-c**: en esos pulsos, el acorde de madmom donde lo diga la medida, con el umbral de Youden de
+   los pulsos de desarrollo, guardado en el resultado de desarrollo y usado tal cual en validación.
+3. Puerta `PUERTA_G4_2C` (decisión I7 del usuario): score +10 o notas sueltas F ≥ 0,30 sobre madmom en la mezcla, y `ch_f`
+   sumado sobre las canciones de la puerta no por debajo del de madmom. Ganadora: la de más `ch_f` de I3, H-c e I3+H-c
+   construidas que pasen (a menos de 0,5 puntos, la más simple). MuScriptor y madmom tal cual solo como dato (deben dar la
+   etapa 2b). En validación se usan tal cual las decisiones de desarrollo, solo se ven totales y dice si confirma la
+   ganadora de desarrollo. Bloque «G4 stage 2c», JSON `g4_stage2c` en `datos/results/g4-2c.json` (y `-validation.json`);
+   `--tables` enseña también las tablas por canción de MuScriptor y madmom. Todo escrito encima de `PUERTA_G4_2C` en
+   `banco.py`. No cambia nada en el programa.
 
 **Fase E1 (roadmap G5, 18-12-2026; reglas, puerta y ganadora escritas antes de los datos, encima de `G1_PARAMS` en
 `auto_cdlc.py`; todo apagado en el programa).** Tiempos fuertes: el primero de cada compás y, en compases de un número par

@@ -27,7 +27,11 @@ files: code, configuration, README and installers.
     (`muscriptor.bat`): MuScriptor's guitar notes from the whole song, run apart with uvx on CPU, scored the same way.
     Stage 2b, `muscriptor --hybrid` (`muscriptor_hibrido.bat`, minutes, from what stages 1 and 2 kept): where
     MuScriptor loses chords against madmom, and MuScriptor + madmom mixed two ways (madmom's chord where MuScriptor is
-    silent, madmom's root where they differ, and both), with the decision written before the data.
+    silent, madmom's root where they differ, and both), with the decision written before the data. Stage 2c, `muscriptor --stage 2c`
+    (`muscriptor_2c.bat`, minutes, the same caches): two diagnostics, whether MuScriptor's single notes on official
+    chords are notes of the chord (if so, arpeggios become hand shapes) and whether something that doesn't read the
+    official chart tells when MuScriptor or madmom is right (if so, a selector between them), with the new gate (`ch_f`
+    not below madmom's) written before the data.
   - Maintenance: an ffmpeg message with characters from the Windows console's code page (an accented file name or
     tag) no longer breaks the thread that reads it (seen in the bench with `PYTHONUTF8=1`).
   - README: the reliability traffic light in "From mp3 to playing", how good the transcription is on the official

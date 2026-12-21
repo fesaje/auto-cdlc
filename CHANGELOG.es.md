@@ -29,7 +29,10 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     CPU, puntuadas igual. Etapa 2b, `muscriptor --hybrid` (`muscriptor_hibrido.bat`, minutos, con lo que guardaron las
     etapas 1 y 2): dónde pierde acordes MuScriptor frente a madmom, y MuScriptor + madmom mezclados de dos formas (el
     acorde de madmom donde MuScriptor calla, la fundamental de madmom donde no coinciden, y las dos), con la decisión
-    escrita antes de los datos.
+    escrita antes de los datos. Etapa 2c, `muscriptor --stage 2c` (`muscriptor_2c.bat`, minutos, las mismas cachés): dos
+    diagnósticos, si las notas sueltas de MuScriptor sobre acorde oficial son notas del acorde (si lo son, los arpegios
+    pasan a formas de mano) y si algo que no lee el arreglo oficial dice cuándo acierta MuScriptor y cuándo madmom (si lo
+    dice, un selector entre los dos), con la puerta nueva (`ch_f` no por debajo del de madmom) escrita antes de los datos.
   - Mantenimiento: un mensaje de ffmpeg con caracteres de la página de códigos de la consola de Windows (un nombre de
     archivo o una etiqueta con acentos) ya no rompe el hilo que lo lee (visto en el banco con `PYTHONUTF8=1`).
   - README: el semáforo de fiabilidad en «Del mp3 a tocar», qué tal sale la transcripción con los arreglos oficiales

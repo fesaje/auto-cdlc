@@ -4200,6 +4200,9 @@ def guitarra_de_notas(notas):
 def cmd_muscriptor(a):
     """G4 stage 2: MuScriptor's guitar notes on the bench songs, scored like 'guitar', against madmom on the mix from a
     'chords' result (PUERTA_G4_2)."""
+    if getattr(a, "stage", None) == "2c":
+        a.label = a.label or "g4-2c"
+        return cmd_muscriptor_2c(a)
     if getattr(a, "hybrid", False):
         a.label = a.label or "g4-hib"
         return cmd_muscriptor_hibrido(a)
@@ -4613,6 +4616,652 @@ def cmd_muscriptor_hibrido(a):
     salida = ruta_resultado(a.label)
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps({"variants": resultados, "g4_stage2b": out}, ensure_ascii=False, indent=1),
+                      encoding="utf-8")
+    print(f"-> {salida}")
+
+
+# ---- G4, stage 2c (21-12-2026; written before any data of this stage, after stage 2b's results and the committee's
+# session of the same day): rule 5's two diagnostics I1 and I2 and, only for what separates, its variant, with the new
+# gate I7 accepted by the user. Bench only, CPU, the caches of stage 2b (MuScriptor's datos/guitar/muscriptor-<model>/
+# <song>/mix.json, madmom's datos/guitar/chords-<run>/<song>/mix-cnn.json, the beat grid of the run): MuScriptor and madmom
+# don't run again; a song missing one of them is left out, and said.
+# I1, MuScriptor's single notes on official chords (decides I3). On the official chord beats of the gate songs (official
+#    chords on 20 %+ of their beats) where MuScriptor holds a single note (etiquetas_por_pulso on the official grid, as in
+#    stage 2b), each of MuScriptor's single-note events (guitarra_de_notas: one pitch) that starts on such a beat is a
+#    chord tone when its pitch class is one of the official chord's on that beat: the pitches of the hand shape's
+#    template, or of the chord event, that holds the beat (linea_de_acordes' reading, origen_por_pulso). Pooled share of
+#    chord tones over those notes, split by what holds the official beat: a hand shape written as an arpeggio ('-arp'), any
+#    other hand shape (a riff or picking inside the shape) or a chord event outside hand shapes.
+#    Criterion (the committee's, accepted): chord tones >= 80 % of those notes in development -> I3 is built; below, not.
+#    As data (decides nothing): on the official single-note beats where MuScriptor also holds a single note, the share of
+#    its notes there whose pitch class is the official note's.
+# I2, who is right (decides H-c). On our grid (the run's beats: what the program has), the beats where MuScriptor and
+#    madmom (en_rejilla, as stage 2b) disagree, in two groups: "root" (both hold a chord, of other roots) and "silent"
+#    (MuScriptor holds a single note or nothing, madmom a chord). Each beat is labelled with the official chart read on
+#    our beats (etiquetas_por_pulso of the chord reference on our grid; compatible as ch_compat counts it):
+#      MuScriptor right   root: the official chord is compatible with MuScriptor's; silent: the official holds no chord
+#                         (a chord there is a wrong chord)
+#      only madmom right  the official chord is compatible with madmom's and not with MuScriptor's
+#    Other beats (both wrong) are left out. Measures, none of them reads the official chart:
+#      in_madmom_beat     share of the pitch classes of MuScriptor's guitar notes sounding in the beat that are in
+#                         madmom's chord (its E-shape barre's pitch classes); no note sounding: no value
+#      in_madmom_half     the same over the half bar holding the beat (half bars: from a strong beat, the first beat of
+#                         each bar and the middle one of bars with an even number of beats, 4 or more, to the next)
+#      notes_beat         how many of MuScriptor's guitar notes start in the beat
+#      madmom_seg_s       length in seconds of madmom's segment holding the middle of the beat
+#      madmom_change      1 if madmom's segments change chord inside the beat, else 0
+#      instrument:<name>  1 if most of MuScriptor's guitar notes sounding in the beat are that instrument; one measure per
+#                         instrument name on 5 %+ of the group's beats (no note sounding: no value)
+#    AUC of each measure, "MuScriptor right" as the positive class, in each group and in both together; a measure is
+#    read where it has 50+ beats of each label. Criterion (rule 5): a measure with AUC >= 0.80 or <= 0.20 in development
+#    -> H-c is built with it; if several, the one farthest from 0.5 (one measure in one group, or in both groups when that
+#    was the farthest). None: nothing is built.
+# Variants, only for what passes its diagnostic:
+#   I3 "arpeggio to shape": in each half bar of our grid with no MuScriptor chord event in it, MuScriptor's single-note
+#      events starting in it, when there are 3 or more and their pitch classes are exactly a major or minor triad or a
+#      root and its fifth, get a hand shape of that chord (template: their pitches, written as an arpeggio, as the game
+#      draws one) from the first of them to the end of the half bar; the notes stay as they are.
+#   H-c "selector": on the beats of the chosen group where the measure points to "only madmom right" (below the threshold
+#      when AUC >= 0.80, above it when AUC <= 0.20), madmom's chord on that beat: one strum of it (E-shape barre, as stage
+#      2b's fill) at the beat, ringing the beat; MuScriptor's events starting in the beat are dropped, a hand shape over
+#      the beat is cut there, and what MuScriptor held at the end of the beat is struck again there so it rings on as
+#      before. Threshold: the value with the highest Youden J (share of "only madmom right" beats it sends to madmom minus
+#      share of "MuScriptor right" beats it sends to madmom) on the development beats of that group, fixed in the
+#      development result before the variant is scored, and taken as it is for validation. Beats with no value stay
+#      MuScriptor's. Which beats disagree, and the measure, come from MuScriptor as it is (also in I3+H-c).
+#   I3+H-c, only when both are built: I3, then H-c.
+#   As data (they decide nothing): MuScriptor as it is and madmom as it is (they must give stage 2b's numbers).
+# Gate PUERTA_G4_2C (decision I7 of the user, 21-12-2026; it does not apply to stages 2 and 2b): against madmom on the mix
+#   as it is (mix-cnn-grid, measured in the same command from the same caches): mean score +10 or single notes F >= 0.30
+#   (PUERTA_G4_2's first half, unchanged), and ch_f pooled over the gate songs not below madmom's (it replaces "ch_compat
+#   down 1 point at most"). Winner: of the variants built that pass, the most ch_f; when others are within 0.5 points of
+#   it, the simplest of them (I3, H-c, I3+H-c). Validation (rule 6): the development decisions (what is built; H-c's
+#   measure, group, direction and threshold) are read from the development result and used as they are, only totals are
+#   shown, and the development winner must pass the same gate there. Without a winner nothing is turned on; with one,
+#   neither: taking it to the program is another task. If neither diagnostic passes, no variant is measured.
+PUERTA_G4_2C = {"score": 10.0, "mono_f": 0.30, "ch_f_baja": 0.0}
+I1_TONOS = 0.80
+I2_AUC = 0.80
+I2_MIN = 50
+I2_INSTRUMENTO = 0.05
+I3_MIN_NOTAS = 3
+C_DECIDEN = ("I3", "H-c", "I3+H-c")             # in order of simplicity (for ties)
+C_EMPATE = 0.005
+I2_GRUPOS = ("root", "silent", "both")
+I2_MEDIDAS = ("in_madmom_beat", "in_madmom_half", "notes_beat", "madmom_seg_s", "madmom_change")
+
+
+def linea_con_origen(g):
+    """linea_de_acordes, also saying where the label comes from: t -> (label, pitch classes, origin), origin 'arp' (a
+    hand shape written as an arpeggio), 'shape' (another hand shape), 'event' (an event outside hand shapes) or None."""
+    import bisect
+    formas, eventos = g["formas"], g["eventos"]
+    inicios_f = [f[0] for f in formas]
+    t_ev = [e[0] for e in eventos]
+    etiquetas_ev = [etiqueta_acorde(e[1]) if e[3] else "mono" for e in eventos]
+    etiquetas_f = [etiqueta_acorde(f[2]) for f in formas]
+    nada = (None, frozenset(), None)
+
+    def dentro_de_forma(t):
+        i = bisect.bisect_right(inicios_f, t) - 1
+        return any(formas[k][0] <= t < formas[k][1] for k in range(i, max(-1, i - 4), -1))
+    en_forma = [dentro_de_forma(x) for x in t_ev]
+
+    def en(t):
+        i = bisect.bisect_right(inicios_f, t) - 1
+        for k in range(i, max(-1, i - 4), -1):
+            if formas[k][0] <= t < formas[k][1]:
+                return etiquetas_f[k], frozenset(p % 12 for p in formas[k][2]), "arp" if formas[k][3] else "shape"
+        j = bisect.bisect_right(t_ev, t) - 1
+        if j < 0 or en_forma[j]:
+            return nada
+        sig = t_ev[j + 1] if j + 1 < len(t_ev) else float("inf")
+        dura = max(eventos[j][2], min(sig - t_ev[j], CUERDA_LIBRE_S))
+        if t < t_ev[j] + dura:
+            return etiquetas_ev[j], frozenset(p % 12 for p in eventos[j][1]), "event"
+        return nada
+    return en
+
+
+def origen_por_pulso(g, beats):
+    """[(label, pitch classes, origin)] of each beat: the label of etiquetas_por_pulso (the same majority, ties the same
+    way) with the pitch classes and origin of its first point holding that label."""
+    en = linea_con_origen(g)
+    out = []
+    for a, b in zip(beats[:-1], beats[1:]):
+        votos, primero = {}, {}
+        for j in range(MUESTRAS_PULSO):
+            e, pcs, o = en(a + (j + 0.5) / MUESTRAS_PULSO * (b - a))
+            votos[e] = votos.get(e, 0) + 1
+            primero.setdefault(e, (pcs, o))
+        e = max(votos.items(), key=lambda kv: kv[1])[0]
+        out.append((e, *primero[e]))
+    return out
+
+
+def diagnostico_i1(ga, musc):
+    """I1 on one song (see above): {'chord': {origin: [beats, notes, chord tones]}, 'mono': [beats, notes, same pitch
+    class]} over the official grid of ga (the chord reference) and MuScriptor's part musc."""
+    import bisect
+    beats = ga["beats"]
+    ref = origen_por_pulso(ga, beats)
+    mus = etiquetas_por_pulso(musc, beats)
+    out = {"chord": {o: [0, 0, 0] for o in ("arp", "shape", "event")}, "mono": [0, 0, 0]}
+    sueltas = [(t, ps[0]) for t, ps, _, ac in musc["eventos"] if not ac and len(ps) == 1]
+    por_pulso = {}
+    for t, p in sueltas:
+        i = bisect.bisect_right(beats, t) - 1
+        if 0 <= i < len(ref):
+            por_pulso.setdefault(i, []).append(p)
+    for i, ((r, pcs, o), e) in enumerate(zip(ref, mus)):
+        if e != "mono":
+            continue
+        notas = por_pulso.get(i, [])
+        if _es_acorde(r):
+            c = out["chord"][o if o in out["chord"] else "event"]
+        elif r == "mono":
+            c = out["mono"]
+        else:
+            continue
+        c[0] += 1
+        c[1] += len(notas)
+        c[2] += sum(1 for p in notas if p % 12 in pcs)
+    return out
+
+
+def suma_i1(partes):
+    """I1 pooled over some songs, with the shares and the criterion."""
+    t = {"chord": {o: [0, 0, 0] for o in ("arp", "shape", "event")}, "mono": [0, 0, 0]}
+    for d in partes:
+        for o, v in d["chord"].items():
+            t["chord"][o] = [x + y for x, y in zip(t["chord"][o], v)]
+        t["mono"] = [x + y for x, y in zip(t["mono"], d["mono"])]
+    beats = sum(v[0] for v in t["chord"].values())
+    notas = sum(v[1] for v in t["chord"].values())
+    tonos = sum(v[2] for v in t["chord"].values())
+    parte = round(tonos / notas, 4) if notas else None
+    return {"beats": beats, "notes": notas, "chord_tones": tonos, "share": parte,
+            "by_origin": {o: {"beats": v[0], "notes": v[1], "chord_tones": v[2],
+                              "share": round(v[2] / v[1], 4) if v[1] else None} for o, v in t["chord"].items()},
+            "on_official_single_notes": {"beats": t["mono"][0], "notes": t["mono"][1], "same_pc": t["mono"][2],
+                                         "share": round(t["mono"][2] / t["mono"][1], 4) if t["mono"][1] else None},
+            "builds_I3": parte is not None and parte >= I1_TONOS - 1e-9}
+
+
+def compases_de_xml(ruta, pad):
+    """The bar starts (ebeats with measure >= 0) of a Rocksmith XML, in song time."""
+    raiz = ET.parse(ruta).getroot()
+    return [round(float(b.get("time")) - pad, 4) for b in _hijos(raiz, "ebeats")
+            if int(b.get("measure", -1) or -1) >= 0]
+
+
+def medios_compases(beats, compases):
+    """The half bars [(a, b)] of a grid: from each strong beat (the first of each bar and the middle one of bars with an
+    even number of beats, 4 or more) to the next; the beats before the first bar start one half bar."""
+    import bisect
+    fuertes = {0}
+    inicios = sorted({bisect.bisect_left(beats, t - 1e-3) for t in compases if beats and t >= beats[0] - 1e-3})
+    inicios = [i for i in inicios if i < len(beats) - 1]
+    for k, s in enumerate(inicios):
+        fin = inicios[k + 1] if k + 1 < len(inicios) else len(beats) - 1
+        n = fin - s
+        fuertes.add(s)
+        if n >= 4 and n % 2 == 0:
+            fuertes.add(s + n // 2)
+    fuertes = sorted(i for i in fuertes if i < len(beats) - 1)
+    return [(beats[i], beats[j]) for i, j in zip(fuertes, fuertes[1:] + [len(beats) - 1])]
+
+
+def clases_triada(pcs):
+    """The (root, kind) whose pitch classes are exactly pcs: a major or minor triad, or a root and its fifth; else None."""
+    for r in pcs:
+        for q, ivs in (("maj", (0, 4, 7)), ("min", (0, 3, 7)), ("5", (0, 7))):
+            if set(pcs) == {(r + i) % 12 for i in ivs}:
+                return r, q
+    return None
+
+
+def arpegio_a_forma(est, medios):
+    """I3 (see above) on MuScriptor's part: returns the new part and how many hand shapes it added."""
+    formas = list(est.get("formas") or [])
+    nuevas = 0
+    for a, b in medios:
+        dentro = [e for e in est["eventos"] if a - 1e-6 <= e[0] < b - 1e-6]
+        if not dentro or any(e[3] for e in dentro):
+            continue
+        sueltas = [e for e in dentro if len(e[1]) == 1]
+        if len(sueltas) < I3_MIN_NOTAS or len(sueltas) != len(dentro):
+            continue
+        alturas = sorted({e[1][0] for e in sueltas})
+        if clases_triada({p % 12 for p in alturas}) is None:
+            continue
+        formas.append((sueltas[0][0], round(b, 4), alturas, True))
+        nuevas += 1
+    return {**est, "formas": sorted(formas)}, nuevas
+
+
+def selector_pulsos(est, beats, elegidos, madmom):
+    """H-c (see above) on a part: madmom's chord on the beats elegidos (indices of the grid). Returns the new part and how
+    many beats changed."""
+    import bisect
+    elegidos = sorted(i for i in set(elegidos) if 0 <= i < len(beats) - 1 and _es_acorde(madmom[i]))
+    if not elegidos:
+        return est, 0
+    ev0 = est["eventos"]
+    t_ev = [e[0] for e in ev0]
+    tramos = [(beats[i], beats[i + 1]) for i in elegidos]
+    dentro = lambda t: any(a - 1e-6 <= t < b - 1e-6 for a, b in tramos)
+    ev = [e for e in ev0 if not dentro(e[0])]
+    formas0 = list(est.get("formas") or [])
+    elegido = set(elegidos)
+    en = linea_de_acordes(est)
+    for i in elegidos:
+        a, b = beats[i], beats[i + 1]
+        ev.append((round(a, 4), alturas_acorde(madmom[i]), round(b - a, 4), True))
+        if i + 1 in elegido or i + 1 >= len(beats) - 1:
+            continue
+        j = bisect.bisect_left(t_ev, b - 1e-6) - 1
+        if j + 1 < len(t_ev) and t_ev[j + 1] <= b + 1e-6:
+            continue                                      # an event of its own starts there
+        if j < 0 or en(b) is None:
+            continue
+        en_forma = any(f[0] <= b < f[1] for f in formas0)
+        if en_forma:
+            continue                                      # the hand shape holds it again after the cut
+        t, ps, sus, ac = ev0[j]
+        sig = t_ev[j + 1] if j + 1 < len(t_ev) else float("inf")
+        fin = t + max(sus, min(sig - t, CUERDA_LIBRE_S))
+        if fin > b + 1e-3:
+            ev.append((round(b, 4), ps, round(fin - b, 4), ac))
+    formas = []
+    for f0, f1, ps, arp in formas0:
+        cortes = [(a, b) for a, b in tramos if a < f1 and b > f0]
+        trozos = [(f0, f1)]
+        for a, b in cortes:
+            trozos = [x for t0, t1 in trozos for x in ((t0, min(t1, a)), (max(t0, b), t1)) if x[1] - x[0] > 1e-3]
+        formas += [(round(t0, 4), round(t1, 4), ps, arp) for t0, t1 in trozos]
+    return {**est, "eventos": sorted(ev, key=lambda x: (x[0], not x[3])), "formas": sorted(formas)}, len(elegidos)
+
+
+def medidas_i2(beats, medios, notas, segmentos, madmom):
+    """The I2 measures of each beat of our grid (see above): [{measure: value or None}], from MuScriptor's guitar notes
+    [(start, end, pitch, instrument)] and madmom's segments [(start, end, label)] and chord per beat."""
+    import bisect
+    medio_de = []
+    k = 0
+    for a, _ in zip(beats[:-1], beats[1:]):
+        while k + 1 < len(medios) and medios[k + 1][0] <= a + 1e-6:
+            k += 1
+        medio_de.append(medios[k] if medios else (a, a))
+    ini_s = [s[0] for s in segmentos]
+    notas = sorted(notas)
+    t0s = [n[0] for n in notas]
+    dmax = max((n[1] - n[0] for n in notas), default=0.0)
+
+    def sonando(a, b):
+        lo = bisect.bisect_left(t0s, a - dmax - 1e-6)
+        hi = bisect.bisect_left(t0s, b)
+        return [n for n in notas[lo:hi] if n[1] > a]
+    out = []
+    for i, (a, b) in enumerate(zip(beats[:-1], beats[1:])):
+        m = madmom[i]
+        pcs_m = {p % 12 for p in alturas_acorde(m)} if _es_acorde(m) else set()
+        suenan = sonando(a, b)
+        ha, hb = medio_de[i]
+        suenan_m = sonando(ha, hb)
+        parte = lambda ns: (sum(1 for x in {n[2] % 12 for n in ns} if x in pcs_m) / len({n[2] % 12 for n in ns})
+                            if ns and pcs_m else None)
+        medio = (a + b) / 2
+        j = bisect.bisect_right(ini_s, medio) - 1
+        seg = segmentos[j] if 0 <= j < len(segmentos) and segmentos[j][1] > medio else None
+        k0, k1 = bisect.bisect_right(ini_s, a + 1e-3), bisect.bisect_left(ini_s, b - 1e-3)
+        cambia = int(any(k > 0 and segmentos[k][2] != segmentos[k - 1][2] for k in range(k0, k1)))
+        inst = None
+        if suenan:
+            cuenta = {}
+            for n in suenan:
+                cuenta[n[3]] = cuenta.get(n[3], 0) + 1
+            inst = max(sorted(cuenta.items()), key=lambda kv: kv[1])[0]
+        out.append({"in_madmom_beat": parte(suenan), "in_madmom_half": parte(suenan_m),
+                    "notes_beat": bisect.bisect_left(t0s, b - 1e-6) - bisect.bisect_left(t0s, a - 1e-6),
+                    "madmom_seg_s": round(seg[1] - seg[0], 4) if seg else None,
+                    "madmom_change": cambia, "_instrument": inst})
+    return out
+
+
+def filas_i2(beats, ref_nuestra, mus, madmom, medidas):
+    """The labelled disagreement beats of one song: [(beat index, group, 1 = MuScriptor right / 0 = only madmom right,
+    measures)]."""
+    out = []
+    for i, (r, e, m) in enumerate(zip(ref_nuestra, mus, madmom)):
+        if _es_acorde(e) and _es_acorde(m) and e[0] != m[0]:
+            grupo = "root"
+            if acorde_compatible(r, e):
+                y = 1
+            elif acorde_compatible(r, m):
+                y = 0
+            else:
+                continue
+        elif not _es_acorde(e) and _es_acorde(m):
+            grupo = "silent"
+            if not _es_acorde(r):
+                y = 1
+            elif acorde_compatible(r, m):
+                y = 0
+            else:
+                continue
+        else:
+            continue
+        out.append((i, grupo, y, medidas[i]))
+    return out
+
+
+def valor_i2(medidas, nombre):
+    if nombre.startswith("instrument:"):
+        inst = medidas.get("_instrument")
+        return None if inst is None else float(inst == nombre.split(":", 1)[1])
+    return medidas.get(nombre)
+
+
+def diagnostico_i2(filas):
+    """I2 pooled over some songs: per group, the beats of each label and the AUC of each measure, and the decision."""
+    res = {}
+    for grupo in I2_GRUPOS:
+        fs = [f for f in filas if grupo == "both" or f[1] == grupo]
+        insts = {}
+        for f in fs:
+            if f[3].get("_instrument"):
+                insts[f[3]["_instrument"]] = insts.get(f[3]["_instrument"], 0) + 1
+        medidas = list(I2_MEDIDAS) + [f"instrument:{k}" for k, v in sorted(insts.items())
+                                      if fs and v >= I2_INSTRUMENTO * len(fs)]
+        g = {"musc_right": sum(1 for f in fs if f[2] == 1), "madmom_right": sum(1 for f in fs if f[2] == 0),
+             "measures": {}}
+        for nombre in medidas:
+            pos = [valor_i2(f[3], nombre) for f in fs if f[2] == 1]
+            neg = [valor_i2(f[3], nombre) for f in fs if f[2] == 0]
+            pos, neg = [x for x in pos if x is not None], [x for x in neg if x is not None]
+            auc = auc_de(pos, neg) if len(pos) >= I2_MIN and len(neg) >= I2_MIN else None
+            q = lambda xs: [round(float(x), 3) for x in np.percentile(xs, [25, 50, 75])] if xs else None
+            g["measures"][nombre] = {"auc": None if auc is None else round(auc, 4), "n_musc": len(pos), "n_madmom": len(neg),
+                                     "q_musc": q(pos), "q_madmom": q(neg),
+                                     "separates": auc is not None and (auc >= I2_AUC - 1e-9 or auc <= 1 - I2_AUC + 1e-9)}
+        res[grupo] = g
+    cand = [(abs(m["auc"] - 0.5), grupo, nombre, m["auc"]) for grupo, g in res.items()
+            for nombre, m in g["measures"].items() if m["separates"]]
+    elegida = None
+    if cand:
+        _, grupo, nombre, auc = max(cand)
+        elegida = {"group": grupo, "measure": nombre, "auc": auc, "direction": "below" if auc >= 0.5 else "above"}
+    return {"groups": res, "chosen": elegida, "builds_H-c": elegida is not None}
+
+
+def umbral_youden(filas, elegida):
+    """H-c's threshold: of the values of the chosen measure on the development beats of its group, the one with the
+    highest Youden J (see above). Beats go to madmom below it ('below') or above it ('above')."""
+    fs = [f for f in filas if elegida["group"] == "both" or f[1] == elegida["group"]]
+    vals = [(valor_i2(f[3], elegida["measure"]), f[2]) for f in fs]
+    vals = [(v, y) for v, y in vals if v is not None]
+    npos = sum(1 for _, y in vals if y == 1)
+    nneg = len(vals) - npos
+    unicos = sorted({v for v, _ in vals})
+    cortes = [(x + y) / 2 for x, y in zip(unicos, unicos[1:])] or unicos
+    mejor = None
+    for u in cortes:
+        a_madmom = (lambda v: v < u) if elegida["direction"] == "below" else (lambda v: v > u)
+        tp = sum(1 for v, y in vals if y == 0 and a_madmom(v))
+        fp = sum(1 for v, y in vals if y == 1 and a_madmom(v))
+        j = (tp / nneg if nneg else 0) - (fp / npos if npos else 0)
+        if mejor is None or j > mejor[0] + 1e-12:
+            mejor = (j, u)
+    return None if mejor is None else {"threshold": round(mejor[1], 6), "youden_j": round(mejor[0], 4)}
+
+
+def elegidos_hc(filas_cancion, hc):
+    """The beats of one song where H-c takes madmom's chord: every disagreement beat of the chosen group (labelled or
+    not: the selector doesn't know the chart) whose measure is on madmom's side of the threshold."""
+    out = []
+    for i, grupo, m in filas_cancion:
+        if hc["group"] != "both" and grupo != hc["group"]:
+            continue
+        v = valor_i2(m, hc["measure"])
+        if v is None:
+            continue
+        if (v < hc["threshold"]) if hc["direction"] == "below" else (v > hc["threshold"]):
+            out.append(i)
+    return out
+
+
+def grupos_desacuerdo(mus, madmom):
+    """[(beat index, group)] of the beats where MuScriptor and madmom disagree (see I2), labelled or not."""
+    out = []
+    for i, (e, m) in enumerate(zip(mus, madmom)):
+        if _es_acorde(e) and _es_acorde(m) and e[0] != m[0]:
+            out.append((i, "root"))
+        elif not _es_acorde(e) and _es_acorde(m):
+            out.append((i, "silent"))
+    return out
+
+
+def cmd_muscriptor_2c(a):
+    """G4 stage 2c: diagnostics I1 and I2 and, for what separates, the variants I3 and H-c with the gate PUERTA_G4_2C
+    (see above), from the caches of 'muscriptor' and 'chords' only."""
+    import tempfile
+    run = Path(a.run) if Path(a.run).is_dir() else DATOS / "outputs" / a.run
+    if not run.is_dir():
+        raise SystemExit(f"No bench run {a.run} (datos/outputs/<run>): it gives the beat grid madmom's chords were put on.")
+    musc_dir = DATOS / "guitar" / f"muscriptor-{a.model}"
+    mad_dir = DATOS / "guitar" / f"chords-{run.name}"
+    tmp = Path(tempfile.mkdtemp(prefix="banco-2c-"))
+    canciones, saltadas = [], []
+    refs = sorted(dir_refs().glob("*.json"))
+    print(f"G4 stage 2c: MuScriptor {a.model} ({musc_dir}) + madmom CNN on the mix ({mad_dir}), grid of {run}, "
+          f"{len(refs)} songs in the set; caches only (nothing is run again)", flush=True)
+    try:
+        for r in refs:
+            ref = json.loads(r.read_text(encoding="utf-8"))
+            rg = referencias_guitarra(ref, a.ref)
+            if rg is None:
+                continue
+            nombre = nombre_archivo(ref["song"])
+            cache_m = musc_dir / nombre / "mix.json"
+            cache_d = mad_dir / nombre / "mix-cnn.json"
+            carpeta = buscar_carpeta(ref, run)
+            falta = [x for x, ok in (("MuScriptor's mix.json", cache_m.exists()), ("madmom's mix-cnn.json", cache_d.exists()),
+                                     (f"its folder in {run.name}", carpeta is not None)) if not ok]
+            guardado = json.loads(cache_d.read_text(encoding="utf-8")) if cache_d.exists() else {}
+            if not falta and not (isinstance(guardado, dict) and guardado.get("fingerprint") == ref.get("fingerprint")
+                                  and "segments" in guardado):
+                falta.append("madmom's segments of this audio (another fingerprint: run 'chords' again)")
+            if falta:
+                saltadas.append(ref["song"])
+                print(f"  skipped {ref['song']}: no {', no '.join(falta)}", flush=True)
+                continue
+            ga, gn, ta, tn = rg
+            _, xml, diag = carpeta_cancion(carpeta)
+            pad = silencio_inicial(carpeta, diag)
+            _, _, beats = leer_xml(xml, pad)
+            beats = [b for b in beats if b >= -0.5]
+            compases = compases_de_xml(xml, pad)
+            seg = [(x[0], x[1], tuple(x[2]) if x[2] else None) for x in guardado["segments"]]
+            ruta = tmp / f"{len(canciones)}-mix-cnn-grid_RS2.xml"
+            escribir_xml_acordes(ruta, eventos_en_rejilla(seg, beats), beats, beats[-1] + 2.0 if beats else 0.0)
+            mad = leer_guitarra(ruta, 0.0)
+            madmom = en_rejilla(seg, beats)
+            notas = notas_muscriptor(None, cache_m, a.model)
+            musc = guitarra_de_notas(notas)
+            guit = [n for n in notas if "guitar" in n[3].lower() and "bass" not in n[3].lower()]
+            medios = medios_compases(beats, compases)
+            mus_n = etiquetas_por_pulso(musc, beats)
+            medidas = medidas_i2(beats, medios, guit, seg, madmom)
+            canciones.append({"song": ref["song"], "refs": ta if ta == tn else f"{ta[:3]}+{tn[:3]}", "ga": ga, "gn": gn,
+                              "beats": beats, "medios": medios, "mad": mad, "madmom": madmom, "musc": musc,
+                              "i1": diagnostico_i1(ga, musc),
+                              "i2": filas_i2(beats, etiquetas_por_pulso(ga, beats), mus_n, madmom, medidas),
+                              "desacuerdo": [(i, g, medidas[i]) for i, g in grupos_desacuerdo(mus_n, madmom)]})
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    if not canciones:
+        raise SystemExit("No song has both caches: run 'muscriptor' (muscriptor.bat) and 'chords' (modelos_guitarra.bat) "
+                         "first.")
+    print(f"{len(canciones)} songs with both caches" + (f", {len(saltadas)} left out" if saltadas else ""), flush=True)
+    medir = lambda c, est: medir_guitarra(c["ga"], c["gn"], {**est, "beats": c["ga"]["beats"],
+                                                             "compases": c["ga"]["compases"]})
+    base = {c["song"]: medir(c, c["mad"]) for c in canciones}
+    puerta = {s for s, m in base.items() if m["chord_beats"] and m["chord_beats"] >= 0.2 * m["beats"]}
+
+    # 1. the diagnostics
+    print("\n" + "-" * 100 + "\nG4 stage 2c, diagnostics (rule 5; written before the data, see PUERTA_G4_2C in banco.py)")
+    i1 = suma_i1([c["i1"] for c in canciones if c["song"] in puerta])
+    nombres_o = {"arp": "hand shape written as arpeggio", "shape": "other hand shape (riff/picking in the shape)",
+                 "event": "chord event outside hand shapes"}
+    print(f"\nI1. MuScriptor's single notes on the official chord beats of the gate songs ({len(puerta)} songs): "
+          f"{i1['beats']} beats, {i1['notes']} notes starting on them, chord tones {i1['chord_tones']} "
+          + ("(-)" if i1["share"] is None else f"({i1['share']:.1%})"))
+    for o, v in i1["by_origin"].items():
+        print(f"   {nombres_o[o]:46} beats {v['beats']:>5}  notes {v['notes']:>5}  chord tones {v['chord_tones']:>5}  "
+              + ("-" if v["share"] is None else f"{v['share']:.1%}"))
+    m1 = i1["on_official_single_notes"]
+    print(f"   data: on official single-note beats where MuScriptor also plays one: {m1['beats']} beats, {m1['notes']} "
+          f"notes, the official note's pitch class {m1['same_pc']} (" + ("-" if m1["share"] is None else
+                                                                          f"{m1['share']:.1%}") + ")")
+    print(f"   Criterion: chord tones >= {I1_TONOS:.0%} -> I3 is built.  This set: "
+          + ("yes" if i1["builds_I3"] else "no"))
+    if CONJUNTO == "dev" or VER_VALIDACION:
+        print("   Per song (gate songs): beats, notes, chord tones")
+        for c in canciones:
+            if c["song"] in puerta:
+                s = suma_i1([c["i1"]])
+                print(f"     {c['song'][:44]:44} {s['beats']:>5} {s['notes']:>5} {s['chord_tones']:>5}  "
+                      + ("-" if s["share"] is None else f"{s['share']:.1%}"))
+    todas_i2 = [f for c in canciones for f in c["i2"]]
+    i2 = diagnostico_i2(todas_i2)
+    print(f"\nI2. Who is right where MuScriptor and madmom disagree, on our grid ({len(canciones)} songs; MuScriptor right = "
+          f"positive class; AUC >= {I2_AUC} or <= {1 - I2_AUC:.2f} with {I2_MIN}+ beats of each separates)")
+    for grupo, g in i2["groups"].items():
+        print(f"   {grupo}: MuScriptor right {g['musc_right']}, only madmom right {g['madmom_right']}")
+        for nombre, m in g["measures"].items():
+            print(f"     {nombre:34} AUC {'-' if m['auc'] is None else format(m['auc'], '.3f'):>5}  "
+                  f"(n {m['n_musc']}/{m['n_madmom']}; quartiles MuScriptor right {m['q_musc']}, madmom right "
+                  f"{m['q_madmom']})" + ("  SEPARATES" if m["separates"] else ""))
+    ch = i2["chosen"]
+    print("   Criterion: a measure separates -> H-c is built with the farthest from 0.5.  This set: "
+          + (f"yes, {ch['measure']} in {ch['group']} (AUC {ch['auc']:.3f})" if ch else "no"))
+
+    # what is built: development decides, validation reads it (rule 6)
+    if CONJUNTO == "dev":
+        decide = {"I3": i1["builds_I3"], "H-c": None}
+        if ch:
+            decide["H-c"] = {**ch, **(umbral_youden(todas_i2, ch) or {})}
+    else:
+        try:
+            dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["g4_stage2c"]
+            decide = dev["decisions"]
+        except Exception:
+            raise SystemExit("No development result of stage 2c yet: run --set dev first (validation uses its decisions).")
+    hc = decide.get("H-c")
+    construidas = [v for v, ok in (("I3", decide["I3"]), ("H-c", bool(hc)), ("I3+H-c", decide["I3"] and bool(hc))) if ok]
+    print(f"\nBuilt (decided in development): {', '.join(construidas) or 'nothing'}"
+          + (f"; H-c: {hc['measure']} in {hc['group']}, madmom when {hc['direction']} {hc['threshold']} "
+             f"(Youden J {hc.get('youden_j')})" if hc else ""))
+
+    # 2. the variants
+    variantes = ["MuScriptor", "madmom"] + construidas
+    filas = {v: [] for v in variantes}
+    cuentas = {v: {"shapes_added": 0, "beats_to_madmom": 0} for v in variantes}
+    for c in canciones:
+        for v in variantes:
+            if v == "madmom":
+                m = base[c["song"]]
+            else:
+                est = c["musc"]
+                if v in ("I3", "I3+H-c"):
+                    est, n = arpegio_a_forma(est, c["medios"])
+                    cuentas[v]["shapes_added"] += n
+                if v in ("H-c", "I3+H-c"):
+                    est, n = selector_pulsos(est, c["beats"], elegidos_hc(c["desacuerdo"], hc), c["madmom"])
+                    cuentas[v]["beats_to_madmom"] += n
+                m = medir(c, est)
+            fila = {k: x for k, x in m.items() if not k.startswith("_")}
+            filas[v].append({"song": c["song"], "refs": c["refs"], "file": f"stage2c-{v}", **fila})
+    resultados = {}
+    for v, fs in filas.items():
+        t = totales_guitarra(fs)
+        if v in construidas or a.tables:
+            tabla_guitarra(fs, t, f"Stage 2c: {v}" + {"MuScriptor": " (as it is)", "madmom": " (as it is: mix-cnn-grid)"}
+                           .get(v, ""))
+        resultados[v] = {"songs": fs, "total": t, "events": cuentas[v]}
+    g_base = resumen_g1(filas["madmom"], puerta)
+    base_score, base_f = resultados["madmom"]["total"]["score"], g_base["ch_f"]
+    print("\n" + "-" * 100 + f"\nG4 stage 2c, gate PUERTA_G4_2C (I7, written before the data): against madmom on the mix "
+          f"(score {base_score}, ch_f {base_f} over the {len(puerta)} gate songs): score +{PUERTA_G4_2C['score']:.0f} or "
+          f"single notes F >= {PUERTA_G4_2C['mono_f']}, and ch_f not below madmom's. Winner: the most ch_f of "
+          f"{', '.join(C_DECIDEN)} built and passing (within {C_EMPATE:.1%}: the simplest).")
+    print(f"{'variant':12} {'score':>6} {'d.score':>7} {'mono F':>6} {'root':>6} {'compat':>6} {'type':>6} {'prec':>6} "
+          f"{'ch_f':>6} {'d.ch_f':>7} {'chords':>6} {'chg/bar':>11} {'strum/bar':>11} {'shapes':>6} {'to mad':>6}  gate")
+    decision = {}
+    for v, r in resultados.items():
+        g = resumen_g1(r["songs"], puerta)
+        sc, mf = r["total"]["score"], r["total"].get("mono_f")
+        pasa = bool(sc is not None and base_score is not None
+                    and (sc - base_score >= PUERTA_G4_2C["score"] - 1e-9 or (mf or 0) >= PUERTA_G4_2C["mono_f"] - 1e-9)
+                    and g["ch_f"] >= base_f - PUERTA_G4_2C["ch_f_baja"] - 1e-9)
+        rt = g["rhythm"]
+        q = lambda x: "-/-" if not x or x.get("median") is None else f"{x['median']}/{x['median_ref']}"
+        decision[v] = {"score": sc, "mono_f": mf, "decides": v in C_DECIDEN, "passes": pasa,
+                       "d_score": None if sc is None or base_score is None else round(sc - base_score, 2),
+                       "d_ch_f": round(g["ch_f"] - base_f, 4),
+                       **{k: g[k] for k in ("ch_root", "ch_compat", "ch_type", "ch_prec", "ch_f", "est_chord_beats",
+                                            "songs", "rhythm")}, **r["events"]}
+        print(f"{v:12} {sc!s:>6} {('-' if decision[v]['d_score'] is None else format(decision[v]['d_score'], '+.1f')):>7} "
+              f"{('-' if mf is None else format(mf, '.3f')):>6} {g['ch_root']:6.3f} {g['ch_compat']:6.3f} "
+              f"{g['ch_type']:6.3f} {g['ch_prec']:6.3f} {g['ch_f']:6.3f} {100 * (g['ch_f'] - base_f):+7.1f} "
+              f"{g['est_chord_beats']:>6} {q(rt.get('chg_bar')):>11} {q(rt.get('strum_bar')):>11} "
+              f"{r['events']['shapes_added']:>6} {r['events']['beats_to_madmom']:>6}  "
+              + (("passes" if pasa else "does not pass") + ("" if v in C_DECIDEN else " (data, does not decide)")))
+    # reproduction: MuScriptor and madmom as they are against stage 2b (same caches, same grid)
+    try:
+        s2b = json.loads(ruta_resultado("g4-hib").read_text(encoding="utf-8"))["g4_stage2b"]["variants"]
+        for v in ("MuScriptor", "madmom"):
+            ok = abs((s2b[v]["score"] or 0) - (decision[v]["score"] or 0)) < 0.05 \
+                and abs(s2b[v]["ch_compat"] - decision[v]["ch_compat"]) < 5e-4
+            print(f"  {v} as it is against stage 2b (g4-hib): score {s2b[v]['score']} / compat {s2b[v]['ch_compat']} -> "
+                  + ("the same" if ok else "DIFFERENT"))
+    except Exception:
+        print("  (no stage-2b result g4-hib to check MuScriptor and madmom against)")
+    try:
+        bt = json.loads(ruta_resultado(a.baseline).read_text(encoding="utf-8"))["variants"]["mix-cnn-grid"]["total"]
+        ok = abs((bt["score"] or 0) - (base_score or 0)) < 0.05
+        print(f"  madmom as it is against {a.baseline} mix-cnn-grid: score {bt['score']} -> "
+              + ("the same" if ok else "DIFFERENT"))
+    except Exception:
+        print(f"  (no 'chords' result {a.baseline} to check madmom against)")
+    pasan = [v for v in C_DECIDEN if v in decision and decision[v]["passes"]]
+    ganadora = None
+    if pasan:
+        mejor = max(decision[v]["ch_f"] for v in pasan)
+        ganadora = next(v for v in C_DECIDEN if v in pasan and decision[v]["ch_f"] >= mejor - C_EMPATE - 1e-9)
+    if not construidas:
+        print("  Neither diagnostic passes in development: no variant is measured (MuScriptor and madmom only as data).")
+    print(f"  Winner in this set: {ganadora or 'none'}" + ("" if pasan or not construidas else
+                                                         " (none passes: nothing is turned on)"))
+    out = {"run": str(run), "model": a.model, "base_score": base_score, "base_ch_f": base_f,
+           "gate_songs": sorted(puerta), "i1": i1, "i2": i2, "decisions": decide, "built": construidas,
+           "variants": decision, "winner": ganadora, "skipped": len(saltadas)}
+    if CONJUNTO != "dev":
+        try:
+            ganadora_dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))[
+                "g4_stage2c"]["winner"]
+        except Exception:
+            ganadora_dev = "?"
+        confirmada = bool(ganadora_dev and ganadora_dev != "?" and decision.get(ganadora_dev, {}).get("passes"))
+        out.update(dev_winner=ganadora_dev, confirmed=confirmada)
+        print(f"  Development winner: {ganadora_dev or 'none'} -> " + (
+            "CONFIRMED in validation (rule 6). Taking it to the program is another task." if confirmada else
+            ("NOT confirmed in validation: nothing is turned on" if ganadora_dev and ganadora_dev != "?" else
+             "nothing to confirm" if ganadora_dev is None else "no development result yet (run --set dev first)")))
+    salida = ruta_resultado(a.label)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({"variants": resultados, "g4_stage2c": out}, ensure_ascii=False, indent=1),
                       encoding="utf-8")
     print(f"-> {salida}")
 
@@ -5184,11 +5833,17 @@ def main():
     s.add_argument("--source", default="mix", help="comma list of mix, g6s, gsw (guitar stems kept by 'chords')")
     s.add_argument("--baseline", default="g4-e1", help="the 'chords' result to compare with (default: g4-e1)")
     s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
-    s.add_argument("--label", help="name of the result (default: muscriptor-<model>; with --hybrid, g4-hib)")
+    s.add_argument("--label", help="name of the result (default: muscriptor-<model>; with --hybrid, g4-hib; with "
+                   "--stage 2c, g4-2c)")
     s.add_argument("--hybrid", action="store_true", help="G4 stage 2b: no MuScriptor run; the diagnostic of its ch_compat "
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
-    s.add_argument("--run", default="0.9.3-b2", help="with --hybrid: the bench run whose grid 'chords' used "
-                   "(default: 0.9.3-b2)")
+    s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c: the bench run whose grid 'chords' "
+                   "used (default: 0.9.3-b2)")
+    s.add_argument("--stage", choices=["2b", "2c"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: diagnostics I1 "
+                   "and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches only; --stage 2c "
+                   "alone implies --hybrid")
+    s.add_argument("--tables", action="store_true", help="with --stage 2c: also the per-song tables of MuScriptor and "
+                   "madmom as they are")
     s = sub.add_parser("basicpitch", help="B5 (phase B1): rule 5's diagnostic of Basic Pitch on the bass stems a run kept: "
                                           "alone, as support for our notes, for their pitch, for the notes we miss")
     s.add_argument("output", nargs="?", help="a bench run with saved stems (default: the latest)")
