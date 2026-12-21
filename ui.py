@@ -457,6 +457,11 @@ class ConfigurarMuscriptor(ModalScreen):
         if listo and not self.probando:
             que = T("[green][b]MuScriptor está listo.[/b] Ya puedes elegirlo en la Tanda.[/green]",
                     "[green][b]MuScriptor is ready.[/b] You can pick it in the Batch tab.[/green]")
+        elif self.probando:
+            que = T("[yellow]Hugging Face está bien. Ahora la prueba: deja esta ventana abierta hasta que salga "
+                    "«MuScriptor está listo».[/yellow]",
+                    "[yellow]Hugging Face is fine. Now the test: leave this window open until it says 'MuScriptor is "
+                    "ready'.[/yellow]")
         elif comprobando:
             que = T("[dim]Comprobando…[/dim]", "[dim]Checking…[/dim]")
         elif acc is None:
