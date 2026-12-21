@@ -4200,6 +4200,9 @@ def guitarra_de_notas(notas):
 def cmd_muscriptor(a):
     """G4 stage 2: MuScriptor's guitar notes on the bench songs, scored like 'guitar', against madmom on the mix from a
     'chords' result (PUERTA_G4_2)."""
+    if getattr(a, "hybrid", False):
+        a.label = a.label or "g4-hib"
+        return cmd_muscriptor_hibrido(a)
     c = auto_cdlc()
     fuentes = [x.strip() for x in a.source.split(",") if x.strip()]
     destino = DATOS / "guitar" / f"muscriptor-{a.model}"
@@ -4272,6 +4275,344 @@ def cmd_muscriptor(a):
     salida = ruta_resultado(a.label or f"muscriptor-{a.model}")
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps({"variants": resultados, "g4_stage2": decision}, ensure_ascii=False, indent=1),
+                      encoding="utf-8")
+    print(f"-> {salida}")
+
+
+# ---- G4, stage 2b (21-12-2026; written before any data of this stage, after stage 2's totals): where MuScriptor's
+# ch_compat loss comes from, and MuScriptor + madmom. Bench only, CPU, from caches: MuScriptor's event streams kept by
+# 'muscriptor' (datos/guitar/muscriptor-<model>/<song>/mix.json) and madmom's CNN segments on the mix kept by 'chords'
+# (datos/guitar/chords-<run>/<song>/mix-cnn.json), on the beat grid of that run (its bass XMLs: the beats auto-cdlc
+# found, which is what the program would have). Neither MuScriptor nor madmom runs again; a song without both caches
+# is left out (and said).
+# 1. Diagnostic (rule 5: it decides nothing by itself). On the official chord beats of the gate songs (official chords
+#    on 20 %+ of their beats), what MuScriptor holds on the official grid, in five classes: a compatible chord (what
+#    ch_compat counts), a chord with another root, the same root but major against minor, a single note, nothing. For
+#    each class, whether madmom (mix-cnn-grid as 'chords' writes it) is compatible on that beat. The ceilings are
+#    points of ch_compat if that class's beats took madmom's chord exactly where madmom is right: they use the official
+#    chart, so they are ceilings and not measures (and they leave out what the same change costs on beats with no
+#    official chord: printed apart, as the beats a fill would add a chord to).
+# 2. Hybrids, each as one rule on MuScriptor's part (guitarra_de_notas: events, no hand shapes), madmom's chord of each
+#    of our beats being en_rejilla of its segments on the run's grid:
+#    H-a "fill": on each of our beats where MuScriptor holds nothing (etiquetas_por_pulso on our grid: no chord and no
+#       single note by majority) and madmom holds a chord, one strum of madmom's chord at the beat (an E-shape barre,
+#       trastes_cejilla, ringing the beat). MuScriptor's chords and single notes stay as they are.
+#    H-b "madmom's root": each MuScriptor chord event whose span (its start to where it stops ringing, as the guitar
+#       score reads it) is held mostly by a madmom chord of another root takes madmom's root: a fifth or 'other' keeps
+#       its own shape, moved by the root's interval (-5..+6 semitones); a major or minor chord becomes madmom's chord
+#       (madmom's major or minor). Events where madmom holds no chord, or the same root, stay; single notes stay.
+#    H-a+H-b: H-b, then H-a (the fill is decided on MuScriptor's own silences, which H-b doesn't move).
+#    As data, they decide nothing: MuScriptor as it is (must give stage 2's numbers of 21-12-2026) and madmom as it is
+#    (must give mix-cnn-grid of the 'chords' result g4-e1).
+#    Gate: PUERTA_G4_2 against mix-cnn-grid of the baseline (score +10 or single notes F >= 0.30, and ch_compat pooled
+#    over the gate songs down 1 point at most). Winner: of H-a, H-b and H-a+H-b that pass, the one with the most
+#    ch_compat; when others are within 0.5 points of it, the simplest of them (H-a, then H-b, then H-a+H-b: one rule
+#    that only adds where MuScriptor is silent, one that changes MuScriptor's chords, both). Validation must go the
+#    same way: the development winner must pass the same gate in the validation set (rule 6). Without a winner nothing
+#    is turned on; with one, nothing is turned on either in this stage: taking it to the program is another task.
+HIB_DECIDEN = ("H-a", "H-b", "H-a+H-b")        # in order of simplicity (for ties)
+HIB_VARIANTES = {"MuScriptor": (False, False), "madmom": None, "H-a": (True, False), "H-b": (False, True),
+                 "H-a+H-b": (True, True)}
+HIB_EMPATE = 0.005
+HIB_CLASES = ("compat", "root", "majmin", "mono", "none")
+HIB_NOMBRES = {"compat": "compatible chord", "root": "chord, another root", "majmin": "same root, maj vs min",
+               "mono": "single note", "none": "nothing"}
+
+
+def alturas_acorde(e):
+    """The sounding pitches of an E-shape barre chord (trastes_cejilla) in E standard for a (root, kind, bass) label."""
+    return sorted(GUITARRA_ESTANDAR[i] + f for i, f in enumerate(trastes_cejilla(e)) if f >= 0)
+
+
+def acorde_compatible(r, e):
+    """What ch_compat counts on one beat: both chords, the same root, and not major against minor."""
+    return _es_acorde(r) and _es_acorde(e) and r[0] == e[0] and {r[1], e[1]} != {"maj", "min"}
+
+
+def clase_hibrida(r, e):
+    """The diagnostic's class of what we hold (e) on an official chord beat (r)."""
+    if e is None:
+        return "none"
+    if e == "mono":
+        return "mono"
+    if e[0] != r[0]:
+        return "root"
+    return "majmin" if {r[1], e[1]} == {"maj", "min"} else "compat"
+
+
+def acorde_en_tramo(a, b, rejilla, etiquetas):
+    """The label (madmom's chord or None) that holds most of [a, b) on a grid with one label per beat; None outside it."""
+    import bisect
+    votos = {}
+    i = max(bisect.bisect_right(rejilla, a) - 1, 0)
+    while i < len(etiquetas) and rejilla[i] < b:
+        solape = min(b, rejilla[i + 1]) - max(a, rejilla[i])
+        if solape > 0:
+            votos[etiquetas[i]] = votos.get(etiquetas[i], 0.0) + solape
+        i += 1
+    return max(votos.items(), key=lambda kv: kv[1])[0] if votos else None
+
+
+def con_fundamental(ps, e, m):
+    """H-b on one chord event: pitches ps (label e) with madmom's chord m of another root (see above)."""
+    if e[1] in ("5", "other"):
+        d = (m[0] - e[0]) % 12
+        d = d - 12 if d > 6 else d
+        nuevas = sorted(p + d for p in ps)
+        if (etiqueta_acorde(nuevas) or (None,))[0] == m[0]:
+            return nuevas
+    return alturas_acorde(m)
+
+
+def hibrida(est, rejilla, madmom, rellenar=False, fundamental=False):
+    """A hybrid of MuScriptor's part (est, as guitarra_de_notas returns it) and madmom's chord of each beat of our grid
+    (rejilla, madmom: one label per beat), see the stage-2b rules above. Returns the new part and how many events each
+    rule changed or added."""
+    ev = list(est["eventos"])
+    cambiados = rellenos = 0
+    if fundamental:
+        nuevo = []
+        for k, (t, ps, sus, ac) in enumerate(ev):
+            e = etiqueta_acorde(ps) if ac else None
+            if _es_acorde(e):
+                sig = ev[k + 1][0] if k + 1 < len(ev) else float("inf")
+                m = acorde_en_tramo(t, t + max(sus, min(sig - t, CUERDA_LIBRE_S)), rejilla, madmom)
+                if _es_acorde(m) and m[0] != e[0]:
+                    ps = con_fundamental(ps, e, m)
+                    cambiados += 1
+            nuevo.append((t, ps, sus, ac))
+        ev = nuevo
+    if rellenar:
+        nuestra = etiquetas_por_pulso(est, rejilla)
+        extra = [(round(a, 4), alturas_acorde(m), round(b - a, 4), True)
+                 for a, b, e, m in zip(rejilla[:-1], rejilla[1:], nuestra, madmom) if e is None and _es_acorde(m)]
+        rellenos = len(extra)
+        ev = sorted(ev + extra, key=lambda x: (x[0], not x[3]))
+    return {**est, "eventos": ev}, {"changed_root": cambiados, "filled": rellenos}
+
+
+def diagnostico_hibrido(pares):
+    """The stage-2b diagnostic over [(official labels, MuScriptor's, madmom's)] per beat (official grid) of some songs:
+    the classes on the official chord beats, madmom on each, and the ceilings (see above)."""
+    clases = {k: {"beats": 0, "madmom_compat": 0} for k in HIB_CLASES}
+    hb = 0                         # H-b's own label (madmom's root, MuScriptor's fifth or 'other') compatible
+    sin_oficial = {"none": 0, "mono": 0}       # beats with no official chord where a fill would add a chord
+    n = 0
+    for ref, mus, mad in pares:
+        for r, e, m in zip(ref, mus, mad):
+            if not _es_acorde(r):
+                if e is None and _es_acorde(m):
+                    sin_oficial["none" if r is None else "mono"] += 1
+                continue
+            n += 1
+            k = clase_hibrida(r, e)
+            clases[k]["beats"] += 1
+            clases[k]["madmom_compat"] += bool(acorde_compatible(r, m))
+            if k == "root" and _es_acorde(m):
+                nueva = (m[0], e[1], m[0]) if e[1] in ("5", "other") else m
+                hb += bool(acorde_compatible(r, nueva))
+    pt = lambda x: round(100 * x / n, 2) if n else 0.0
+    techos = {f"madmom where {HIB_NOMBRES[k]}": pt(clases[k]["madmom_compat"]) for k in ("none", "mono", "root", "majmin")}
+    techos["H-b rule where chord, another root"] = pt(hb)
+    techos["madmom on every non-compatible beat"] = pt(sum(clases[k]["madmom_compat"] for k in HIB_CLASES if k != "compat"))
+    return {"chord_beats": n, "classes": clases, "ceilings_points": techos,
+            "musc_compat": round(clases["compat"]["beats"] / n, 4) if n else None,
+            "madmom_compat": round(sum(v["madmom_compat"] for v in clases.values()) / n, 4) if n else None,
+            "fill_adds_on_no_official_chord": sin_oficial}
+
+
+def texto_diagnostico_hibrido(d, titulo):
+    n = d["chord_beats"]
+    print(f"\n{titulo}: {n} official chord beats (MuScriptor compatible {d['musc_compat']}, madmom {d['madmom_compat']})")
+    print(f"  {'MuScriptor holds':26} {'beats':>6} {'share':>6} {'madmom compatible there':>24}")
+    for k in HIB_CLASES:
+        v = d["classes"][k]
+        sh = v["beats"] / n if n else 0
+        mc = v["madmom_compat"] / v["beats"] if v["beats"] else 0
+        print(f"  {HIB_NOMBRES[k]:26} {v['beats']:>6} {sh:6.1%} {v['madmom_compat']:>14} ({mc:5.1%})")
+    print("  Ceilings, points of ch_compat with the official chart (not measures: madmom's chord only where it is right):")
+    for k, v in d["ceilings_points"].items():
+        print(f"    {k:44} +{v:.1f}")
+    s = d["fill_adds_on_no_official_chord"]
+    print(f"  A fill would also add a chord on {s['none'] + s['mono']} beats with no official chord (official nothing "
+          f"{s['none']}, official single note {s['mono']}): precision it would lose.")
+
+
+def cmd_muscriptor_hibrido(a):
+    """G4 stage 2b: the diagnostic of MuScriptor's ch_compat loss and the MuScriptor + madmom hybrids (see above),
+    from the caches of 'muscriptor' and 'chords' only."""
+    import tempfile
+    run = Path(a.run) if Path(a.run).is_dir() else DATOS / "outputs" / a.run
+    if not run.is_dir():
+        raise SystemExit(f"No bench run {a.run} (datos/outputs/<run>): it gives the beat grid madmom's chords were put on.")
+    musc_dir = DATOS / "guitar" / f"muscriptor-{a.model}"
+    mad_dir = DATOS / "guitar" / f"chords-{run.name}"
+    tmp = Path(tempfile.mkdtemp(prefix="banco-hibrido-"))
+    filas = {v: [] for v in HIB_VARIANTES}
+    cuentas = {v: {"changed_root": 0, "filled": 0} for v in HIB_VARIANTES}
+    diag_filas, saltadas = [], []
+    refs = sorted(dir_refs().glob("*.json"))
+    print(f"G4 stage 2b: MuScriptor {a.model} ({musc_dir}) + madmom CNN on the mix ({mad_dir}), grid of {run}, "
+          f"{len(refs)} songs in the set; caches only (nothing is run again)", flush=True)
+    try:
+        for r in refs:
+            ref = json.loads(r.read_text(encoding="utf-8"))
+            rg = referencias_guitarra(ref, a.ref)
+            if rg is None:
+                continue
+            nombre = nombre_archivo(ref["song"])
+            cache_m = musc_dir / nombre / "mix.json"
+            cache_d = mad_dir / nombre / "mix-cnn.json"
+            carpeta = buscar_carpeta(ref, run)
+            falta = [x for x, ok in (("MuScriptor's mix.json", cache_m.exists()), ("madmom's mix-cnn.json", cache_d.exists()),
+                                     (f"its folder in {run.name}", carpeta is not None)) if not ok]
+            guardado = json.loads(cache_d.read_text(encoding="utf-8")) if cache_d.exists() else {}
+            if not falta and not (isinstance(guardado, dict) and guardado.get("fingerprint") == ref.get("fingerprint")
+                                  and "segments" in guardado):
+                falta.append("madmom's segments of this audio (another fingerprint: run 'chords' again)")
+            if falta:
+                saltadas.append(ref["song"])
+                print(f"  skipped {ref['song']}: no {', no '.join(falta)}", flush=True)
+                continue
+            ga, gn, ta, tn = rg
+            refs_txt = ta if ta == tn else f"{ta[:3]}+{tn[:3]}"
+            # our grid and madmom on it, exactly as 'chords' does (mix-cnn-grid)
+            _, xml, diag = carpeta_cancion(carpeta)
+            pad = silencio_inicial(carpeta, diag)
+            _, _, beats = leer_xml(xml, pad)
+            beats = [b for b in beats if b >= -0.5]
+            seg = [(x[0], x[1], tuple(x[2]) if x[2] else None) for x in guardado["segments"]]
+            ruta = tmp / "mix-cnn-grid_RS2.xml"
+            escribir_xml_acordes(ruta, eventos_en_rejilla(seg, beats), beats, beats[-1] + 2.0 if beats else 0.0)
+            mad = leer_guitarra(ruta, 0.0)
+            madmom = en_rejilla(seg, beats)
+            musc = guitarra_de_notas(notas_muscriptor(None, cache_m, a.model))
+            filas_c = {}
+            for v, sw in HIB_VARIANTES.items():
+                if sw is None:
+                    est = mad
+                else:
+                    est, n = hibrida(musc, beats, madmom, *sw)
+                    for k in n:
+                        cuentas[v][k] += n[k]
+                    est["beats"], est["compases"] = ga["beats"], ga["compases"]
+                m = medir_guitarra(ga, gn, est)
+                filas_c[v] = m
+                fila = {k: x for k, x in m.items() if not k.startswith("_")}
+                filas[v].append({"song": ref["song"], "refs": refs_txt, "file": f"stage2b-{v}", **fila})
+            m0 = filas_c["MuScriptor"]
+            if m0["chord_beats"] and m0["chord_beats"] >= 0.2 * m0["beats"]:
+                diag_filas.append((ref["song"], m0["_ref"], m0["_est"], filas_c["madmom"]["_est"]))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    if not filas["MuScriptor"]:
+        raise SystemExit("No song has both caches: run 'muscriptor' (muscriptor.bat) and 'chords' (modelos_guitarra.bat) "
+                         "first.")
+    print(f"{len(filas['MuScriptor'])} songs with both caches" + (f", {len(saltadas)} left out" if saltadas else ""))
+    resultados = {}
+    for v, fs in filas.items():
+        t = totales_guitarra(fs)
+        tabla_guitarra(fs, t, f"Stage 2b: {v}" + {"MuScriptor": " (as it is: stage 2)",
+                                                    "madmom": " (as it is: mix-cnn-grid)"}.get(v, ""))
+        resultados[v] = {"songs": fs, "total": t, "events": cuentas[v]}
+    # 1. diagnostic (decides nothing)
+    print("\n" + "-" * 100 + "\nG4 stage 2b, 1. Diagnostic (rule 5, decides nothing): what MuScriptor holds on the official "
+          "chord beats of the gate songs")
+    total_d = diagnostico_hibrido([(r, e, m) for _, r, e, m in diag_filas])
+    texto_diagnostico_hibrido(total_d, "All gate songs")
+    por_cancion = {}
+    if CONJUNTO == "dev" or VER_VALIDACION:
+        print("\n  Per song: official chord beats, then MuScriptor's classes (compatible / another root / maj vs min / "
+              "single note / nothing), madmom compatible on the non-compatible ones, ceiling of madmom there (points of "
+              "the song's ch_compat)")
+        for song, r, e, m in diag_filas:
+            d = diagnostico_hibrido([(r, e, m)])
+            por_cancion[song] = d
+            c = d["classes"]
+            nc = sum(c[k]["madmom_compat"] for k in HIB_CLASES if k != "compat")
+            print(f"  {song[:44]:44} {d['chord_beats']:>5}  " + " / ".join(f"{c[k]['beats']:>4}" for k in HIB_CLASES)
+                  + f"   madmom {nc:>4}  +{d['ceilings_points']['madmom on every non-compatible beat']:.1f}")
+    # 2. the decision
+    try:
+        base_json = json.loads(ruta_resultado(a.baseline).read_text(encoding="utf-8"))
+        base = base_json["variants"]["mix-cnn-grid"]
+        base_score = base["total"]["score"]
+        if (base_json.get("g4_stage1") or {}).get("baseline"):
+            base_compat = base_json["g4_stage1"]["baseline"]["ch_compat"]
+        else:                           # a 'chords' result without stage 1's block: the same pooling over its gate songs
+            bp = {f["song"] for f in base["songs"] if f["chord_beats"] and f["chord_beats"] >= 0.2 * f["beats"]}
+            base_compat = resumen_g1(base["songs"], bp)["ch_compat"]
+    except Exception as ex:
+        print(f"\n(no baseline from the 'chords' result {a.baseline} ({ex}): the gate can't be read)")
+        base_score = base_compat = None
+    puerta = {f["song"] for f in filas["MuScriptor"] if f["chord_beats"] and f["chord_beats"] >= 0.2 * f["beats"]}
+    print("\n" + "-" * 100 + f"\nG4 stage 2b, 2. Hybrids (written before the data): against madmom on the mix of "
+          f"{a.baseline} (score {base_score}, ch_compat {base_compat} over the gate songs): score +{PUERTA_G4_2['score']:.0f}"
+          f" or single notes F >= {PUERTA_G4_2['mono_f']}, and ch_compat down {PUERTA_G4_2['compat_baja']:.0%} at most. "
+          f"Winner: the most ch_compat of {', '.join(HIB_DECIDEN)} that pass (within {HIB_EMPATE:.1%}: the simplest).")
+    print(f"{'variant':12} {'score':>6} {'d.score':>7} {'mono F':>6} {'root':>6} {'compat':>6} {'d.compat':>8} {'type':>6} "
+          f"{'prec':>6} {'chords':>6} {'chg/bar':>11} {'strum/bar':>11} {'changed':>7} {'filled':>6}  gate")
+    decision = {}
+    for v, r in resultados.items():
+        g = resumen_g1(r["songs"], puerta)
+        sc, mf = r["total"]["score"], r["total"].get("mono_f")
+        pasa = None
+        if base_score is not None and sc is not None:
+            pasa = bool((sc - base_score >= PUERTA_G4_2["score"] - 1e-9 or (mf or 0) >= PUERTA_G4_2["mono_f"] - 1e-9)
+                        and g["ch_compat"] >= base_compat - PUERTA_G4_2["compat_baja"] - 1e-9)
+        rt = g["rhythm"]
+        q = lambda x: "-/-" if not x or x.get("median") is None else f"{x['median']}/{x['median_ref']}"
+        decision[v] = {"score": sc, "mono_f": mf, "decides": v in HIB_DECIDEN, "passes": pasa,
+                       "d_score": None if base_score is None or sc is None else round(sc - base_score, 2),
+                       "d_compat": None if base_compat is None else round(g["ch_compat"] - base_compat, 4),
+                       **{k: g[k] for k in ("ch_root", "ch_compat", "ch_type", "ch_prec", "est_chord_beats", "songs",
+                                            "rhythm")}, **r["events"]}
+        print(f"{v:12} {sc!s:>6} {('-' if decision[v]['d_score'] is None else format(decision[v]['d_score'], '+.1f')):>7} "
+              f"{('-' if mf is None else format(mf, '.3f')):>6} {g['ch_root']:6.3f} {g['ch_compat']:6.3f} "
+              f"{('-' if base_compat is None else format(100 * (g['ch_compat'] - base_compat), '+.1f')):>8} "
+              f"{g['ch_type']:6.3f} {g['ch_prec']:6.3f} {g['est_chord_beats']:>6} {q(rt.get('chg_bar')):>11} "
+              f"{q(rt.get('strum_bar')):>11} {r['events']['changed_root']:>7} {r['events']['filled']:>6}  "
+              + ("(data)" if v not in HIB_DECIDEN else ("passes" if pasa else ("does not pass" if pasa is not None else "?"))))
+    # reproduction checks: MuScriptor as it is against stage 2, madmom as it is against the baseline
+    try:
+        s2 = json.loads(ruta_resultado(f"muscriptor-{a.model}").read_text(encoding="utf-8"))["g4_stage2"][
+            f"musc-{a.model}-mix"]
+        ok = abs((s2["score"] or 0) - (decision["MuScriptor"]["score"] or 0)) < 0.05 \
+            and abs(s2["ch_compat"] - decision["MuScriptor"]["ch_compat"]) < 5e-4
+        print(f"  MuScriptor as it is against stage 2 (muscriptor-{a.model}): score {s2['score']} / compat "
+              f"{s2['ch_compat']} -> " + ("the same" if ok else "DIFFERENT"))
+    except Exception:
+        print(f"  (no stage-2 result muscriptor-{a.model} to check MuScriptor against)")
+    if base_score is not None:
+        ok = abs(base_score - (decision["madmom"]["score"] or 0)) < 0.05 \
+            and abs(base_compat - decision["madmom"]["ch_compat"]) < 5e-4
+        print(f"  madmom as it is against {a.baseline} mix-cnn-grid: score {base_score} / compat {base_compat} -> "
+              + ("the same" if ok else "DIFFERENT"))
+    pasan = [v for v in HIB_DECIDEN if decision[v]["passes"]]
+    ganadora = None
+    if pasan:
+        mejor = max(decision[v]["ch_compat"] for v in pasan)
+        ganadora = next(v for v in HIB_DECIDEN if v in pasan and decision[v]["ch_compat"] >= mejor - HIB_EMPATE - 1e-9)
+    print(f"  Winner in this set: {ganadora or 'none'}" + ("" if pasan else " (none passes: nothing is turned on)"))
+    out = {"run": str(run), "model": a.model, "baseline": a.baseline, "base_score": base_score,
+           "base_compat": base_compat, "variants": decision, "winner": ganadora, "skipped": len(saltadas),
+           "diagnostic": total_d, "per_song": por_cancion}
+    if CONJUNTO != "dev":
+        # rule 6: the development winner must pass the same gate here
+        dev = DATOS / "results" / f"{a.label}.json"
+        try:
+            ganadora_dev = json.loads(dev.read_text(encoding="utf-8"))["g4_stage2b"]["winner"]
+        except Exception:
+            ganadora_dev = "?"
+        confirmada = bool(ganadora_dev and ganadora_dev != "?" and decision.get(ganadora_dev, {}).get("passes"))
+        out.update(dev_winner=ganadora_dev, confirmed=confirmada)
+        print(f"  Development winner: {ganadora_dev or 'none'} -> " + (
+            "confirmed in validation (rule 6). Taking it to the program is another task." if confirmada else
+            ("not confirmed in validation: nothing is turned on" if ganadora_dev and ganadora_dev != "?" else
+             "nothing to confirm" if ganadora_dev is None else "no development result yet (run --set dev first)")))
+    salida = ruta_resultado(a.label)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({"variants": resultados, "g4_stage2b": out}, ensure_ascii=False, indent=1),
                       encoding="utf-8")
     print(f"-> {salida}")
 
@@ -4843,7 +5184,11 @@ def main():
     s.add_argument("--source", default="mix", help="comma list of mix, g6s, gsw (guitar stems kept by 'chords')")
     s.add_argument("--baseline", default="g4-e1", help="the 'chords' result to compare with (default: g4-e1)")
     s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
-    s.add_argument("--label", help="name of the result (default: muscriptor-<model>)")
+    s.add_argument("--label", help="name of the result (default: muscriptor-<model>; with --hybrid, g4-hib)")
+    s.add_argument("--hybrid", action="store_true", help="G4 stage 2b: no MuScriptor run; the diagnostic of its ch_compat "
+                   "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
+    s.add_argument("--run", default="0.9.3-b2", help="with --hybrid: the bench run whose grid 'chords' used "
+                   "(default: 0.9.3-b2)")
     s = sub.add_parser("basicpitch", help="B5 (phase B1): rule 5's diagnostic of Basic Pitch on the bass stems a run kept: "
                                           "alone, as support for our notes, for their pitch, for the notes we miss")
     s.add_argument("output", nargs="?", help="a bench run with saved stems (default: the latest)")

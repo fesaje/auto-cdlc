@@ -250,6 +250,21 @@ single notes). Decision (`PUERTA_G4_2`): mean score +10 over madmom on the mix (
 notes F ≥ 0.30, and in both cases `ch_compat` down 1 point at most; validation the same way. `muscriptor.bat` asks for the
 Hugging Face login once if needed (the token stays on the PC) and runs development and validation.
 
+**G4, stage 2b (written before the data; CPU, caches only).** `muscriptor --hybrid [--run 0.9.3-b2]`
+(`muscriptor_hibrido.bat`, minutes): runs neither MuScriptor nor madmom again; it reads MuScriptor's event streams
+(`datos/guitar/muscriptor-<model>/<song>/mix.json`) and madmom's CNN segments on the mix that `chords` kept
+(`datos/guitar/chords-<run>/<song>/mix-cnn.json`), on the run's beat grid; a song without both is left out and said.
+1. Diagnostic (rule 5, decides nothing): on the official chord beats of the gate songs, what MuScriptor holds (compatible
+   chord, another root, same root but major against minor, single note, nothing), whether madmom is compatible there, and
+   the ceiling of each fix in points of `ch_compat` (with the official chart: not a measure). Per song only in development.
+2. Hybrids: **H-a** fill (madmom's chord on our beats where MuScriptor holds nothing), **H-b** madmom's root (MuScriptor's
+   chords whose root differs from madmom's take madmom's root: a fifth or "other" keeps its shape, major or minor becomes
+   madmom's) and **H-a+H-b**; MuScriptor and madmom as they are only as data (they must give stage 2 and `mix-cnn-grid`
+   of `g4-e1`). Gate `PUERTA_G4_2` against `mix-cnn-grid`; winner: the most `ch_compat` of those that pass (within 0.5
+   points, the simplest: H-a, H-b, H-a+H-b); the validation set must confirm it (the same gate). Block "G4 stage 2b",
+   JSON `g4_stage2b` in `datos/results/g4-hib.json` (and `-validation.json`). Rules written above `HIB_DECIDEN` in
+   `banco.py`. Nothing changes in the program.
+
 **Phase E1 (roadmap G5, 18-12-2026; rules, gate and winner written before the data, above `G1_PARAMS` in
 `auto_cdlc.py`; all off in the program).** Strong beats: the first beat of each bar and, in bars of an even number of 4
 or more beats, the middle one; a half bar is a strong beat and the beats up to the next one.
@@ -541,6 +556,23 @@ notas sueltas). Decisión (`PUERTA_G4_2`): score medio +10 sobre madmom en la me
 notas sueltas con F ≥ 0,30, y en los dos casos `ch_compat` sin bajar más de 1 punto; validación en el mismo sentido.
 `muscriptor.bat` pide una vez el inicio de sesión de Hugging Face si hace falta (el token se queda en el PC) y hace
 desarrollo y validación.
+
+**G4, etapa 2b (escrita antes de los datos; CPU, solo cachés).** `muscriptor --hybrid [--run 0.9.3-b2]`
+(`muscriptor_hibrido.bat`, minutos): no vuelve a ejecutar MuScriptor ni madmom; lee los flujos de eventos de MuScriptor
+(`datos/guitar/muscriptor-<modelo>/<canción>/mix.json`) y los segmentos de madmom CNN sobre la mezcla que guardó `chords`
+(`datos/guitar/chords-<medida>/<canción>/mix-cnn.json`), en la rejilla de pulsos de la medida; una canción sin los dos se
+salta y se dice.
+1. Diagnóstico (regla 5, no decide nada): en los pulsos con acorde oficial de las canciones de la puerta, qué da MuScriptor
+   (acorde compatible, otra fundamental, misma fundamental pero mayor contra menor, nota suelta, nada), si madmom es
+   compatible ahí y el techo de cada arreglo en puntos de `ch_compat` (con el arreglo oficial: no es una medida). Por
+   canción solo en desarrollo.
+2. Híbridas: **H-a** rellenar (el acorde de madmom en nuestros pulsos donde MuScriptor no da nada), **H-b** fundamental de
+   madmom (los acordes de MuScriptor con otra fundamental que madmom toman la de madmom: una quinta u «otros» conserva su
+   forma, mayor o menor pasa a ser el de madmom) y **H-a+H-b**; MuScriptor y madmom tal cual solo como dato (deben dar la
+   etapa 2 y `mix-cnn-grid` de `g4-e1`). Puerta `PUERTA_G4_2` frente a `mix-cnn-grid`; ganadora: la de más `ch_compat` de
+   las que pasan (a menos de 0,5 puntos, la más simple: H-a, H-b, H-a+H-b); la validación la tiene que confirmar (la misma
+   puerta). Bloque «G4 stage 2b», JSON `g4_stage2b` en `datos/results/g4-hib.json` (y `-validation.json`). Reglas escritas
+   encima de `HIB_DECIDEN` en `banco.py`. No cambia nada en el programa.
 
 **Fase E1 (roadmap G5, 18-12-2026; reglas, puerta y ganadora escritas antes de los datos, encima de `G1_PARAMS` en
 `auto_cdlc.py`; todo apagado en el programa).** Tiempos fuertes: el primero de cada compás y, en compases de un número par

@@ -26,7 +26,10 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     (vocabulario grande, se baja una vez y se comprueba), y dice qué combinación gana a madmom sobre la mezcla con un
     criterio escrito antes de los datos. Todo en CPU; no cambia nada en el programa. Medido: sin ganadora. Etapa 2,
     `muscriptor` (`muscriptor.bat`): las notas de guitarra de MuScriptor sacadas de la canción entera, aparte con uvx en
-    CPU, puntuadas igual.
+    CPU, puntuadas igual. Etapa 2b, `muscriptor --hybrid` (`muscriptor_hibrido.bat`, minutos, con lo que guardaron las
+    etapas 1 y 2): dónde pierde acordes MuScriptor frente a madmom, y MuScriptor + madmom mezclados de dos formas (el
+    acorde de madmom donde MuScriptor calla, la fundamental de madmom donde no coinciden, y las dos), con la decisión
+    escrita antes de los datos.
   - Mantenimiento: un mensaje de ffmpeg con caracteres de la página de códigos de la consola de Windows (un nombre de
     archivo o una etiqueta con acentos) ya no rompe el hilo que lo lee (visto en el banco con `PYTHONUTF8=1`).
   - README: el semáforo de fiabilidad en «Del mp3 a tocar», qué tal sale la transcripción con los arreglos oficiales

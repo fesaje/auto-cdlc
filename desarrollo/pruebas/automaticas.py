@@ -603,6 +603,50 @@ def prueba_regenerar_todas():
     assert re.search(r"(Regenerar todas las canciones|Regenerating every song) .*: 1\b", texto), texto[-1500:]
 
 
+def prueba_mezcla_muscriptor_madmom():
+    """G4 stage 2b (bench): the MuScriptor + madmom hybrids as written above HIB_DECIDEN in banco.py, on cases made by
+    hand: H-a fills a silent beat with madmom's chord, H-b gives a chord madmom's root (a fifth keeps its shape, a major
+    chord becomes madmom's), a single note stays and is never filled, and with both rules off nothing changes; also the
+    diagnostic's classes."""
+    C, G, Am, E5, D = (0, "maj", 0), (7, "maj", 7), (9, "min", 9), (4, "5", 4), (2, "maj", 2)
+    for r in range(12):                                   # the fill's shapes read as the chord asked for
+        for q in ("maj", "min", "5"):
+            assert b.etiqueta_acorde(b.alturas_acorde((r, q, r)))[:2] == (r, q), (r, q)
+    rejilla = [0.0, 2.5, 5.0, 7.5, 10.0, 12.5]
+    madmom = [C, C, G, G, Am]
+    musc = {"eventos": [(0.0, b.alturas_acorde(C), 0.1, True), (5.0, [40, 47], 0.1, True),
+                        (7.5, b.alturas_acorde(D), 0.1, True), (10.0, [57], 0.1, False)],
+            "formas": [], "beats": [], "compases": [], "cents": 0.0, "capo": 0, "afinacion": [0] * 6}
+    assert b.etiquetas_por_pulso(musc, rejilla) == [C, None, E5, D, "mono"]
+    sin, n = b.hibrida(musc, rejilla, madmom)
+    assert sin["eventos"] == musc["eventos"] and n == {"changed_root": 0, "filled": 0}
+    ha, n = b.hibrida(musc, rejilla, madmom, rellenar=True)
+    assert n == {"changed_root": 0, "filled": 1}, n
+    assert [e[:2] if b._es_acorde(e) else e for e in b.etiquetas_por_pulso(ha, rejilla)] == [(0, "maj"), (0, "maj"),
+                                                                                            (4, "5"), (2, "maj"), "mono"]
+    hb, n = b.hibrida(musc, rejilla, madmom, fundamental=True)
+    assert n == {"changed_root": 2, "filled": 0}, n
+    assert [e[:2] if b._es_acorde(e) else e for e in b.etiquetas_por_pulso(hb, rejilla)] == [(0, "maj"), None,
+                                                                                            (7, "5"), (7, "maj"), "mono"]
+    assert hb["eventos"][1][1] == [43, 50]               # the fifth moved up a minor third, same shape
+    ab, n = b.hibrida(musc, rejilla, madmom, rellenar=True, fundamental=True)
+    assert n == {"changed_root": 2, "filled": 1}, n
+    assert [e[:2] if b._es_acorde(e) else e for e in b.etiquetas_por_pulso(ab, rejilla)] == [(0, "maj"), (0, "maj"),
+                                                                                            (7, "5"), (7, "maj"), "mono"]
+    # an 'other' chord moves with its shape; madmom with no chord leaves the event alone
+    assert b.con_fundamental([40, 45, 47], b.etiqueta_acorde([40, 45, 47]), G)[0] == 43
+    assert b.hibrida(musc, rejilla, [None] * 5, fundamental=True)[1]["changed_root"] == 0
+    # the diagnostic: official C on every beat (and nothing on the last), MuScriptor and madmom as below
+    ref = [C, C, C, C, C, None]
+    mus = [C, None, "mono", (0, "min", 0), D, None]
+    mad = [C, C, C, C, C, C]
+    d = b.diagnostico_hibrido([(ref, mus, mad)])
+    assert d["chord_beats"] == 5 and {k: v["beats"] for k, v in d["classes"].items()} == \
+        {"compat": 1, "root": 1, "majmin": 1, "mono": 1, "none": 1}
+    assert d["ceilings_points"]["madmom on every non-compatible beat"] == 80.0 and d["musc_compat"] == 0.2
+    assert d["fill_adds_on_no_official_chord"] == {"none": 1, "mono": 0}
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""
