@@ -728,6 +728,100 @@ def prueba_etapa_2c_muscriptor():
                           (7, "root", {"notes_beat": 0}), (8, "silent", {})], hc) == [5]
 
 
+def prueba_f1_muscriptor():
+    """F1 (bench): J5 and J6 as written above F1_AUC in banco.py. Functions on cases made by hand (sixteenths of the grid,
+    MuScriptor's bass one note at a time, agreement, notes of unreliable pitch, Lead/Rhythm labels and the leave-one-out
+    share), then 'muscriptor --stage f1' end to end on a bench made here: three copies of the fixture song whose official
+    bass has every other note a tone higher, a MuScriptor cache whose bass is the official one (it must separate our right
+    notes from our wrong ones: AUC 1) and whose two guitar instruments play the official Lead and Rhythm (AUC 1)."""
+    import argparse
+    import numpy as np
+    assert b.a_semicorchea(0.13, [0.0, 0.5, 1.0]) == 0.125 and b.a_semicorchea(0.6, [0.0, 0.5, 1.0]) == 0.625
+    assert b.a_semicorchea(2.0, [0.0, 0.5, 1.0]) == 2.0                   # outside the grid it stays
+    bajo = b.bajo_muscriptor([(1.0, 1.4, 40, "Electric Bass"), (1.01, 1.4, 52, "Electric Bass"),
+                              (1.0, 1.4, 64, "Clean Electric Guitar")])
+    assert len(bajo) == 2
+    assert [n["midi"] for n in b.notas_bajo_j5(bajo, [0.0, 1.0, 2.0], (0.0, 3.0), una=True)] == [40]
+    assert len(b.notas_bajo_j5(bajo, [0.0, 1.0, 2.0], (1.5, 3.0))) == 0   # out of the official stretch
+    nuestras = [{"t": 1.0, "midi": 40, "techniques": []}, {"t": 2.0, "midi": 45, "techniques": []}]
+    musc = [{"t": 1.03, "midi": 40, "techniques": []}, {"t": 2.0, "midi": 57, "techniques": []}]
+    assert b.acuerdo_j5(nuestras, musc, 0.0) == [1, 0] and b.acuerdo_j5(nuestras, musc, 0.0, octava=True) == [1, 1]
+    assert b.acuerdo_j5(nuestras, musc, -60.0) == [0, 0]                 # 60 cents flat: 39.4 against 40
+    assert b.poco_fiables(nuestras, [1.02, 3.0]) == {0}
+    filas = [(1, 1, 1, 1, 0)] * 60 + [(0, 0, 0, 0, 1)] * 60 + [(1, 0, 1, 1, 1)] * 10
+    d = b.diagnostico_j5(filas)
+    assert d["all"]["auc"] == round(b.auc_de([1] * 60 + [0] * 10, [0] * 60), 4) and d["all"]["separates"]
+    assert d["unreliable"]["auc"] is None and d["separates"]               # 10 right ones only: not read
+    d = b.diagnostico_j5([(1, 0, 0, 0, 0)] * 60 + [(0, 0, 0, 0, 0)] * 60)
+    assert d["all"]["auc"] == 0.5 and not d["separates"]
+    lead, rhythm = [(1.0, 64), (2.0, 67)], [(1.0, 40), (3.0, 45)]
+    assert b.etiquetas_j6([(1.01, 1.2, 64, "A"), (1.0, 1.2, 40, "B"), (2.0, 2.2, 60, "A")], lead,
+                          [(1.0, 40), (1.0, 64)]) == ["both", "rhythm", "none"]
+    assert b.etiquetas_j6([(2.03, 2.2, 67, "A"), (3.0, 3.2, 45, "B")], lead, rhythm) == ["lead", "rhythm"]
+    canc = [("x", [("A", "lead")] * 3 + [("B", "rhythm")]), ("y", [("A", "lead"), ("C", "lead")])]
+    assert b.cuentas_instrumento(canc, fuera="y") == {"A": [3, 0], "B": [0, 1]}
+    d6 = b.diagnostico_j6(canc)
+    assert d6["lead"] == 4 and d6["rhythm"] == 0 and d6["no_value"] == 2 and d6["auc"] is None
+
+    # end to end
+    datos = Path(tempfile.mkdtemp(prefix="auto-cdlc-f1-"))
+    guardado = b.DATOS
+    try:
+        b.DATOS = datos
+        p, x, diag = b.carpeta_cancion(FIXTURE)
+        pad = b.silencio_inicial(FIXTURE, diag)
+        nuestras, compases, beats = b.leer_xml(x, pad)
+        oficial = [dict(n, midi=n["midi"] + (2 if k % 2 else 0)) for k, n in enumerate(nuestras)]
+
+        def guitarra_xml(ruta, cuerda, n):
+            notas = "".join(f'<note time="{1.0 + 0.5 * k:.3f}" string="{cuerda}" fret="{k % 5}" sustain="0"/>'
+                            for k in range(n))
+            ruta.write_text('<?xml version="1.0" encoding="utf-8"?><song><tuning string0="0" string1="0" string2="0" '
+                            'string3="0" string4="0" string5="0"/><ebeats><ebeat time="0.000" measure="1"/></ebeats>'
+                            '<phrases><phrase maxDifficulty="0" name="a"/></phrases><phraseIterations>'
+                            '<phraseIteration time="0.000" phraseId="0"/></phraseIterations><levels><level '
+                            f'difficulty="0"><notes>{notas}</notes></level></levels></song>', encoding="utf-8")
+        for k in range(3):
+            nombre = f"Band - Song {k}"
+            carpeta = datos / "outputs" / "run1" / nombre
+            shutil.copytree(FIXTURE, carpeta)
+            (datos / "references").mkdir(parents=True, exist_ok=True)
+            (datos / "references" / f"{nombre}.json").write_text(json.dumps(
+                {"song": nombre, "folder": nombre, "dlc_key": f"key{k}", "cents": 0.0, "notes": oficial,
+                 "bars": compases, "tuning": [0, 0, 0, 0]}), encoding="utf-8")
+            ext = datos / "extracted" / f"key{k}"
+            ext.mkdir(parents=True)
+            guitarra_xml(ext / "lead_RS2.xml", 5, 40)
+            guitarra_xml(ext / "rhythm_RS2.xml", 0, 40)
+            ev, i = [], 0
+            notas_m = [(n["t"] + 0.01, n["midi"], "Electric Bass") for n in oficial] + \
+                      [(1.0 + 0.5 * j, 64 + j % 5, "Distortion Guitar") for j in range(40)] + \
+                      [(1.0 + 0.5 * j, 40 + j % 5, "Clean Electric Guitar") for j in range(40)]
+            for t, pitch, inst in notas_m:
+                ev.append({"type": "start", "index": i, "start_time": t, "pitch": pitch, "instrument": inst})
+                ev.append({"type": "end", "start_event_index": i, "end_time": t + 0.2})
+                i += 2
+            cache = datos / "guitar" / "muscriptor-small" / b.nombre_archivo(nombre) / "mix.json"
+            cache.parent.mkdir(parents=True)
+            cache.write_text(json.dumps(ev), encoding="utf-8")
+        a = argparse.Namespace(run="run1", model="small", label=None, stage="f1", set="dev", show_validation=False,
+                               hybrid=False, source="mix", baseline="g4-e1", ref=None, tables=False)
+        texto = io.StringIO()
+        with contextlib.redirect_stdout(texto):
+            b.por_conjuntos(b.cmd_muscriptor)(a)
+        r = json.loads((datos / "results" / "f1.json").read_text(encoding="utf-8"))["f1"]
+        t5, d5 = r["j5"]["total"], r["j5"]["diagnostic"]
+        assert t5["songs"] == 3 and t5["musc_f"] == 1.0 and abs(t5["ours_f"] - 30 / 59) < 0.01, t5
+        assert d5["all"]["auc"] == 1.0 and d5["all"]["separates"] and d5["all"]["right"] == 90, d5
+        assert all(f["unreliable"] > 0 for f in r["j5"]["songs"]), r["j5"]["songs"]
+        d6 = r["j6"]["diagnostic"]
+        assert d6["lead"] == 120 and d6["rhythm"] == 120 and d6["auc"] == 1.0 and d6["separates"], d6
+        assert "SEPARATES -> propose" in texto.getvalue()
+    finally:
+        b.DATOS = guardado
+        shutil.rmtree(datos, ignore_errors=True)
+
+
 def prueba_guitarra_muscriptor():
     """G4, I8: the guitar from MuScriptor (--guitar muscriptor) on the fixture, from a hand-made muscriptor.json (so
     MuScriptor doesn't run): its chord runs become hand shapes that read as the chords asked for (an 'other' chord keeps

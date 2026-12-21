@@ -301,6 +301,21 @@ one-strum hand shapes joined to a neighbour) and counts, per minute, hand shapes
 anchor jumps of 5+ frets and impossible barres; the switches stay on only if they keep the I8 criterion and give 30 %+
 fewer short hand shapes (`I8_TOCABLE`).
 
+**F1, J5 and J6 (roadmap F1, 21-12-2026; written before the data; CPU, caches only).** `muscriptor --stage f1 [--run
+0.9.3-b2]` (`muscriptor_f1.bat`, minutes; leaves `f1-dev.txt` and `f1-val.txt`): two diagnostics of rule 5 from the
+MuScriptor caches the bench already has (`datos/guitar/muscriptor-small/<song>/mix.json`) and the run's bass XMLs; no
+audio is processed. **J5, MuScriptor's bass as a third opinion:** MuScriptor's bass notes, on the run's grid (nearest
+sixteenth) and in song time, with their notes F against the official bass next to ours (raw onsets and one note at a time
+as data); then, for our notes labelled right or wrong against the official chart, whether MuScriptor agreeing (same pitch
+within 50 ms) tells them apart with AUC >= 0.80 or <= 0.20, on all our notes and on those of unreliable pitch (the
+candidates of the song's `muertas.json`). If it separates, the vote "MuScriptor as third opinion" is proposed with its
+gate (+1 bass score point in development, not lower in validation), not built. **J6, lead or rhythm guitar:** on the
+songs with official Lead and Rhythm, each MuScriptor guitar note is labelled Lead or Rhythm by the one it matches (50 ms,
+same pitch); does the instrument MuScriptor gives it separate them (AUC of its instrument's Lead share in the other songs,
+leave-one-out)? If it separates, two guitar arrangements are proposed; if not, J6 and G2 close. Validation only in totals
+(rule 6) and must go the same way. JSON `f1` in `datos/results/f1.json`. Everything written above `F1_AUC` in `banco.py`.
+Nothing changes in the program.
+
 **Phase E1 (roadmap G5, 18-12-2026; rules, gate and winner written before the data, above `G1_PARAMS` in
 `auto_cdlc.py`; all off in the program).** Strong beats: the first beat of each bar and, in bars of an even number of 4
 or more beats, the middle one; a half bar is a strong beat and the beats up to the next one.
@@ -647,6 +662,21 @@ quintas ni octavas como notas sueltas, y las formas de un solo rasgueo muy corta
 minuto, formas de mano, las de menos de 0,25 s, anclas, saltos de ancla de 5 trastes o más y cejillas imposibles; los
 interruptores se quedan encendidos solo si cumplen el criterio de I8 y dan un 30 % menos de formas cortas o más
 (`I8_TOCABLE`).
+
+**F1, J5 y J6 (roadmap F1, 21-12-2026; escrito antes de los datos; CPU, solo cachés).** `muscriptor --stage f1 [--run
+0.9.3-b2]` (`muscriptor_f1.bat`, minutos; deja `f1-dev.txt` y `f1-val.txt`): dos diagnósticos de la regla 5 con las
+cachés de MuScriptor que ya tiene el banco (`datos/guitar/muscriptor-small/<canción>/mix.json`) y los XML de bajo de la
+medida; no se procesa audio. **J5, el bajo de MuScriptor como tercera opinión:** las notas de bajo de MuScriptor, en la
+rejilla de la medida (la semicorchea más cercana) y en el tiempo de la canción, con su F de notas frente al bajo oficial al
+lado de la nuestra (ataques sin rejilla y una nota a la vez como dato); después, en nuestras notas etiquetadas como buenas
+o malas frente al oficial, si el acuerdo de MuScriptor (mismo tono a ±50 ms) las separa con AUC ≥ 0,80 o ≤ 0,20, en todas
+y en las de tono poco fiable (las candidatas del `muertas.json` de la canción). Si separa, se propone el voto «tercera
+opinión» con su puerta (+1 punto de score del bajo en desarrollo y que no baje en validación), sin construirlo. **J6,
+guitarra solista o rítmica:** en las canciones con Lead y Rhythm oficiales, cada nota de guitarra de MuScriptor se
+etiqueta Lead o Rhythm según con cuál coincide (±50 ms, mismo tono); ¿el instrumento que le da MuScriptor las separa (AUC
+de la proporción de Lead de su instrumento en las demás canciones, dejando fuera la propia)? Si separa, se proponen dos
+arreglos de guitarra; si no, se cierran J6 y G2. Validación solo en totales (regla 6), y tiene que ir en el mismo sentido.
+JSON `f1` en `datos/results/f1.json`. Todo escrito encima de `F1_AUC` en `banco.py`. No cambia nada en el programa.
 
 **Fase E1 (roadmap G5, 18-12-2026; reglas, puerta y ganadora escritas antes de los datos, encima de `G1_PARAMS` en
 `auto_cdlc.py`; todo apagado en el programa).** Tiempos fuertes: el primero de cada compás y, en compases de un número par

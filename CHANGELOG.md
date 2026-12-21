@@ -7,6 +7,14 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **Unreleased** (roadmap F1, 21-12-2026).
+  - Bench (development only), roadmap F1: `muscriptor --stage f1` (`muscriptor_f1.bat`, minutes, from the MuScriptor
+    caches already kept; no audio processed) runs two diagnostics written before the data. J5: MuScriptor's bass notes
+    scored against the official bass next to ours, and whether MuScriptor agreeing with a note of ours tells our right
+    notes from our wrong ones (all of them and those of unreliable pitch). J6: on songs with official Lead and Rhythm,
+    whether the instrument MuScriptor gives each guitar note tells Lead notes from Rhythm ones. Nothing changes in the
+    program.
+
 - **1.0.1** (roadmap G5, phases E0 and E1, and G4: the MuScriptor guitar; maintenance; 17 to 21-12-2026).
   - Guitar accompaniment (experimental): it now says "experimental" in the game too, as its tone's name
     ("Accompaniment (experimental)"); the arrangement order, the DLC key and the `.psarc` name don't change. Songs

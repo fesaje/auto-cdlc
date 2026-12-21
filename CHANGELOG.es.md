@@ -7,6 +7,14 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **Sin publicar** (roadmap F1, 21-12-2026).
+  - Banco (solo desarrollo), roadmap F1: `muscriptor --stage f1` (`muscriptor_f1.bat`, minutos, con las cachés de
+    MuScriptor ya guardadas; no procesa audio) hace dos diagnósticos escritos antes de los datos. J5: las notas de bajo de
+    MuScriptor puntuadas frente al bajo oficial al lado de las nuestras, y si el acuerdo de MuScriptor con una nota
+    nuestra separa nuestras notas buenas de las malas (en todas y en las de tono poco fiable). J6: en las canciones con
+    Lead y Rhythm oficiales, si el instrumento que da MuScriptor a cada nota de guitarra separa las del Lead de las del
+    Rhythm. No cambia nada en el programa.
+
 - **1.0.1** (roadmap G5, fases E0 y E1, y G4: la guitarra de MuScriptor; mantenimiento; 17 a 21-12-2026).
   - Guitarra de acompañamiento (experimental): ahora dice «experimental» también dentro del juego, en el nombre de su
     tono («Acompañamiento (experimental)»); no cambian el orden de los arreglos, la clave DLC ni el nombre del `.psarc`.

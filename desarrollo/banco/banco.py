@@ -4206,6 +4206,9 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "i8":
         a.label = a.label or "g4-i8"
         return cmd_muscriptor_i8(a)
+    if getattr(a, "stage", None) == "f1":
+        a.label = a.label or "f1"
+        return cmd_muscriptor_f1(a)
     if getattr(a, "hybrid", False):
         a.label = a.label or "g4-hib"
         return cmd_muscriptor_hibrido(a)
@@ -5444,6 +5447,375 @@ def cmd_muscriptor_i8(a):
     print(f"-> {salida}")
 
 
+# ---- F1 (21-12-2026, the committee of that afternoon: "Roadmap F1"; written before any data of it). Two diagnostics of
+# rule 5, bench only, from the MuScriptor caches the bench already has (datos/guitar/muscriptor-<model>/<song>/mix.json,
+# its whole event stream: every instrument, the bass too) and the bass run 0.9.3-b2 (its XMLs, lead-in silence and
+# muertas.json). No audio is processed and auto_cdlc.py doesn't change. Development decides; validation is read only in
+# totals and must go the same way (rule 6). A song without the MuScriptor cache, or not in the run, is left out (and said).
+#
+# J5, MuScriptor's bass as a third opinion.
+#   MuScriptor's bass notes: the cache's notes whose instrument name has "bass" (notas_muscriptor), in song time (the
+#   audio MuScriptor read is the bench's audio), each onset moved to the nearest sixteenth of our grid (the run's bass
+#   XML beats, minus its lead-in silence: what the program would have; onsets outside the grid stay), only in the stretch
+#   the official chart covers (its first note - 1 s to its last + 1 s, as medir does). Pitch as MuScriptor writes it
+#   (MIDI at A440, no cents).
+#   F of notes against the official bass (50 ms and the same sounding pitch, as medir: official MIDI + its cents), mean
+#   per song, next to ours (our XML's complete arrangement, our cents). As data: MuScriptor's raw onsets (not on the grid)
+#   and MuScriptor one note at a time (of the notes starting within MUSC_JUNTAS_S, the lowest).
+#   Diagnostic. Each of our notes (in the official stretch, dead notes left out) is "right" if it is matched to an official
+#   note (50 ms and the same sounding pitch, one to one as medir matches) and "wrong" otherwise. Measure: MuScriptor
+#   agrees (1) if one of its bass notes on the grid starts within 50 ms of ours with the same sounding pitch (|ours + our
+#   cents - its| < 0.5 semitones), else 0. AUC of the agreement, "right" as the positive class, pooled over the songs, on
+#   (a) all our notes and (b) our notes of unreliable pitch: the ones auto-cdlc kept as dead-note candidates in
+#   muertas.json (rasgos_muertas: pYIN and CREPE trust a pitch on at most half of the note's first frames), placed by
+#   their slot (tiempo_de_slot of analisis.json's grid, minus the lead-in silence) on the nearest of our notes within
+#   J5_SLOT_S, when the candidate kept its slot (vivo). A group is read with J5_MIN notes of each label.
+#   As data, not deciding: the same AUC with MuScriptor's raw onsets, and with an octave allowed.
+#   Criterion: AUC >= 0.80 or <= 0.20 in (a) or (b) in development -> the vote "MuScriptor as third opinion" is proposed
+#   (not built in F1), with the committee's gate: it goes in only if it raises the bass score 1 point or more in
+#   development and doesn't lower it in validation. Validation confirms if the same group separates there the same way.
+#   Nothing separates: J5 closes without code.
+#
+# J6, lead or rhythm guitar.
+#   Songs of the set with both official Lead and Rhythm arrangements (datos/extracted/<key>/lead_RS2.xml and
+#   rhythm_RS2.xml). Each MuScriptor guitar note (instrument name with "guitar" and not "bass", as guitarra_de_notas) is
+#   labelled Lead if an official Lead note (every note of each event of leer_guitarra, its sounding pitch) starts within
+#   50 ms with the same pitch and no Rhythm note does; Rhythm the other way round; notes matching both or neither are
+#   left out (counted as data).
+#   Diagnostic. Score of a note: the share of Lead among the labelled notes of its instrument in the OTHER songs of the set
+#   (the song itself left out, so nothing is fitted on it); an instrument with no labelled note elsewhere gives no value
+#   (the note is left out, counted). AUC of that score, Lead as the positive class, pooled, with J5_MIN notes of each label.
+#   As data: notes per instrument and label (development only); in validation, also the score taken from the development
+#   shares.
+#   Criterion: AUC >= 0.80 or <= 0.20 in development -> propose (not build) how two guitar arrangements would go in the
+#   .psarc. Validation confirms if it separates the same way there. Otherwise J6 closes, and G2 with it (committee,
+#   21-12-2026 afternoon).
+F1_AUC = 0.80
+J5_MIN = 50
+J5_SLOT_S = 0.03
+
+
+def bajo_muscriptor(notas):
+    """MuScriptor's bass notes [(start, end, MIDI, instrument)] of its notes (see J5)."""
+    return [n for n in notas if "bass" in str(n[3]).lower()]
+
+
+def a_semicorchea(t, beats):
+    """An onset moved to the nearest sixteenth of a beat grid (a quarter of each beat); outside the grid it stays."""
+    import bisect
+    i = bisect.bisect_right(beats, t) - 1
+    if i < 0 or i >= len(beats) - 1:
+        return float(t)
+    a, b = beats[i], beats[i + 1]
+    return float(a + round((t - a) / (b - a) * 4) / 4 * (b - a))
+
+
+def notas_bajo_j5(bajo, beats, rango, rejilla=True, una=False):
+    """MuScriptor's bass notes as the bench reads ours ({'t', 'midi', 'techniques'}): on our grid (rejilla), in the official
+    stretch (rango), one at a time (una: the lowest of those starting within MUSC_JUNTAS_S) if asked."""
+    notas = sorted(bajo)
+    if una:
+        grupos = []
+        for n in notas:
+            if grupos and n[0] - grupos[-1][0][0] <= MUSC_JUNTAS_S:
+                grupos[-1].append(n)
+            else:
+                grupos.append([n])
+        notas = [min(g, key=lambda x: x[2]) for g in grupos]
+    out = []
+    for t0, _, p, _ in notas:
+        t = a_semicorchea(t0, beats) if rejilla else float(t0)
+        if rango[0] <= t <= rango[1]:
+            out.append({"t": round(t, 4), "midi": int(p), "techniques": []})
+    return sorted(out, key=lambda x: (x["t"], x["midi"]))
+
+
+def f_notas(rn, est, cents_ref, cents_est):
+    """F of notes (50 ms and the same sounding pitch) as medir counts it."""
+    misma = lambda r, e: ("dead" in r["techniques"] and "dead" in e["techniques"]) or \
+        abs(e["midi"] + cents_est / 100.0 - (r["midi"] + cents_ref / 100.0)) < 0.5
+    return f1(len(rn), len(est), len(emparejar(rn, est, TOL_NOTA, misma)))
+
+
+def acuerdo_j5(nuestras, musc, cents_est, octava=False):
+    """For each of our notes, 1 if a MuScriptor note starts within 50 ms with the same sounding pitch (or an octave away
+    when octava), else 0."""
+    ts = np.array([m["t"] for m in musc]) if musc else np.zeros(0)
+    out = []
+    for e in nuestras:
+        p = e["midi"] + cents_est / 100.0
+        cerca = np.flatnonzero(np.abs(ts - e["t"]) <= TOL_NOTA + 1e-9)
+        ok = any(abs(musc[j]["midi"] - p) < 0.5 or (octava and min(abs(musc[j]["midi"] - p - 12),
+                                                                    abs(musc[j]["midi"] - p + 12)) < 0.5) for j in cerca)
+        out.append(int(ok))
+    return out
+
+
+def poco_fiables(notas, tiempos):
+    """Indices of our notes (song time) with a candidate of unreliable pitch at tiempos (song time) within J5_SLOT_S."""
+    ts = np.array([n["t"] for n in notas]) if notas else np.zeros(0)
+    out = set()
+    for t in tiempos:
+        if len(ts):
+            j = int(np.argmin(np.abs(ts - t)))
+            if abs(ts[j] - t) <= J5_SLOT_S + 1e-9:
+                out.add(j)
+    return out
+
+
+def filas_j5(rn, nuestras, musc, musc_crudo, cents_ref, cents_est, fiables_no):
+    """The labelled notes of one song: [(1 right / 0 wrong, agrees, agrees raw, agrees with octave, unreliable)]."""
+    misma = lambda r, e: abs(e["midi"] + cents_est / 100.0 - (r["midi"] + cents_ref / 100.0)) < 0.5
+    bien = {j for _, j in emparejar(rn, nuestras, TOL_NOTA, misma)}
+    ac = acuerdo_j5(nuestras, musc, cents_est)
+    ac_c = acuerdo_j5(nuestras, musc_crudo, cents_est)
+    ac_o = acuerdo_j5(nuestras, musc, cents_est, octava=True)
+    return [(int(j in bien), ac[j], ac_c[j], ac_o[j], int(j in fiables_no))
+            for j, e in enumerate(nuestras) if "dead" not in e["techniques"]]
+
+
+def diagnostico_j5(filas):
+    """J5 pooled: for all notes and the unreliable ones, the counts and the AUC of the agreement (and its data
+    variants), and whether it separates."""
+    res = {}
+    for grupo, fs in (("all", filas), ("unreliable", [f for f in filas if f[4]])):
+        bien = [f for f in fs if f[0] == 1]
+        mal = [f for f in fs if f[0] == 0]
+        g = {"right": len(bien), "wrong": len(mal),
+             "right_agree": sum(f[1] for f in bien), "wrong_agree": sum(f[1] for f in mal)}
+        leer = len(bien) >= J5_MIN and len(mal) >= J5_MIN
+        for k, nombre in ((1, "auc"), (2, "auc_raw"), (3, "auc_octave")):
+            a = auc_de([f[k] for f in bien], [f[k] for f in mal]) if leer else None
+            g[nombre] = None if a is None else round(a, 4)
+        g["separates"] = g["auc"] is not None and (g["auc"] >= F1_AUC - 1e-9 or g["auc"] <= 1 - F1_AUC + 1e-9)
+        res[grupo] = g
+    res["separates"] = res["all"]["separates"] or res["unreliable"]["separates"]
+    return res
+
+
+def notas_guitarra_oficial(g):
+    """[(t, sounding MIDI)] of every note of an official guitar arrangement read with leer_guitarra."""
+    return sorted((t, p) for t, ps, _, _ in g["eventos"] for p in ps)
+
+
+def etiquetas_j6(guit, lead, rhythm):
+    """For each MuScriptor guitar note (start, end, MIDI, instrument): 'lead', 'rhythm', 'both' or 'none' (see J6)."""
+    def tiene(ref, t, p):
+        ts = np.array([x[0] for x in ref]) if ref else np.zeros(0)
+        return any(ref[j][1] == p for j in np.flatnonzero(np.abs(ts - t) <= TOL_NOTA + 1e-9))
+    out = []
+    for t, _, p, _ in guit:
+        en_l, en_r = tiene(lead, t, int(p)), tiene(rhythm, t, int(p))
+        out.append("both" if en_l and en_r else "lead" if en_l else "rhythm" if en_r else "none")
+    return out
+
+
+def cuentas_instrumento(canciones, fuera=None):
+    """{instrument: [lead, rhythm]} of the labelled notes of the songs ([(song, [(instrument, label)])]), one left out."""
+    c = {}
+    for nombre, filas in canciones:
+        if nombre == fuera:
+            continue
+        for inst, et in filas:
+            if et in ("lead", "rhythm"):
+                v = c.setdefault(inst, [0, 0])
+                v[0 if et == "lead" else 1] += 1
+    return c
+
+
+def diagnostico_j6(canciones, cuentas_fijas=None):
+    """J6 pooled: AUC of each note's instrument Lead share in the other songs (or in cuentas_fijas, the development counts,
+    when given), Lead as the positive class."""
+    pos, neg, sin_valor = [], [], 0
+    for nombre, filas in canciones:
+        c = cuentas_fijas if cuentas_fijas is not None else cuentas_instrumento(canciones, fuera=nombre)
+        for inst, et in filas:
+            if et not in ("lead", "rhythm"):
+                continue
+            v = c.get(inst)
+            if not v or sum(v) == 0:
+                sin_valor += 1
+                continue
+            (pos if et == "lead" else neg).append(v[0] / sum(v))
+    a = auc_de(pos, neg) if len(pos) >= J5_MIN and len(neg) >= J5_MIN else None
+    etiquetas = [et for _, filas in canciones for _, et in filas]
+    return {"lead": len(pos), "rhythm": len(neg), "no_value": sin_valor,
+            "both": etiquetas.count("both"), "none": etiquetas.count("none"),
+            "auc": None if a is None else round(a, 4),
+            "separates": a is not None and (a >= F1_AUC - 1e-9 or a <= 1 - F1_AUC + 1e-9)}
+
+
+def cmd_muscriptor_f1(a):
+    """F1: J5 (MuScriptor's bass as a third opinion) and J6 (lead or rhythm guitar), rule 5's diagnostics from the
+    caches (see above F1_AUC)."""
+    c = auto_cdlc()
+    run = Path(a.run) if Path(a.run).is_dir() else DATOS / "outputs" / a.run
+    if not run.is_dir():
+        raise SystemExit(f"No bench run {a.run} (datos/outputs/<run>): it gives our bass notes, grid and lead-in silence.")
+    musc_dir = DATOS / "guitar" / f"muscriptor-{a.model}"
+    refs = sorted(dir_refs().glob("*.json"))
+    ver = CONJUNTO == "dev" or VER_VALIDACION
+    print(f"F1 (J5 and J6): MuScriptor {a.model} caches ({musc_dir}), bass run {run}, {len(refs)} songs in the set; "
+          f"caches only (nothing is run again)", flush=True)
+    f_filas, j5_filas, j6_canciones, inst_bajo, saltadas = [], [], [], {}, []
+    sin_fiab = 0
+    for r in refs:
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        nombre = nombre_archivo(ref["song"])
+        cache = musc_dir / nombre / "mix.json"
+        if not cache.exists():
+            saltadas.append(ref["song"])
+            print(f"  skipped {ref['song']}: no MuScriptor cache (mix.json)", flush=True)
+            continue
+        notas = notas_muscriptor(None, cache, a.model)
+        # J6
+        oficiales = guitarras_oficiales(ref)
+        if "lead" in oficiales and "rhythm" in oficiales:
+            lead = notas_guitarra_oficial(leer_guitarra(oficiales["lead"], 0.0))
+            rhythm = notas_guitarra_oficial(leer_guitarra(oficiales["rhythm"], 0.0))
+            guit = [n for n in notas if "guitar" in n[3].lower() and "bass" not in n[3].lower()]
+            j6_canciones.append((ref["song"], list(zip([n[3] for n in guit], etiquetas_j6(guit, lead, rhythm)))))
+        # J5
+        carpeta = buscar_carpeta(ref, run)
+        rn = ref.get("notes") or []
+        if carpeta is None or not rn:
+            print(f"  J5 skips {ref['song']}: " + ("not in the run" if carpeta is None else "no official bass notes"),
+                  flush=True)
+            continue
+        _, xml, diag = carpeta_cancion(carpeta)
+        pad = silencio_inicial(carpeta, diag)
+        nuestras, _, beats = leer_xml(xml, pad)
+        _, cents_est = afinacion_xml(xml)
+        cents_ref = cents_de_referencia(ref)
+        rango = (rn[0]["t"] - 1.0, rn[-1]["t"] + 1.0)
+        nuestras = [n for n in nuestras if rango[0] <= n["t"] <= rango[1]]
+        bajo = bajo_muscriptor(notas)
+        for n in bajo:
+            inst_bajo[n[3]] = inst_bajo.get(n[3], 0) + 1
+        musc = notas_bajo_j5(bajo, beats, rango)
+        crudo = notas_bajo_j5(bajo, beats, rango, rejilla=False)
+        una = notas_bajo_j5(bajo, beats, rango, una=True)
+        tiempos = None
+        if (carpeta / "muertas.json").exists() and (carpeta / "analisis.json").exists():
+            completo = np.array(json.loads((carpeta / "analisis.json").read_text(encoding="utf-8"))["completo"], float)
+            cands = json.loads((carpeta / "muertas.json").read_text(encoding="utf-8")).get("candidatas") or []
+            tiempos = [c.tiempo_de_slot(completo, cd["slot"]) - pad for cd in cands
+                       if cd.get("slot") is not None and cd.get("vivo", True)]
+        else:
+            sin_fiab += 1
+        fn = poco_fiables(nuestras, tiempos or [])
+        fs = filas_j5(rn, nuestras, musc, crudo, cents_ref, cents_est, fn)
+        j5_filas += fs
+        fila = {"song": ref["song"], "ref_notes": len(rn), "ours_notes": len(nuestras), "musc_notes": len(musc),
+                "ours_f": round(f_notas(rn, nuestras, cents_ref, cents_est), 4),
+                "musc_f": round(f_notas(rn, musc, cents_ref, 0.0), 4),
+                "musc_raw_f": round(f_notas(rn, crudo, cents_ref, 0.0), 4),
+                "musc_one_f": round(f_notas(rn, una, cents_ref, 0.0), 4),
+                "unreliable": len(fn), "with_muertas": tiempos is not None}
+        f_filas.append(fila)
+    if not f_filas and not j6_canciones:
+        raise SystemExit("No song has a MuScriptor cache: run 'muscriptor' (muscriptor.bat) first.")
+
+    # J5
+    print("\n" + "-" * 100 + "\nJ5, MuScriptor's bass as a third opinion (rule 5; written before the data, see F1_AUC)")
+    out = {"run": str(run), "model": a.model, "skipped": len(saltadas)}
+    if f_filas:
+        if ver:
+            print(f"{'song':44} {'notes':>6} {'ours F':>7} {'MuS F':>7} {'raw F':>7} {'one F':>7} {'unrel.':>6}")
+            for f in f_filas:
+                print(f"{f['song'][:44]:44} {f['ref_notes']:>6} {f['ours_f']:7.3f} {f['musc_f']:7.3f} "
+                      f"{f['musc_raw_f']:7.3f} {f['musc_one_f']:7.3f} {f['unreliable']:>6}")
+        media = lambda k: round(float(np.mean([f[k] for f in f_filas])), 4)
+        tot = {"songs": len(f_filas), **{k: media(k) for k in ("ours_f", "musc_f", "musc_raw_f", "musc_one_f")},
+               "musc_bass_notes": sum(f["musc_notes"] for f in f_filas),
+               "songs_without_muertas": sin_fiab, "instruments": inst_bajo}
+        print(f"Notes F, mean of {tot['songs']} songs: ours {tot['ours_f']:.3f} | MuScriptor on our grid "
+              f"{tot['musc_f']:.3f} ({tot['musc_f'] - tot['ours_f']:+.3f}) | data: raw onsets {tot['musc_raw_f']:.3f}, "
+              f"one note at a time {tot['musc_one_f']:.3f}")
+        print(f"MuScriptor bass instruments: " + (", ".join(f"{k} {v}" for k, v in sorted(inst_bajo.items()))
+                                                   or "none (MuScriptor wrote no bass)")
+              + (f"; {sin_fiab} songs without muertas.json (no unreliable notes there)" if sin_fiab else ""))
+        d5 = diagnostico_j5(j5_filas)
+        r3 = lambda x: "-" if x is None else f"{x:.3f}"
+        for grupo, nombre in (("all", "all our notes"), ("unreliable", "our notes of unreliable pitch")):
+            g = d5[grupo]
+            print(f"  {nombre:32} right {g['right']:>6} (MuScriptor agrees {g['right_agree']}), wrong {g['wrong']:>6} "
+                  f"(agrees {g['wrong_agree']}) -> AUC {r3(g['auc'])}  (data: raw {r3(g['auc_raw'])}, octave "
+                  f"{r3(g['auc_octave'])})" + ("  SEPARATES" if g["separates"] else ""))
+        print(f"  Criterion: AUC >= {F1_AUC} or <= {1 - F1_AUC:.2f} (with {J5_MIN}+ notes of each label) in either group "
+              f"-> propose the vote.  This set: " + ("separates" if d5["separates"] else "does not separate"))
+        out["j5"] = {"total": tot, "diagnostic": d5, "songs": f_filas}
+    else:
+        print("  no song for J5 (none in the run)")
+    # J6
+    print("\n" + "-" * 100 + "\nJ6, lead or rhythm guitar (rule 5; written before the data, see F1_AUC)")
+    if j6_canciones:
+        d6 = diagnostico_j6(j6_canciones)
+        print(f"  {len(j6_canciones)} songs with official Lead and Rhythm; MuScriptor guitar notes: Lead {d6['lead']}, "
+              f"Rhythm {d6['rhythm']} (both {d6['both']}, neither {d6['none']}, instrument not in the other songs "
+              f"{d6['no_value']}) -> AUC {'-' if d6['auc'] is None else format(d6['auc'], '.3f')} (Lead share of the "
+              f"note's instrument in the other songs)" + ("  SEPARATES" if d6["separates"] else ""))
+        todas = cuentas_instrumento(j6_canciones)
+        if ver:
+            for inst, (l, rr) in sorted(todas.items(), key=lambda kv: -sum(kv[1])):
+                print(f"    {inst:34} Lead {l:>6}  Rhythm {rr:>6}  Lead share {l / max(l + rr, 1):.2f}")
+        out["j6"] = {"songs_n": len(j6_canciones), "diagnostic": d6, "instruments": todas}
+        if CONJUNTO != "dev":
+            try:
+                dev6 = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["f1"]["j6"]
+                d6d = diagnostico_j6(j6_canciones, cuentas_fijas=dev6["instruments"])
+                out["j6"]["with_dev_shares"] = d6d
+                print(f"  data: with the development shares, AUC "
+                      f"{'-' if d6d['auc'] is None else format(d6d['auc'], '.3f')} ({d6d['no_value']} notes of an "
+                      f"instrument development hasn't labelled)")
+            except Exception:
+                print("  (no development result of F1 yet: the development shares can't be tried)")
+        print(f"  Criterion: AUC >= {F1_AUC} or <= {1 - F1_AUC:.2f} (with {J5_MIN}+ notes of each label) -> propose two "
+              f"guitar arrangements.  This set: " + ("separates" if d6["separates"] else "does not separate"))
+    else:
+        print("  no song of the set has both official Lead and Rhythm with a MuScriptor cache")
+    # decisions
+    j5s = out.get("j5", {}).get("diagnostic", {}).get("separates", False)
+    j6s = out.get("j6", {}).get("diagnostic", {}).get("separates", False)
+    print("\n" + "-" * 100)
+    if CONJUNTO == "dev":
+        print("Decisions (development):")
+        print("  J5: " + ("SEPARATES -> propose (not build) the vote 'MuScriptor as third opinion': where our pitch is "
+                          "unreliable (or on every note, as the group that separated says) a note MuScriptor doesn't "
+                          "agree with is dropped or takes MuScriptor's pitch; it goes in only if the bass score rises 1 "
+                          "point or more in development and doesn't fall in validation (the committee's gate)"
+                          if j5s else "does not separate -> J5 closes without code"))
+        print("  J6: " + ("SEPARATES -> propose (not build) two guitar arrangements in the .psarc: MuScriptor's notes of "
+                          "the instruments on the Lead side to a Lead arrangement (path Lead), the rest to the Rhythm one "
+                          "(path Rhythm), each with its tone" if j6s else
+                          "does not separate -> J6 closes, and G2 with it"))
+        if not j5s and not j6s:
+            print("  -> Nothing separates: F1 closes without code; next, F2/F3.")
+    else:
+        try:
+            dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["f1"]
+            d5d = dev.get("j5", {}).get("diagnostic", {})
+            dev5, dev6 = d5d.get("separates", False), dev.get("j6", {}).get("diagnostic", {}).get("separates", False)
+        except Exception:
+            dev5 = dev6 = None
+            d5d = {}
+        def mismo_lado(x, y):
+            return x is not None and y is not None and (x >= 0.5) == (y >= 0.5)
+        conf5 = bool(dev5) and any(d5d.get(g, {}).get("separates") and out.get("j5", {}).get("diagnostic", {}).get(
+            g, {}).get("separates") and mismo_lado(d5d[g]["auc"], out["j5"]["diagnostic"][g]["auc"])
+            for g in ("all", "unreliable"))
+        conf6 = bool(dev6) and j6s and mismo_lado(dev["j6"]["diagnostic"]["auc"], out["j6"]["diagnostic"]["auc"])
+        out["confirmed"] = {"j5": conf5, "j6": conf6}
+        print("Validation against development: J5 " + ("no development result" if dev5 is None else
+              "nothing to confirm" if not dev5 else "CONFIRMED" if conf5 else "NOT confirmed") + "; J6 "
+              + ("no development result" if dev6 is None else "nothing to confirm" if not dev6 else
+                 "CONFIRMED" if conf6 else "NOT confirmed"))
+    salida = ruta_resultado(a.label)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({"f1": out}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"-> {salida}")
+
+
 def cmd_chords(a):
     """The chord baseline before G1 (no new transcription code): madmom's chord recognizer on the mix and on Demucs'
     'other' stem of each bench song, placed on the beat grid of a bench run (its bass XML: the beats auto-cdlc found),
@@ -6012,15 +6384,17 @@ def main():
     s.add_argument("--baseline", default="g4-e1", help="the 'chords' result to compare with (default: g4-e1)")
     s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
     s.add_argument("--label", help="name of the result (default: muscriptor-<model>; with --hybrid, g4-hib; with "
-                   "--stage 2c, g4-2c)")
+                   "--stage 2c, g4-2c; i8, g4-i8; f1, f1)")
     s.add_argument("--hybrid", action="store_true", help="G4 stage 2b: no MuScriptor run; the diagnostic of its ch_compat "
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
-    s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c: the bench run whose grid 'chords' "
+    s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8 or f1: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "f1"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
-                   "muscriptor) against MuScriptor as it is, from the caches (label g4-i8)")
+                   "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). f1: roadmap F1, the "
+                   "diagnostics J5 (MuScriptor's bass as a third opinion, on --run) and J6 (lead or rhythm guitar), "
+                   "caches only (label f1)")
     s.add_argument("--tables", action="store_true", help="with --stage 2c or i8: also the per-song tables of MuScriptor "
                    "and madmom as they are")
     s = sub.add_parser("basicpitch", help="B5 (phase B1): rule 5's diagnostic of Basic Pitch on the bass stems a run kept: "
