@@ -5865,7 +5865,8 @@ def cmd_muscriptor_f1(a):
 # Shown too, not deciding: notes F, onsets F, string/fret and repeat; song by song in development only.
 # A winner that is confirmed -> propose (not build) how it would go into the program. No winner -> J5 closes with the
 # data; next, F2/F3.
-BAJOS_MUSC = ("acoustic_bass", "electric_bass", "contrabass")
+# Since J5c the filter (BAJOS_MUSC) and V4's line are the program's own (bajo_de_muscriptor and bajo_en_slots in
+# auto_cdlc.py), so V4 measures what bass_notes = muscriptor writes.
 J5B_VARIANTES = ("V1", "V2", "V3", "V4")
 J5B_NOMBRES = {"ours": "our bass, rewritten the same way", "V1": "unreliable without agreement: dropped",
                "V2": "unreliable: MuScriptor's pitch or dropped", "V3": "all: MuScriptor's pitch or dropped",
@@ -5874,11 +5875,6 @@ J5B_PUERTA = {"dev": 1.0, "validation": 0.0}
 J5B_EMPATE = 0.5
 J5B_MIN_NOTAS = 8
 J5B_COLUMNAS = ("score", "notes_f", "onsets_f", "string_fret", "repeated_recall")
-
-
-def bajo_de_verdad(notas):
-    """MuScriptor's notes of real bass instruments (BAJOS_MUSC), by the exact name (spaces and capitals don't count)."""
-    return [n for n in notas if re.sub(r"[^a-z0-9]+", "_", str(n[3]).lower()).strip("_") in BAJOS_MUSC]
 
 
 def variante_j5b(v, tab, fiables_no, musc, tiempos, cents):
@@ -5901,25 +5897,6 @@ def variante_j5b(v, tab, fiables_no, musc, tiempos, cents):
             cuenta["repitched"] += 1
         q.append([s0, s1, p])
     return q, cuenta
-
-
-def bajo_en_slots(c, bajo, rejilla, cents):
-    """V4: MuScriptor's bass as our quantized line [start slot, end slot, MIDI], one note at a time, on the grid (beats in
-    song time, the count-in bar's 4 first), and how many notes fell outside it."""
-    n_slots = 4 * (len(rejilla) - 1 - 4)
-    slot = lambda t: int(np.floor(4 * c.posicion_en_grid(rejilla, t) - 16 + 0.5))
-    q, fuera = {}, 0
-    for t0, t1, p, _ in una_a_la_vez(bajo):
-        s0 = slot(t0)
-        s1 = min(max(s0 + 1, slot(t1)), n_slots)
-        if not 0 <= s0 < n_slots:
-            fuera += 1
-        elif s0 not in q or s1 - s0 > q[s0][1] - q[s0][0]:
-            q[s0] = [s0, s1, int(np.floor(p - cents / 100.0 + 0.5))]
-    q = [q[s] for s in sorted(q)]
-    for x, y in zip(q, q[1:]):
-        x[1] = min(x[1], y[0])
-    return q, fuera
 
 
 def reescribir_bajo(c, carpeta, destino, q):
@@ -5978,7 +5955,7 @@ def elegir_j5b(totales):
 
 
 def cmd_muscriptor_j5b(a):
-    """J5b: the vote "MuScriptor's bass as a third opinion", V1 to V4, from the caches (see above BAJOS_MUSC)."""
+    """J5b: the vote "MuScriptor's bass as a third opinion", V1 to V4, from the caches (see above J5B_VARIANTES)."""
     import tempfile
     c = auto_cdlc()
     run = Path(a.run) if Path(a.run).is_dir() else DATOS / "outputs" / a.run
@@ -6013,7 +5990,7 @@ def cmd_muscriptor_j5b(a):
             cents = float(an.get("cents") or 0)
             rejilla = np.array(an["completo"], float) - pad
             notas_m = notas_muscriptor(None, cache, a.model)
-            bajo = bajo_de_verdad(notas_m)
+            bajo = c.bajo_de_muscriptor(notas_m)
             musc = [{"t": a_semicorchea(n[0], list(rejilla)), "midi": int(n[2])} for n in bajo]
             tiempos = [c.tiempo_de_slot(rejilla, n[0]) for n in an["tab"]]
             hay_muertas = (carpeta / "muertas.json").exists()
@@ -6025,7 +6002,7 @@ def cmd_muscriptor_j5b(a):
             with tempfile.TemporaryDirectory(prefix="auto-cdlc-j5b-", ignore_cleanup_errors=True) as tmp:
                 for v in todas:
                     if v == "V4":
-                        q, n_fuera = bajo_en_slots(c, bajo, rejilla, cents)
+                        q, n_fuera = c.bajo_en_slots(bajo, rejilla, cents)
                         ct = {"outside_grid": n_fuera}
                     else:
                         q, ct = variante_j5b(v, an["tab"], fiables_no, musc, tiempos, cents)
@@ -6066,7 +6043,7 @@ def cmd_muscriptor_j5b(a):
             t[k] = round(float(np.mean(xs)), 4) if xs else None
         return t
     tot = {v: total(fs) for v, fs in filas.items()}
-    usados = {k: x for k, x in instrumentos.items() if bajo_de_verdad([(0, 0, 0, k)])}
+    usados = {k: x for k, x in instrumentos.items() if c.bajo_de_muscriptor([(0, 0, 0, k)])}
     otros = {k: x for k, x in instrumentos.items() if k not in usados}
     lista = lambda d: ", ".join(f"{k} {x}" for k, x in sorted(d.items())) or "none"
     print(f"MuScriptor bass instruments: {lista(usados)} (left out by the filter: {lista(otros)})")

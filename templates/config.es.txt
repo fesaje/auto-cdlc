@@ -170,6 +170,18 @@ no_bass_version = no
 # de uso no comercial; se configura una vez en auto-cdlc > Ajustes > "Configurar MuScriptor...").
 guitar_accompaniment = no
 
+# De quién son las notas del bajo (en pruebas, roadmap J5c). En el banco, el bajo de MuScriptor es claramente mejor que
+# el de auto-cdlc (score 78 frente a 73, y 78 frente a 68 en las canciones de validación), aunque sale peor en más o
+# menos una canción de cada siete.
+#   own         -> las notas de auto-cdlc
+#   with_guitar -> las de MuScriptor en las canciones con la guitarra de MuScriptor (sin tiempo extra); si no, las de auto-cdlc
+#   muscriptor  -> siempre las de MuScriptor (sin esa guitarra, unos 15 minutos más por canción en la CPU)
+#   auto        -> la recomendada (own por ahora)
+# El pulso, los compases y la afinación son siempre de auto-cdlc, y también las notas si MuScriptor falla. Para una
+# canción ya procesada:
+# process.bat --regenerate "output\Artista - Título" --bass-notes muscriptor   (own devuelve las notas que había)
+bass_notes = auto
+
 # Marcar en el título del juego las canciones cuya tablatura puede no ser fiable (la misma fiabilidad del
 # informe y de auto-cdlc.bat): "Título [?]" media, "Título [??]" baja; la fiabilidad alta no lleva marca.
 # Las canciones no cambian de sitio en el orden alfabético del juego. Para las ya procesadas (sin

@@ -7,7 +7,12 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap J5b, 22-12-2026).
+- **Unreleased** (roadmap J5b and J5c, 22-12-2026).
+  - Bass notes from MuScriptor (being tested, off by default): `bass_notes = with_guitar` or `muscriptor` in
+    `config.txt` (Settings, Batch, Retouch, `--bass-notes`, also with `--regenerate`) puts MuScriptor's bass in the tab
+    instead of auto-cdlc's, on auto-cdlc's beats, bars and tuning. On songs that already have the MuScriptor guitar it
+    takes seconds. On the bench the bass score goes from 73 to 78 (68 to 78 on the validation songs). auto-cdlc's notes
+    are kept and `own` gives them back, with the viewer's corrections made on them.
   - Bench (development only): `muscriptor --stage j5b` (`muscriptor_j5b.bat`, minutes, from the MuScriptor caches already
     kept; no audio opened) tries MuScriptor's bass as a third opinion on our bass notes, in four variants (dropping or
     correcting the notes it doesn't agree with, or using its bass instead of ours), written by the program's own fingering

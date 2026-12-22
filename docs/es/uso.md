@@ -108,6 +108,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Segundo arreglo simplificado. Se pregunta en cada tanda. |
 | `no_bass_version` | `yes` / `no` (`no`) | Crear también un `.psarc` con la canción sin bajo (ver abajo). |
 | `guitar_accompaniment` | `yes` / `no` / `muscriptor` (`no`) | Experimental: una guitarra rítmica (acordes de la mezcla, un rasgueo por tiempo) en el `.psarc` de cada canción, en el camino Rítmica. No es una transcripción de la guitarra de la canción (ver abajo). Un minuto más por canción. `muscriptor`: en su lugar, la guitarra transcrita por MuScriptor (unos 15 minutos más por canción; ver abajo). También `--guitar accompaniment\|muscriptor\|no`. |
+| `bass_notes` | `auto` / `own` / `with_guitar` / `muscriptor` | De quién son las notas del bajo (en pruebas): de auto-cdlc (`own`), de MuScriptor en las canciones con la guitarra de MuScriptor (`with_guitar`) o siempre (`muscriptor`, unos 15 minutos más por canción sin esa guitarra). `auto` = la recomendada (`own` por ahora). Ver *Las notas de bajo de MuScriptor* |
 | `reliability_mark` | `yes` / `no` (`no`) | Marcar en el título del juego las canciones cuya tablatura puede no ser fiable: `Título [?]` (media) o `Título [??]` (baja); la fiabilidad alta no lleva marca. No cambian de sitio en la lista alfabética del juego. También `--reliability-mark yes\|no`, y por canción con Retocar (ver "El semáforo de fiabilidad"). |
 | `lyrics` | `yes` / `no` | Letra en pantalla desde LRCLIB. |
 | `question_timeout` | segundos (60) | Tiempo sin respuesta antes de arrancar con los valores por defecto. |
@@ -423,7 +424,8 @@ oficial), `--pick yes|no`, `--scroll` (0,5–5), `--simple no|bar|half|beat|eigh
 (%), `--dd notes|hand` (cómo se gradúan los niveles de dificultad, desde la 0.9.1), `--mutes on|off` (notas muertas,
 desde la 0.9.2: solo canciones procesadas con la 0.9.2 o posterior; las notas se quedan en su cuerda y traste),
 `--durations on|off` (duración de las notas, desde la 0.9.2: solo canciones procesadas con la 0.9.2 o posterior),
-`--no-bass-version yes|no` y `--guitar accompaniment|no` (la guitarra de acompañamiento, ver abajo). Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
+`--no-bass-version yes|no`, `--guitar accompaniment|no` (la guitarra de acompañamiento, ver abajo) y `--bass-notes
+own|with_guitar|muscriptor` (de quién son las notas del bajo, ver *Las notas de bajo de MuScriptor*). Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
 el `.psarc`; el cambio queda apuntado al final de `informe.txt`. `--reliability-mark yes|no` pone o quita la marca
 de fiabilidad en el título del juego (ver "El semáforo de fiabilidad"). Si la canción tiene correcciones del visor
 sin aplicar, `--regenerate` sin más opciones las aplica.
@@ -542,6 +544,27 @@ sueltas digitadas en las seis cuerdas por posición de la mano, como el bajo.
   `process.bat` pide la licencia y la entrada en la consola.
 - En el juego su tono se llama **Guitarra MuScriptor (experimental)**. El informe dice cuántos acordes y notas sueltas
   escribió. `--guitar no` la quita; `--guitar accompaniment` vuelve a los acordes de madmom.
+
+### Las notas de bajo de MuScriptor (en pruebas)
+
+MuScriptor oye todos los instrumentos de la mezcla, así que su bajo puede ocupar el sitio del de auto-cdlc en la
+tablatura. En el banco (arreglos de bajo oficiales, 22-12-2026) es claramente mejor: score del bajo 78 frente a 73, y 78
+frente a 68 en las canciones de validación. Sale peor en más o menos una canción de cada siete y nadie lo ha comprobado
+todavía en el juego, así que está **apagado por defecto**.
+
+- **En una canción ya procesada**: `--regenerate "output\Artista - Título" --bass-notes muscriptor`, o **e** (Retocar) >
+  **Notas del bajo**. Segundos si la canción lleva la guitarra de MuScriptor; si no, MuScriptor se ejecuta una vez (unos 15
+  minutos, y tiene que estar configurado: ver arriba). `--regenerate all --bass-notes with_guitar` cambia solo las
+  canciones con esa guitarra.
+- **En una tanda**: `bass_notes` en `config.txt` (o en **Ajustes**), **Notas del bajo** en la pestaña Tanda, o
+  `--bass-notes`.
+- **Para volver**: `--bass-notes own` (o Retocar). Las notas de auto-cdlc se guardan en la carpeta de la canción y vuelven
+  exactamente como estaban.
+- El pulso, los compases, la afinación, el Tuning Pitch, la púa y el tono siguen siendo de auto-cdlc. Si MuScriptor falla o
+  casi no oye bajo, la canción se queda con las notas de auto-cdlc y `informe.txt` lo dice (línea **NOTAS DEL BAJO**).
+- Las correcciones de notas y compases del visor van con las notas sobre las que se hicieron: al cambiar de bajo se
+  guardan, y al volver, vuelven. `with_guitar` no toca las canciones que hayas corregido.
+- Las notas muertas y la duración de las notas (`mutes`, `durations`) no valen para las notas de MuScriptor.
 
 ### Guitarra de prueba (roadmap G0, para probar)
 

@@ -643,6 +643,16 @@ class Retocar(ModalScreen):
                              "MuScriptor (transcribed; the first time about 15 minutes)"), "muscriptor"), ("no", "no")]
                          + ([(T("guitarra de prueba (G0)", "test part (G0)"), "test")] if g == "test" else []),
                          value=g or "no", id="guitarra", allow_blank=False)
+            # roadmap J5c: whose bass notes
+            yield Label(T("Notas del bajo (en pruebas; con la guitarra de MuScriptor ya hecha, segundos; si no, unos "
+                          "15 minutos)",
+                          "Bass notes (being tested; seconds if the song has the MuScriptor guitar, about 15 minutes "
+                          "if not)") + aviso)
+            yield Select([(T("las de auto-cdlc", "auto-cdlc's"), "own"),
+                          (T("las de MuScriptor", "MuScriptor's"), "muscriptor")]
+                         + ([] if completo else [(mantener, "")]),
+                         value=(f["info"].get("bajo_notas") or "own") if completo else "", id="bajo_notas",
+                         allow_blank=False, disabled=not completo)
             # roadmap C3: the reliability tag at the end of the title in the game
             niv = f["info"].get("fiabilidad")
             yield Label(T("Marca de fiabilidad en el título del juego", "Reliability tag in the game's title") + "\n[dim]"
@@ -705,11 +715,14 @@ class Retocar(ModalScreen):
             grado = self.query_one("#dd_grado", Select).value
             if grado and grado != (f["info"].get("dd_grado") or "notes"):
                 cambios["dd"] = grado
-            if f["info"].get("muertas_medidas"):
+            bajo = self.query_one("#bajo_notas", Select).value
+            if bajo and bajo != (f["info"].get("bajo_notas") or "own"):
+                cambios["bajo"] = bajo
+            if f["info"].get("muertas_medidas") and cambios.get("bajo") != "muscriptor":
                 mu = self.query_one("#muertas", Select).value
                 if mu and mu != (f["info"].get("muertas") or "off"):
                     cambios["muertas"] = mu
-            if f["info"].get("duraciones_medidas"):
+            if f["info"].get("duraciones_medidas") and cambios.get("bajo") != "muscriptor":
                 du = self.query_one("#duraciones", Select).value
                 if du and du != (f["info"].get("duraciones") or "off"):
                     cambios["duraciones"] = du
@@ -735,6 +748,11 @@ CAMPOS = [  # key, kind, choices, label (es, en)
       "por MuScriptor, unos 15 minutos más por canción",
       "Guitar (experimental): yes = madmom's accompaniment, about a minute more per song; muscriptor = transcribed by "
       "MuScriptor, about 15 minutes more per song")),
+    ("bass_notes", "select", ["auto", "own", "with_guitar", "muscriptor"],
+     ("Notas del bajo (en pruebas): own = las de auto-cdlc; with_guitar = las de MuScriptor si la canción lleva su "
+      "guitarra; muscriptor = siempre, unos 15 minutos más por canción (auto = own por ahora)",
+      "Bass notes (being tested): own = auto-cdlc's; with_guitar = MuScriptor's if the song has its guitar; muscriptor "
+      "= always, about 15 minutes more per song (auto = own for now)")),
     ("reliability_mark", "bool", None, ("Marcar en el título del juego la fiabilidad media [?] o baja [??]",
                                         "Tag medium [?] or low [??] reliability in the game's title")),
     ("lyrics", "bool", None, ("Letra en pantalla", "On-screen lyrics")),
@@ -913,6 +931,13 @@ class AutoCdlc(App):
                                                  "Accompaniment: madmom's chords (about a minute more per song)"),
                                                "accompaniment")],
                                              id="t-guitarra", allow_blank=False, value="muscriptor")
+                                yield Label(T("Notas del bajo (en pruebas)", "Bass notes (being tested)"))
+                                yield Select([(T("las de config.txt", "config.txt's"), ""),
+                                              (T("las de auto-cdlc", "auto-cdlc's"), "own"),
+                                              (T("las de MuScriptor (15 min más por canción si no lleva su guitarra)",
+                                                 "MuScriptor's (15 min more per song without its guitar)"),
+                                               "muscriptor")],
+                                             id="t-bajo", allow_blank=False, value="")
                                 with Horizontal(id="t-musc-fila"):
                                     yield Label(id="t-musc-estado")
                                     yield Button(T("Configurar MuScriptor…", "Set up MuScriptor…"), id="t-musc-config")
@@ -1170,6 +1195,9 @@ class AutoCdlc(App):
                       else T("[b]Guitarra de MuScriptor[/b] (experimental, camino Rítmica)",
                              "[b]MuScriptor guitar[/b] (experimental, Rhythm path)") if g == "muscriptor"
                       else T("[b]Guitarra de prueba[/b] (G0)", "[b]Guitar test part[/b] (G0)")) + "\n\n"
+        if f["info"].get("bajo_notas") == "muscriptor":       # roadmap J5c
+            texto += T("[b]Notas del bajo[/b]: las de MuScriptor (en pruebas; con e, Retocar, vuelves a las de auto-cdlc)",
+                       "[b]Bass notes[/b]: MuScriptor's (being tested; e, Retouch, goes back to auto-cdlc's)") + "\n\n"
         val = f["info"].get("valoracion")              # roadmap C2
         texto += (T("[b]Valoración[/b]: ", "[b]Rating[/b]: ") + escape(c.texto_valoracion(val, con_envio=True))
                   if val else T("[b]Valoración[/b]: [dim]sin valorar (pulsa p)[/dim]",
@@ -1458,6 +1486,19 @@ class AutoCdlc(App):
     def separacion_cambiada(self):
         self.actualizar_resumen()
 
+    def bajo_tanda(self):
+        """Whether the batch takes its bass notes from MuScriptor (J5c): the batch option or config.txt's bass_notes."""
+        try:
+            v = c.leer_bajo_notas(self._q("#t-bajo", Select).value or self.conf.get("bass_notes"))
+        except Exception:
+            return False
+        return v == "muscriptor" or (v == "with_guitar" and self.guitarra_tanda() == "muscriptor")
+
+    def usa_muscriptor(self):
+        """Whether the batch runs MuScriptor, for the guitar or for the bass notes."""
+        return self.guitarra_tanda() == "muscriptor" or self.bajo_tanda()
+
+    @on(Select.Changed, "#t-bajo")
     @on(Select.Changed, "#t-guitarra")
     @on(Select.Changed, "#t-arreglos")
     def guitarra_cambiada(self):
@@ -1475,15 +1516,16 @@ class AutoCdlc(App):
 
     def texto_arreglos(self):
         g = self.guitarra_tanda()
-        return {"no": T("solo bajo", "bass only"),
-                "accompaniment": T("bajo + guitarra de acompañamiento (madmom)", "bass + accompaniment guitar (madmom)"),
-                "muscriptor": T("bajo + guitarra de MuScriptor", "bass + MuScriptor guitar")}[g]
+        de = T(" (notas de MuScriptor)", " (MuScriptor's notes)") if self.bajo_tanda() else ""
+        return {"no": T("solo bajo", "bass only") + de,
+                "accompaniment": T("bajo + guitarra de acompañamiento (madmom)", "bass + accompaniment guitar (madmom)") + de,
+                "muscriptor": T("bajo + guitarra de MuScriptor", "bass + MuScriptor guitar") + de}[g]
 
     def estado_guitarra_tanda(self):
         """Shows the guitar choice only with 'Bass + guitar', and whether MuScriptor is set up."""
         try:
             con = self._q("#t-arreglos", Select).value == "bajo_guitarra"
-            musc = con and self._q("#t-guitarra", Select).value == "muscriptor"
+            musc = self.usa_muscriptor()
             self._q("#t-guitarra-txt", Label).display = con
             self._q("#t-guitarra", Select).display = con
             self._q("#t-musc-fila").display = musc
@@ -1532,7 +1574,7 @@ class AutoCdlc(App):
             seg = (c.historial(self.salida, completa)[0] or (540.0 if completa else 270.0)) * len(marcadas)
             try:
                 g = self.guitarra_tanda()                      # C1: madmom, a minute; I8: MuScriptor, ~15 min
-                seg += {"accompaniment": 60.0, "muscriptor": 900.0}.get(g, 0.0) * len(marcadas)
+                seg += ((60.0 if g == "accompaniment" else 0.0) + 900.0 * self.usa_muscriptor()) * len(marcadas)
             except Exception:
                 pass
             txt = T(f"Se van a procesar [b]{len(marcadas)}\u00a0[/b]" + ("canción" if len(marcadas) == 1 else "canciones"),
@@ -1633,7 +1675,7 @@ class AutoCdlc(App):
         if not marcadas:
             self.notify(T("No hay canciones marcadas", "No songs ticked"), severity="warning")
             return
-        if self.guitarra_tanda() == "muscriptor" and not c.muscriptor_listo():
+        if self.usa_muscriptor() and not c.muscriptor_listo():
             self.notify(T("Antes, configura MuScriptor (una vez): la tanda empieza al terminar.",
                           "Set up MuScriptor first (once): the batch starts when it's done."))
             self.configurar_muscriptor(despues=self.empezar)
@@ -1655,6 +1697,8 @@ class AutoCdlc(App):
         self.envio_tanda = self._q("#t-enviar", Switch).value
         self.valorar_tanda = self._q("#t-valorar", Switch).value
         orden += ["--guitar", self.guitarra_tanda()]
+        if self._q("#t-bajo", Select).value:
+            orden += ["--bass-notes", self._q("#t-bajo", Select).value]
         if self._q("#t-sep", Select).value:
             orden += ["--separation", self._q("#t-sep", Select).value]
         if any(i["estado"] != "nueva" for i in marcadas):

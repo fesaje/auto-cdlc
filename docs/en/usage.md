@@ -105,6 +105,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Simplified second arrangement. Asked for each batch. |
 | `no_bass_version` | `yes` / `no` (`no`) | Also build a `.psarc` with the song without bass (see below). |
 | `guitar_accompaniment` | `yes` / `no` / `muscriptor` (`no`) | Experimental: a rhythm guitar part (chords of the mix, one strum per beat) in each song's `.psarc`, on the Rhythm path. Not a transcription of the song's guitar (see below). About a minute more per song. `muscriptor`: the guitar transcribed by MuScriptor instead (about 15 minutes more per song; see below). Also `--guitar accompaniment\|muscriptor\|no`. |
+| `bass_notes` | `auto` / `own` / `with_guitar` / `muscriptor` | Whose bass notes (being tested): auto-cdlc's (`own`), MuScriptor's on the songs with the MuScriptor guitar (`with_guitar`) or always (`muscriptor`, about 15 minutes more per song without that guitar). `auto` = the recommended one (`own` for now). See *MuScriptor's bass notes* |
 | `reliability_mark` | `yes` / `no` (`no`) | Tag in the game's title the songs whose tab may be unreliable: `Title [?]` (medium) or `Title [??]` (low); high reliability gets no tag. Their place in the game's alphabetical list doesn't change. Also `--reliability-mark yes\|no`, and per song with Retouch (see "The reliability traffic light"). |
 | `lyrics` | `yes` / `no` | On-screen lyrics from LRCLIB. |
 | `question_timeout` | seconds (60) | Time without an answer before starting with the defaults. |
@@ -412,7 +413,8 @@ name), `--pick yes|no`, `--scroll` (0.5–5), `--simple no|bar|half|beat|eighth`
 (%), `--dd notes|hand` (how the difficulty levels are graded, since 0.9.1), `--mutes on|off` (dead notes, since
 0.9.2: only songs processed with 0.9.2 or later; the notes keep their string and fret), `--durations on|off` (note
 durations, since 0.9.2: only songs processed with 0.9.2 or later), `--no-bass-version yes|no` and `--guitar
-accompaniment|no` (the guitar accompaniment, see below). Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
+accompaniment|no` (the guitar accompaniment, see below) and `--bass-notes own|with_guitar|muscriptor` (whose bass notes,
+see *MuScriptor's bass notes*). Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
 `.psarc` again; the change is noted at the end of `informe.txt`. `--reliability-mark yes|no` puts or removes the
 reliability tag in the game's title (see "The reliability traffic light"). If the song has viewer corrections not applied
 yet, `--regenerate` with no other options applies them.
@@ -527,6 +529,24 @@ strings by hand position, as the bass is.
   the licence and the login in the console.
 - In the game its tone is called **MuScriptor guitar (experimental)**. The report says how many chords and single
   notes it wrote. `--guitar no` removes it; `--guitar accompaniment` goes back to madmom's chords.
+
+### MuScriptor's bass notes (being tested)
+
+MuScriptor hears every instrument of the mix, so its bass can take the place of auto-cdlc's in the tab. On the bench
+(official bass charts, 22-12-2026) that is clearly better: bass score 78 against 73, and 78 against 68 on the validation
+songs. It is worse on about one song in seven, and nobody has checked it in the game yet, so it is **off by default**.
+
+- **On a song already processed**: `--regenerate "output\Artist - Title" --bass-notes muscriptor`, or **e** (Retouch) >
+  **Bass notes**. Seconds if the song has the MuScriptor guitar; otherwise MuScriptor runs once (about 15 minutes, and it
+  has to be set up: see above). `--regenerate all --bass-notes with_guitar` changes only the songs with that guitar.
+- **In a batch**: `bass_notes` in `config.txt` (or **Settings**), **Bass notes** in the Batch tab, or `--bass-notes`.
+- **To go back**: `--bass-notes own` (or Retouch). auto-cdlc's notes are kept in the song's folder and come back exactly
+  as they were.
+- Beats, bars, tuning, Tuning Pitch, pick and tone are still auto-cdlc's. If MuScriptor fails or hardly hears any bass, the
+  song keeps auto-cdlc's notes and `informe.txt` says so (line **BASS NOTES**).
+- The viewer's corrections of notes and bars go with the notes they were made on: changing the bass puts them away, and
+  changing back brings them back. `with_guitar` leaves alone the songs you have corrected.
+- Dead notes and note durations (`mutes`, `durations`) don't apply to MuScriptor's notes.
 
 ### Guitar test part (roadmap G0, for testing)
 

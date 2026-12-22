@@ -7,7 +7,13 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (roadmap J5b, 22-12-2026).
+- **Sin publicar** (roadmap J5b y J5c, 22-12-2026).
+  - Notas de bajo de MuScriptor (en pruebas, apagado por defecto): `bass_notes = with_guitar` o `muscriptor` en
+    `config.txt` (Ajustes, Tanda, Retocar, `--bass-notes`, también con `--regenerate`) pone en la tablatura el bajo de
+    MuScriptor en lugar del de auto-cdlc, sobre el pulso, los compases y la afinación de auto-cdlc. En las canciones que ya
+    llevan la guitarra de MuScriptor tarda segundos. En el banco, el score del bajo pasa de 73 a 78 (de 68 a 78 en las
+    canciones de validación). Las notas de auto-cdlc se guardan y `own` las devuelve, con las correcciones del visor
+    hechas sobre ellas.
   - Banco (solo desarrollo): `muscriptor --stage j5b` (`muscriptor_j5b.bat`, minutos, con las cachés de MuScriptor ya
     guardadas; no abre audio) prueba el bajo de MuScriptor como tercera opinión sobre nuestras notas, en cuatro variantes
     (quitar o corregir las notas en las que no está de acuerdo, o usar su bajo en lugar del nuestro), escritas con la

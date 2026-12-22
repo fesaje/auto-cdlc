@@ -83,7 +83,9 @@ def texto_fases(f):
                f"{T('transcripción', 'transcription')} {f['transcripcion']:.0f} s",
                f"{T('resto', 'rest')} {f['resto']:.0f} s"
                + (T(f" (con la guitarra de acompañamiento, {f['guitarra']:.0f} s)",
-                    f" (with the guitar accompaniment, {f['guitarra']:.0f} s)") if f.get("guitarra") else "")]
+                    f" (with the guitar accompaniment, {f['guitarra']:.0f} s)") if f.get("guitarra") else "")
+               + (T(f" (con el bajo de MuScriptor, {f['bajo_muscriptor']:.0f} s)",
+                    f" (with MuScriptor's bass, {f['bajo_muscriptor']:.0f} s)") if f.get("bajo_muscriptor") else "")]
     return " | ".join(partes)
 
 
@@ -435,6 +437,8 @@ CINCO_CUERDAS = False      # 5-string bass: BEAD whenever the song goes below E1
 VERSION_SIN_BAJO = False   # extra .psarc with the song without bass, to play along with it; config.txt: no_bass_version
 GUITARRA_ACOMP = False     # roadmap C1: guitar accompaniment in each song's .psarc: False, "chords" (G1's chords) or
                            # "muscriptor" (G4, I8); config.txt: guitar_accompaniment = no / yes / muscriptor
+BAJO_NOTAS_POR_DEFECTO = "own"   # roadmap J5c: what bass_notes = auto means (with_guitar once it has been played)
+BAJO_NOTAS = BAJO_NOTAS_POR_DEFECTO     # whose bass notes: "own", "with_guitar" or "muscriptor"; config.txt: bass_notes
 MARCA_FIABILIDAD = False   # roadmap C3 (A16): medium/low reliability marked in the game's title; config.txt: reliability_mark
 SUFIJO_SIN_BAJO = "_nobass"   # its audio and project in the song's folder: <name>_nobass.ogg / .rs2dlc
 # Índice de púa (contraste agudo ataque/sostenido, dB). Umbral calibrado con canciones conocidas:
@@ -5586,13 +5590,19 @@ def _anotar_modo_guitarra(carpeta, modo):
     ruta.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
 
 
+def modo_guitarra_tanda(carpeta, nombre):
+    """The guitar a batch gives a song: guitar_accompaniment's, or the one it had from an earlier run (or None)."""
+    if GUITARRA_ACOMP:
+        return GUITARRA_ACOMP if GUITARRA_ACOMP in ("chords", "muscriptor") else "chords"
+    return modo_guitarra(carpeta, nombre)
+
+
 def guitarra_en_tanda(proyecto):
     """Roadmap C1: in a batch, puts the guitar accompaniment into the song's fresh project when guitar_accompaniment
     is on, or when the song already had a guitar from an earlier run (it is kept, in its mode). Never stops the
     song: if madmom fails, the song goes on without guitar. Returns the report line."""
     carpeta, nombre = proyecto.parent, proyecto.stem
-    antes = modo_guitarra(carpeta, nombre)
-    modo = (GUITARRA_ACOMP if GUITARRA_ACOMP in ("chords", "muscriptor") else "chords") if GUITARRA_ACOMP else antes
+    modo = modo_guitarra_tanda(carpeta, nombre)
     if not modo:
         DIAG["guitarra"] = None
         return T("no (actívala con guitar_accompaniment = yes en config.txt, o con --regenerate --guitar accompaniment)",
@@ -5954,9 +5964,9 @@ def notas_muscriptor_cancion(ogg, cache):
         if uvx is None:
             raise RuntimeError(T("no se encuentra uv (lo instala auto-cdlc): vuelve a ejecutar install",
                                  "uv not found (auto-cdlc installs it): run install again"))
-        log(T("  MuScriptor (guitarra, CPU; unos 15 minutos con una canción de 4 minutos; la primera vez baja su "
+        log(T("  MuScriptor (CPU; unos 15 minutos con una canción de 4 minutos; la primera vez baja su "
               "entorno y sus pesos)...",
-              "  MuScriptor (guitar, CPU; about 15 minutes for a 4-minute song; the first time it downloads its "
+              "  MuScriptor (CPU; about 15 minutes for a 4-minute song; the first time it downloads its "
               "environment and weights)..."))
         for intento in (1, 2):
             with tempfile.TemporaryDirectory() as tmp:
@@ -6222,6 +6232,162 @@ def texto_guitarra_muscriptor(c, con_nombre=True):
              f"(experimental, Rhythm path): {c['acordes']} chords in {c['tramos']} shapes ({c['abiertas']} open, "
              f"{c['cejillas']} barre, {c['quintas']} fifths, {c['otros']} other) and {c['notas']} single notes; "
              f"transcribed by a model, not checked; in the game, tone \"{nombre_tono_guitarra('muscriptor')}\"")
+
+
+# ---------------- bass notes from MuScriptor (roadmap J5c, 22-12-2026) ----------------
+# J5b measured it on the bench (variant V4, rules written before the data): MuScriptor's bass instead of ours, on our
+# grid, takes the bass score from 73.0 to 78.2 on the development songs and from 68.1 to 77.8 on the validation ones
+# (notes F 0.655 -> 0.751 and 0.590 -> 0.761); it is worse on 5 of the 20 development songs. bass_notes in config.txt,
+# --bass-notes, Settings, Batch and Retouch:
+#   own          our notes (what "auto" means until the option has been tried in the game)
+#   with_guitar  MuScriptor's bass on the songs whose guitar is MuScriptor's (same muscriptor.json: no extra time), ours
+#                on the rest
+#   muscriptor   MuScriptor's bass always (about 15 minutes more per song on the CPU without that guitar)
+# Beats, bars, tuning, cents, pick and tone are always ours, and so are the notes when MuScriptor fails or writes fewer
+# than BAJO_MUSC_MIN bass notes. The bench's V4 calls bajo_de_muscriptor and bajo_en_slots, so it measures this code.
+# In analisis.json the "tab" is always the one in use; "bajo_notas" says whose it is and "bajo_otro" keeps the other one
+# with everything that goes with those notes (BAJO_CLAVES and the viewer's corrections of notes and bars), so changing
+# back gives exactly what there was. Named sections belong to the song and stay.
+BAJOS_MUSC = ("acoustic_bass", "electric_bass", "contrabass")     # exact names: "bass" alone also takes bassoon
+BAJO_MUSC_MIN = 8
+BAJO_CLAVES = ("tab", "tecnicas", "tecnicas_modo", "micro", "muertas_modo", "duraciones_modo")
+BAJO_CORRECCIONES = ("notas", "mover", "mal")
+
+
+def leer_bajo_notas(valor):
+    """config.txt's (or --bass-notes') value: own, with_guitar or muscriptor; auto and anything else, the default."""
+    v = (valor or "auto").strip().lower()
+    return v if v in ("own", "with_guitar", "muscriptor") else BAJO_NOTAS_POR_DEFECTO
+
+
+def bajo_de_muscriptor(notas):
+    """MuScriptor's notes of real bass instruments (BAJOS_MUSC), by their exact name (spaces and capitals don't count)."""
+    import re as _re
+    return [n for n in notas if _re.sub(r"[^a-z0-9]+", "_", str(n[3]).lower()).strip("_") in BAJOS_MUSC]
+
+
+def bajo_en_slots(bajo, completo, cents):
+    """MuScriptor's bass notes [(start, end, MIDI, instrument)] as our quantized line [start slot, end slot, MIDI] on
+    completo (the beats with the COUNT bar's 4 first, in the notes' time): each onset to the nearest sixteenth, one note
+    at a time (of those starting within MUSC_JUNTAS_S the lowest; two in one sixteenth, the longest, as in cuantizar),
+    each ending where the next starts at the latest. Also returns how many notes fell outside the grid."""
+    grupos = []
+    for n in sorted(bajo):
+        if grupos and n[0] - grupos[-1][0][0] <= MUSC_JUNTAS_S:
+            grupos[-1].append(n)
+        else:
+            grupos.append([n])
+    n_slots = 4 * (len(completo) - 1 - 4)
+    slot = lambda t: int(np.floor(4 * posicion_en_grid(completo, t) - 16 + 0.5))
+    q, fuera = {}, 0
+    for t0, t1, p, _ in (min(g, key=lambda x: x[2]) for g in grupos):
+        s0 = slot(t0)
+        s1 = min(max(s0 + 1, slot(t1)), n_slots)
+        if not 0 <= s0 < n_slots:
+            fuera += 1
+        elif s0 not in q or s1 - s0 > q[s0][1] - q[s0][0]:
+            q[s0] = [s0, s1, int(np.floor(p - cents / 100.0 + 0.5))]
+    q = [q[s] for s in sorted(q)]
+    for x, y in zip(q, q[1:]):
+        x[1] = min(x[1], y[0])
+    return q, fuera
+
+
+def tab_de_muscriptor(carpeta, nombre, completo, cuerdas, cents, digitacion):
+    """The song's bass tab with MuScriptor's notes, fingered on its tuning, and its counts. Raises RuntimeError (with what
+    to do) when MuScriptor can't run or hardly wrote any bass."""
+    carpeta = Path(carpeta)
+    notas = notas_muscriptor_cancion(carpeta / f"{nombre}.ogg", carpeta / SUFIJO_MUSCRIPTOR)
+    q, fuera = bajo_en_slots(bajo_de_muscriptor(notas), np.array(completo, float), float(cents or 0))
+    if len(q) < BAJO_MUSC_MIN:
+        raise RuntimeError(T(f"MuScriptor casi no oye bajo en esta canción ({len(q)} notas)",
+                             f"MuScriptor hardly hears any bass in this song ({len(q)} notes)"))
+    qa, movidas = ajustar_a_rango(q, cuerdas)
+    tab, _ = digitar(qa, list(reversed(cuerdas)), digitacion)
+    return [[int(x) for x in n] for n in tab], {"notas": len(tab), "movidas": int(movidas), "fuera_de_rejilla": fuera}
+
+
+def bajo_en_tanda(dest, nombre, tab, completo, cuerdas, cents, digitacion):
+    """In a batch: (MuScriptor's tab or None, the report's line). Never stops the song: if it fails, our notes stay."""
+    con_guitarra = modo_guitarra_tanda(dest, nombre) == "muscriptor"
+    if BAJO_NOTAS != "muscriptor" and not (BAJO_NOTAS == "with_guitar" and con_guitarra):
+        DIAG["bajo"] = {"notas_de": "own", "modo": BAJO_NOTAS}
+        return None, T("las de auto-cdlc (las de MuScriptor, con bass_notes en config.txt o --regenerate --bass-notes "
+                       "muscriptor)", "auto-cdlc's (MuScriptor's with bass_notes in config.txt or --regenerate "
+                       "--bass-notes muscriptor)")
+    try:
+        with fase("bajo_muscriptor"):
+            nueva, cuenta = tab_de_muscriptor(dest, nombre, completo, cuerdas, cents, digitacion)
+    except Exception as ex:
+        DIAG["bajo"] = {"notas_de": "own", "modo": BAJO_NOTAS, "error": str(ex)[:300]}
+        log(T(f"  (el bajo se queda con las notas de auto-cdlc: {ex})", f"  (the bass keeps auto-cdlc's notes: {ex})"))
+        return None, T(f"las de auto-cdlc; no se pudieron usar las de MuScriptor: {ex}",
+                       f"auto-cdlc's; MuScriptor's couldn't be used: {ex}")
+    DIAG["bajo"] = {"notas_de": "muscriptor", "modo": BAJO_NOTAS, **cuenta, "propias": len(tab)}
+    return nueva, texto_bajo_notas(DIAG["bajo"])
+
+
+def texto_bajo_notas(b):
+    return T(f"las de MuScriptor (en pruebas): {b['notas']} notas (las de auto-cdlc eran {b['propias']}"
+             + (f"; {b['movidas']} cambiadas de octava para que quepan" if b.get("movidas") else "")
+             + "). El pulso, los compases y la afinación siguen siendo de auto-cdlc",
+             f"MuScriptor's (being tested): {b['notas']} notes (auto-cdlc's were {b['propias']}"
+             + (f"; {b['movidas']} moved an octave to fit" if b.get("movidas") else "")
+             + "). Beats, bars and tuning are still auto-cdlc's")
+
+
+def bajo_corregido(an):
+    """Whether the song has corrections by hand that belong to its notes (they block an automatic change of bass)."""
+    return any((an.get("correcciones") or {}).get(k) for k in BAJO_CORRECCIONES)
+
+
+def cambiar_bajo(carpeta, nombre, an, quiere, diag):
+    """--regenerate --bass-notes: puts the other bass ("own" / "muscriptor") in an (analisis.json's contents, not saved
+    here) and keeps the one there was in "bajo_otro". Returns (what DIAG["bajo"] says, the text of the change)."""
+    ahora = {k: an.get(k) for k in BAJO_CLAVES}
+    corr = an.get("correcciones") or {}
+    ahora["correcciones"] = {k: corr[k] for k in BAJO_CORRECCIONES if corr.get(k)}
+    ahora["jugabilidad"] = (diag or {}).get("jugabilidad")
+    otro, cuenta = an.get("bajo_otro"), {}
+    if otro is None:
+        if quiere != "muscriptor":
+            raise RuntimeError(T("no están guardadas las notas de auto-cdlc de esta canción: vuelve a procesarla",
+                                 "auto-cdlc's notes of this song aren't kept: process it again"))
+        digitacion = ((diag or {}).get("afinacion") or {}).get("digitacion") or "classic"
+        tab, cuenta = tab_de_muscriptor(carpeta, nombre, an["completo"], an["cuerdas"], an.get("cents"), digitacion)
+        otro = {"tab": tab, "tecnicas": {}, "tecnicas_modo": "off", "micro": None, "muertas_modo": "off",
+                "duraciones_modo": "off"}
+    for k in BAJO_CLAVES:
+        an[k] = otro.get(k)
+    # sections stay with the song; the corrections of notes and bars go with the notes they were made on
+    corr = {**{k: v for k, v in corr.items() if k not in BAJO_CORRECCIONES and v}, **(otro.get("correcciones") or {})}
+    an["correcciones"] = corr if any(k != "sin_aplicar" for k in corr) else None
+    an["bajo_notas"], an["bajo_otro"] = quiere, ahora
+    n, m = len(an["tab"]), len(ahora["tab"])
+    if quiere == "muscriptor":
+        info = {"notas_de": "muscriptor", "notas": n, "propias": m, **cuenta}
+        texto = T(f"notas del bajo: las de MuScriptor ({n}; las de auto-cdlc, {m}, quedan guardadas)",
+                  f"bass notes: MuScriptor's ({n}; auto-cdlc's, {m}, are kept)")
+    else:
+        info = {"notas_de": "own", "notas": n}
+        texto = T(f"notas del bajo: las de auto-cdlc ({n})", f"bass notes: auto-cdlc's ({n})")
+    if ahora["correcciones"]:
+        texto += T(" [las correcciones hechas a mano se guardan con las notas de antes]",
+                   " [the corrections made by hand are kept with the notes there were]")
+    return info, texto
+
+
+def _anotar_diag(carpeta, **campos):
+    """Updates some fields of a song's diagnostico.json (if it has one)."""
+    import json
+    ruta = Path(carpeta) / "diagnostico.json"
+    try:
+        d = json.loads(ruta.read_text(encoding="utf-8"))
+        d.update(campos)
+        ruta.write_text(json.dumps(d, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    except Exception:
+        pass
+
 
 # ---------------- no-bass version (roadmap A1) ----------------
 def es_proyecto_sin_bajo(ruta):
@@ -6740,7 +6906,7 @@ def texto_compases(cc, maximo=12):
 
 def procesar(ruta, salida, forzar):
     import librosa, pretty_midi, soundfile as sf
-    global BUSQUEDA_ARTISTA
+    global BUSQUEDA_ARTISTA, DURACIONES_MODO
     BUSQUEDA_ARTISTA = None
     a0, t0, f0, _ = metadatos(ruta)
     if f0 == "mixta" and a0 in ("Desconocido", "Unknown"):
@@ -6891,6 +7057,19 @@ def procesar(ruta, salida, forzar):
         pad_ms = int(round(pad * 1000))
         ffmpeg("-i", str(mezcla), "-af", f"adelay={pad_ms}|{pad_ms},apad=pad_dur={cola:.2f}",
                "-ar", "44100", "-c:a", "libvorbis", "-q:a", "6", str(dest / f"{nombre}.ogg"))
+        # J5c: MuScriptor's bass notes instead of ours; everything written from here on uses the tab in use
+        cents_aplicado = cents if abs(cents) >= UMBRAL_CENTS else 0.0
+        tab_musc, txt_bajo = bajo_en_tanda(dest, nombre, tab, completo, cuerdas, cents_aplicado, DIGITACION)
+        bajo_otro = None
+        if tab_musc is not None:
+            bajo_otro = {"tab": tab, "tecnicas": {str(k): dict(v) for k, v in TECNICAS.items()},
+                         "tecnicas_modo": TECNICAS_MODO,
+                         "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None,
+                         "muertas_modo": MUERTAS_MODO, "duraciones_modo": DURACIONES_MODO}
+            tab, movidas = tab_musc, DIAG["bajo"]["movidas"]
+            TECNICAS.clear(); MICRO.clear(); DURACIONES.clear()     # they are measures of our notes
+            DURACIONES_MODO = "off"                                 # for this song: the batch puts it back
+            n_gp = escribir_gp5(dest / f"{nombre}.gp5", tab, compases, tempos, artista, titulo, cuerdas)
         ogg_sin_bajo = dest / f"{nombre}{SUFIJO_SIN_BAJO}.ogg"
         if VERSION_SIN_BAJO:
             # the song without bass, with the same lead-in silence so it fits the same arrangement
@@ -6962,12 +7141,12 @@ def procesar(ruta, salida, forzar):
                 DIAG["estructura"] = estructura
             marca("estructura")
         xml_path = dest / f"{nombre}_bass_RS2.xml"
-        # Tuning Pitch: sólo si el desvío es grande (si no, 440 para no reafinar en cada canción)
-        cents_aplicado = cents if abs(cents) >= UMBRAL_CENTS else 0.0
+        # Tuning Pitch: sólo si el desvío es grande (si no, 440 para no reafinar en cada canción): cents_aplicado
         info_xml = escribir_xml_rs(xml_path, completo, compases, tab, cuerdas, cents_aplicado,
                                    es_pua(pua), meta, duracion_ogg, estructura=estructura)
         # playability per phrase (B11a) and the per-bar confidence map (A4)
-        slots_reataque = {int(round(posicion_en_grid(grid, t + desfase) * 4)) for t in extra_notas["cortes"]}
+        slots_reataque = set() if bajo_otro else {int(round(posicion_en_grid(grid, t + desfase) * 4))
+                                                  for t in extra_notas["cortes"]}
         DIAG["jugabilidad"] = jugabilidad(tab, compases, completo, info_xml, slots_reataque, pad)
         act_usada = act_alt if (DIAG.get("beats") or {}).get("activacion_tiempo_1") == "beat_this_doble" else act
         DIAG["compases_dudosos"] = confianza_compases(grid, compases, completo, pad, metro, notas, desfase, act_usada,
@@ -7026,8 +7205,9 @@ def procesar(ruta, salida, forzar):
             "arreglo_simple": ARREGLO_SIMPLE, "dd_inicial": DD_INICIAL, "dd_modo": DD_MODO, "dd_grado": DD_GRADO,
             "pad": pad, "sin_bajo": proyecto_sb is not None,
             "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None,
-            "tecnicas_modo": TECNICAS_MODO, "tecnicas": {str(k): v for k, v in TECNICAS.items()},
-            "muertas_modo": MUERTAS_MODO, "duraciones_modo": DURACIONES_MODO, "marca_fiabilidad": MARCA_FIABILIDAD,
+            "tecnicas_modo": "off" if bajo_otro else TECNICAS_MODO, "tecnicas": {str(k): v for k, v in TECNICAS.items()},
+            "bajo_notas": "muscriptor" if bajo_otro else "own", "bajo_otro": bajo_otro,
+            "muertas_modo": "off" if bajo_otro else MUERTAS_MODO, "duraciones_modo": DURACIONES_MODO, "marca_fiabilidad": MARCA_FIABILIDAD,
             "estructura": {"secciones": estructura["secciones"]} if estructura else None})
         marca("escribir_archivos")
         psarcs, error_psarc = [], T("desactivada (--no-psarc)", "disabled (--no-psarc)")
@@ -7047,8 +7227,9 @@ def procesar(ruta, salida, forzar):
             return grid[i] + (b - i) * (grid[i + 1] - grid[i])
         pm = pretty_midi.PrettyMIDI(); inst = pretty_midi.Instrument(program=33, name="Bajo")
         for s0, s1, p, _, _ in tab:
-            inst.notes.append(pretty_midi.Note(velocity=95, pitch=p, start=max(0.0, t_slot(s0) - desfase),
-                                               end=max(0.01, t_slot(s1) - desfase)))
+            d = 0.0 if bajo_otro else desfase        # MuScriptor's onsets go to the grid with no lag (J5c)
+            inst.notes.append(pretty_midi.Note(velocity=95, pitch=p, start=max(0.0, t_slot(s0) - d),
+                                               end=max(0.01, t_slot(s1) - d)))
         pm.instruments.append(inst); pm.write(str(dest / f"{nombre}.mid"))
         sint = pm.synthesize(fs=SR, wave=lambda x: np.sin(x) + 0.35 * np.sin(2 * x) + 0.15 * np.sin(3 * x))
         sint = sint / (np.abs(sint).max() + 1e-9) * 0.9
@@ -7143,6 +7324,7 @@ def procesar(ruta, salida, forzar):
     informe = (T("Canción", "Song") + f": {artista} - {titulo}  ({T('nombre tomado de', 'name taken from')} {fuente_txt(fuente)})\n"
                + T("Archivo", "File") + f": {ruta.name}\n\n" + txt_psarc + txt_proyecto + txt_portada + "\n"
                + txt_afin + txt_cents + txt_pua + T("TONO DEL BAJO EN EL JUEGO", "IN-GAME BASS TONE") + f": {origen_tono}\n"
+               + T("NOTAS DEL BAJO", "BASS NOTES") + f": {txt_bajo}\n"
                + T("VELOCIDAD DE SCROLL", "SCROLL SPEED") + f": {txt_vel}\n"
                + T("ARREGLO SIMPLIFICADO", "SIMPLIFIED ARRANGEMENT") + f": {txt_simple}\n"
                + T("SEPARACIÓN DEL BAJO", "BASS SEPARATION") + f": {texto_separacion()}\n"
@@ -7200,6 +7382,8 @@ def procesar(ruta, salida, forzar):
     extra += " | psarc OK" if psarcs else (T(" | sin psarc: ", " | no psarc: ") + f"{error_psarc}" if COMPILAR else "")
     if psarcs_sb:
         extra += T(" | + versión sin bajo", " | + no-bass version")
+    if bajo_otro:
+        extra += T(" | notas del bajo de MuScriptor", " | MuScriptor's bass notes")
     if (DIAG.get("guitarra") or {}).get("acordes"):
         extra += T(" | + guitarra de acompañamiento", " | + guitar accompaniment")
     if motivos:
@@ -7303,7 +7487,8 @@ def entorno_basico():
     COMPILAR = conf.get("build_psarc", "yes").strip().lower() not in no and ruta_cdlc_pack().exists()
     if COMPILAR:
         CARPETA_PSARC.mkdir(parents=True, exist_ok=True)
-    global UMBRAL_CENTS, CENTS_DISCO
+    global UMBRAL_CENTS, CENTS_DISCO, BAJO_NOTAS
+    BAJO_NOTAS = leer_bajo_notas(conf.get("bass_notes"))
     CENTS_DISCO = conf.get("album_cents", "yes").strip().lower() not in no
     try:
         UMBRAL_CENTS = float(conf.get("cents_threshold", UMBRAL_CENTS))
@@ -7867,7 +8052,7 @@ class Registro:
                               f" | cinco_cuerdas={'si' if CINCO_CUERDAS else 'no'} | version_sin_bajo={'si' if VERSION_SIN_BAJO else 'no'}"
                               f" | guitarra_acomp={'si' if GUITARRA_ACOMP else 'no'}"
                               f" | separacion={'auto' if SEPARACION_AUTO else Path(MODELO_BAJO).stem}"
-                              f" | cuantizacion={CUANTIZACION} | tecnicas={TECNICAS_MODO} | muertas={MUERTAS_MODO} | duraciones={DURACIONES_MODO} | secciones={SECCIONES_MODO} | dd={DD_GRADO}\n")
+                              f" | cuantizacion={CUANTIZACION} | tecnicas={TECNICAS_MODO} | muertas={MUERTAS_MODO} | bajo_notas={BAJO_NOTAS} | duraciones={DURACIONES_MODO} | secciones={SECCIONES_MODO} | dd={DD_GRADO}\n")
         except Exception:
             pass
         self._guardar()
@@ -8213,6 +8398,13 @@ def planificar(archivos, salida, forzar, preguntar):
               "Makes: bass + accompaniment guitar (experimental, Rhythm path; about a minute more per song)"))
     else:
         log(T("Se genera: solo bajo", "Makes: bass only"))
+    if BAJO_NOTAS == "muscriptor" or (BAJO_NOTAS == "with_guitar" and GUITARRA_ACOMP == "muscriptor"):
+        log(T("Notas del bajo: las de MuScriptor (en pruebas", "Bass notes: MuScriptor's (being tested")
+            + (")" if GUITARRA_ACOMP == "muscriptor" else
+               T("; unos 15 minutos más por canción en la CPU)", "; about 15 minutes more per song on the CPU)")))
+        if GUITARRA_ACOMP != "muscriptor" and not muscriptor_listo():
+            log(T("  MuScriptor aún no está configurado: auto-cdlc > Ajustes > «Configurar MuScriptor…».",
+                  "  MuScriptor isn't set up yet: auto-cdlc > Settings > 'Set up MuScriptor…'."))
     if MARCA_FIABILIDAD:
         log(T("Marca de fiabilidad en el título del juego: sí (\"[?]\" media, \"[??]\" baja)",
               "Reliability tag in the game's title: yes (\"[?]\" medium, \"[??]\" low)"))
@@ -8318,7 +8510,7 @@ def enviar_cancion(ruta, estado, resumen, carpeta, traza=None):
                                "pua_fijada": PUA_FORZADA, "arreglo_simple": ARREGLO_SIMPLE,
                                "partir_repetidas": PARTIR_REPETIDAS, "detector_ataques": DETECTOR_ATAQUES, "digitacion": DIGITACION, "tono_crepe": TONO_CREPE, "octava_crepe": OCTAVA_CREPE, "cuantizacion": CUANTIZACION, "tecnicas": TECNICAS_MODO, "muertas": MUERTAS_MODO, "duraciones": DURACIONES_MODO, "secciones": SECCIONES_MODO, "dd": DD_GRADO,
                                "cinco_cuerdas": CINCO_CUERDAS, "version_sin_bajo": VERSION_SIN_BAJO,
-                               "guitarra_acompanamiento": GUITARRA_ACOMP, "marca_fiabilidad": MARCA_FIABILIDAD},
+                               "guitarra_acompanamiento": GUITARRA_ACOMP, "bajo_notas": BAJO_NOTAS, "marca_fiabilidad": MARCA_FIABILIDAD},
              "cancion": {"archivo": ruta.name, "estado": estado, "resumen": resumen or "", "error": traza}}
     valoracion = None
     try:
@@ -8401,7 +8593,7 @@ def guardar_valoracion(carpeta, bajo=None, guitarra=None, comentario=""):
     comentario = " ".join(str(comentario or "").split())[:VALORACION_COMENTARIO_MAX]
     v = {"bajo": _nota_valida(bajo), "guitarra": _nota_valida(guitarra) if g_modo else None,
          "comentario": comentario, "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"), "version": VERSION,
-         "guitarra_modo": g_modo, "envio": None}
+         "guitarra_modo": g_modo, "bajo_notas": (leer_cancion(carpeta) or {}).get("bajo_notas"), "envio": None}
     ruta = carpeta / VALORACION
     if not (v["bajo"] or v["guitarra"] or v["comentario"]):
         ruta.unlink(missing_ok=True)
@@ -8760,6 +8952,11 @@ def main():
                         "'accompaniment'. 'muscriptor' (roadmap G4, I8): the guitar transcribed by MuScriptor instead "
                         "(chords and single notes; about 15 minutes per song on the CPU; its weights need accepting their "
                         "licence on Hugging Face and logging in once)")
+    g.add_argument("--bass-notes", choices=["auto", "own", "with_guitar", "muscriptor"],
+                   help="whose bass notes (roadmap J5c, being tested; see bass_notes in config.txt): auto-cdlc's (own), "
+                        "MuScriptor's on songs with the MuScriptor guitar (with_guitar) or always (muscriptor, about 15 "
+                        "minutes per song on the CPU without that guitar). With --regenerate it changes them without "
+                        "analysing again, and 'own' gives back exactly the notes there were")
     g.add_argument("--reliability-mark", choices=["yes", "no"],
                    help="tag the songs of medium or low reliability at the end of their title in the game: "
                         "'Title [?]' (medium) or 'Title [??]' (low); the alphabetical order doesn't change (see "
@@ -8820,6 +9017,8 @@ def main():
     global GUITARRA_ACOMP
     _g = conf.get("guitar_accompaniment", "no").strip().lower()
     GUITARRA_ACOMP = False if _g in no else ("muscriptor" if _g == "muscriptor" else "chords")
+    global BAJO_NOTAS
+    BAJO_NOTAS = leer_bajo_notas(conf.get("bass_notes"))
     global MARCA_FIABILIDAD
     MARCA_FIABILIDAD = conf.get("reliability_mark", "no").strip().lower() not in no
     global DIGITACION
@@ -8906,6 +9105,8 @@ def main():
             sys.exit(2)
         if a.guitar:
             GUITARRA_ACOMP = {"no": False, "muscriptor": "muscriptor"}.get(a.guitar, "chords")
+        if a.bass_notes:
+            BAJO_NOTAS = leer_bajo_notas(a.bass_notes)
         if a.reliability_mark:
             MARCA_FIABILIDAD = a.reliability_mark == "yes"
         if a.onset_detector:
@@ -9040,7 +9241,11 @@ def main():
         log(f"\n[{i}/{len(cola)}] {r.name}  ({disco[0]} > {disco[1]})")
         t0 = time.time()
         try:
-            estado, resumen = procesar(r, salida, True)
+            dur_conf = DURACIONES_MODO
+            try:
+                estado, resumen = procesar(r, salida, True)
+            finally:
+                DURACIONES_MODO = dur_conf       # a song with MuScriptor's bass notes turns it off for itself (J5c)
             ok += estado == "ok"
             if estado == "ok" and not any(n == r.name for n, _ in SIN_PSARC):
                 rutas_ok.append(r)
@@ -9191,7 +9396,8 @@ def regenerar_desde_linea(a, e, simple):
                      duraciones=None if a.durations is None else
                      (DURACIONES_POR_DEFECTO if a.durations == "auto" else a.durations),
                      guitarra="chords" if a.guitar == "accompaniment" else a.guitar,
-                     marca=None if a.reliability_mark is None else a.reliability_mark == "yes")
+                     marca=None if a.reliability_mark is None else a.reliability_mark == "yes",
+                     bajo=None if a.bass_notes is None else leer_bajo_notas(a.bass_notes))
 
 
 def leer_cancion(carpeta):
@@ -9220,9 +9426,12 @@ def leer_cancion(carpeta):
             "dd_inicial": analisis.get("dd_inicial") if analisis else None,
             "dd_grado": (analisis.get("dd_grado") or "notes") if analisis else None,
             "muertas": (analisis.get("muertas_modo") or "off") if analisis else None,
-            "muertas_medidas": (carpeta / "muertas.json").exists(),
+            "bajo_notas": (analisis.get("bajo_notas") or "own") if analisis else None,
+            # dead notes and durations are measures of our notes: not for MuScriptor's (J5c)
+            "muertas_medidas": (carpeta / "muertas.json").exists() and (analisis or {}).get("bajo_notas") != "muscriptor",
             "duraciones": (analisis.get("duraciones_modo") or "off") if analisis else None,
-            "duraciones_medidas": (carpeta / "duraciones.json").exists(),
+            "duraciones_medidas": ((carpeta / "duraciones.json").exists()
+                                   and (analisis or {}).get("bajo_notas") != "muscriptor"),
             "tono": (analisis or {}).get("origen_tono") or (diag.get("tono") or {}).get("elegido"),
             "completo": analisis is not None,
             "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists(),
@@ -9407,7 +9616,7 @@ def enviar_correcciones(carpeta):
                          "version_procesada": an.get("version")},
              "correcciones": corr,
              "analisis": {k: an.get(k) for k in ("tab", "compases", "completo", "cuerdas", "cents", "bpm", "pad",
-                                                  "estructura", "tecnicas_modo", "dd_modo")}}
+                                                  "estructura", "tecnicas_modo", "dd_modo", "bajo_notas")}}
     try:
         if (carpeta / "diagnostico.json").exists():
             datos["cancion"]["diagnostico"] = (carpeta / "diagnostico.json").read_text(encoding="utf-8")
@@ -9423,7 +9632,7 @@ def enviar_correcciones(carpeta):
 
 def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True,
               sin_bajo=None, correcciones=None, dd=None, muertas=None, duraciones=None, guitarra=None, cents=None,
-              marca=None):
+              marca=None, bajo=None):
     """Rewrites a processed song's arrangement and project with other settings and rebuilds its .psarc,
     without analysing the audio again (seconds instead of minutes).
       tono:       bass_tone value (auto, clean, overdrive... or an official tone name)
@@ -9448,6 +9657,10 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                   album's when the song measures like it, else the song's own              [needs analisis.json]
       marca:      True / False: the reliability tag in the game's title (C3: "[?]" medium, "[??]" low; see
                   MARCAS_FIABILIDAD). None keeps the song's
+      bajo:       whose bass notes (J5c): "own", "muscriptor" (it runs once and is kept in muscriptor.json) or
+                  "with_guitar" (MuScriptor's if the song has or gets its guitar, ours if not; a song with notes
+                  corrected by hand stays as it is). None keeps the song's, except when the MuScriptor guitar is being
+                  added and bass_notes says it brings the bass            [needs analisis.json]
     Returns (psarc_paths, error, changes)."""
     import json, re as _re
     global PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO, DURACIONES_MODO
@@ -9466,7 +9679,38 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         corr = {k: v for k, v in correcciones.items() if v and k != "sin_aplicar"}
         an["correcciones"] = {**corr, "sin_aplicar": True} if corr else None
         cambios.append(T("correcciones: ", "corrections: ") + texto_correcciones(corr))
-    corregir = an is not None and bool((an.get("correcciones") or {}).get("sin_aplicar") or correcciones is not None)
+    nombre = info["proyecto"].stem
+    solo_bajo = bajo is not None and simple == "igual" and all(x is None for x in (
+        tono, pua, velocidad, dd_inicial, sin_bajo, correcciones, dd, muertas, duraciones, guitarra, cents, marca))
+    info_bajo, otro_bajo = None, (an or {}).get("bajo_otro")
+    if bajo is not None and an is None:
+        return [], T("esta canción se procesó con una versión anterior a la 0.5.1: para cambiar las notas del bajo hay "
+                     "que volver a procesarla (--force)",
+                     "this song was processed with a version older than 0.5.1: to change the bass notes it has to be "
+                     "processed again (--force)"), []
+    if an is not None:
+        bajo_ahora = an.get("bajo_notas") or "own"
+        if bajo is None and guitarra == "muscriptor" and BAJO_NOTAS != "own":
+            bajo = "with_guitar"
+        if bajo == "with_guitar":
+            con = (guitarra or modo_guitarra(carpeta, nombre)) == "muscriptor"
+            bajo = bajo_ahora if bajo_corregido(an) else "muscriptor" if con else "own"
+        if bajo is not None and bajo != bajo_ahora:
+            try:
+                info_bajo, texto = cambiar_bajo(carpeta, nombre, an, bajo, info["diag"])
+            except Exception as ex:
+                return [], T(f"no se pudieron cambiar las notas del bajo: {ex}",
+                             f"couldn't change the bass notes: {ex}"), []
+            cambios.append(texto)
+        if an.get("bajo_notas") == "muscriptor" and "on" in (muertas, duraciones):
+            return [], T("las notas muertas y la duración de las notas se miden sobre las notas de auto-cdlc: esta "
+                         "canción lleva las de MuScriptor (--bass-notes own para volver)",
+                         "dead notes and note durations are measured on auto-cdlc's notes: this song has MuScriptor's "
+                         "(--bass-notes own to go back)"), []
+        # "--regenerate all --bass-notes with_guitar": the songs it doesn't change aren't written or built again
+        if solo_bajo and not info_bajo and not (an.get("correcciones") or {}).get("sin_aplicar"):
+            return [], None, [T("sin cambios", "no changes")]
+    corregir = an is not None and bool(info_bajo or (an.get("correcciones") or {}).get("sin_aplicar") or correcciones is not None)
     if an is not None:
         disco = None
         if cents is None and CENTS_DISCO:
@@ -9501,7 +9745,6 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
     if velocidad is not None:
         velocidad = round(min(5.0, max(0.5, float(velocidad))), 2)
         cambios.append(T(f"velocidad: {velocidad}", f"scroll speed: {velocidad}"))
-    nombre = info["proyecto"].stem
     if an is not None and dd is not None and dd == (an.get("dd_grado") or "notes"):
         dd = None                                   # already graded that way
     if muertas is not None and an is not None and muertas == (an.get("muertas_modo") or "off"):
@@ -9546,8 +9789,13 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             secs_mano = secciones_de_correcciones(corr, compases)
             estructura = {"secciones": secs_mano} if secs_mano else an.get("estructura")
             xml_path = carpeta / f"{nombre}_bass_RS2.xml"
-            escribir_xml_rs(xml_path, completo, compases, tab, an["cuerdas"], an["cents"], pua, meta,
-                            an["duracion_ogg"], estructura=estructura)
+            info_xml = escribir_xml_rs(xml_path, completo, compases, tab, an["cuerdas"], an["cents"], pua, meta,
+                                       an["duracion_ogg"], estructura=estructura)
+            if info_bajo:                        # J5c: what the report and the panel say about the tab in use
+                guardada = (otro_bajo or {}).get("jugabilidad")
+                _anotar_diag(carpeta, bajo=info_bajo, tablatura=resumen_tablatura(tab, compases, info_xml),
+                             jugabilidad=guardada or jugabilidad(tab, compases, completo, info_xml, set(),
+                                                                 float(an.get("pad") or 0)))
             if corregir or muertas is not None:
                 tempos = [int(round(60 / np.mean(np.diff(completo[b:b + n + 1])))) for b, n in compases]
                 try:

@@ -823,7 +823,7 @@ def prueba_f1_muscriptor():
 
 
 def prueba_j5b_muscriptor():
-    """J5b (bench): the variants V1 to V4 as written above BAJOS_MUSC in banco.py. Cases made by hand (only real basses,
+    """J5b (bench): the variants V1 to V4 as written above J5B_VARIANTES in banco.py. Cases made by hand (only real basses,
     what each variant drops or takes, our cents, V4's line, the winner's rule), then 'muscriptor --stage j5b' end to end on
     a bench made here from the fixture: the official bass differs from ours in half of the notes of unreliable pitch and
     in one of every five others, and MuScriptor plays the official one (with a bassoon that must not count), so V1 < V2 <
@@ -833,7 +833,7 @@ def prueba_j5b_muscriptor():
     import numpy as np
     import soundfile as sf
     nombres = ["electric_bass", "Acoustic Bass", "contrabass", "bassoon", "clean_electric_guitar"]
-    assert [n[3] for n in b.bajo_de_verdad([(0, 1, 40, x) for x in nombres])] == nombres[:3]
+    assert [n[3] for n in c.bajo_de_muscriptor([(0, 1, 40, x) for x in nombres])] == nombres[:3]
     tab = [[0, 2, 40, 3, 7], [4, 6, 41, 3, 8], [8, 10, 42, 3, 9], [12, 14, 43, 3, 10]]
     t = [0.0, 1.0, 2.0, 3.0]
     musc = [{"t": 0.0, "midi": 40}, {"t": 1.02, "midi": 45}, {"t": 1.03, "midi": 33}, {"t": 3.0, "midi": 50}]
@@ -846,7 +846,7 @@ def prueba_j5b_muscriptor():
     bajo = [(0.01, 0.9, 45, "electric_bass"), (0.03, 0.5, 33, "electric_bass"), (1.0, 1.1, 40, "electric_bass"),
             (1.06, 3.0, 41, "electric_bass"), (2.0, 2.0, 43, "electric_bass"), (9.0, 9.5, 40, "electric_bass"),
             (-1.0, 0.0, 40, "electric_bass")]
-    assert b.bajo_en_slots(c, bajo, rejilla, 0.0) == ([[0, 2, 33], [4, 8, 41], [8, 9, 43]], 2)
+    assert c.bajo_en_slots(bajo, rejilla, 0.0) == ([[0, 2, 33], [4, 8, 41], [8, 9, 43]], 2)
     tot = lambda **k: {"ours": {"score": 70.0}, **{x: {"score": 70.0 + d} for x, d in k.items()}}
     assert b.elegir_j5b(tot(V1=0.9, V2=-1, V3=0.2, V4=0.99)) == ([], None)
     assert b.elegir_j5b(tot(V1=1.0, V2=1.6, V3=2.0, V4=2.4)) == (["V1", "V2", "V3", "V4"], "V3")
@@ -931,6 +931,97 @@ def prueba_j5b_muscriptor():
     finally:
         b.DATOS, sf.read = guardado, leer_audio
         shutil.rmtree(datos, ignore_errors=True)
+
+
+def prueba_bajo_muscriptor():
+    """J5c: MuScriptor's bass notes in the program (--bass-notes), on the fixture with a hand-made muscriptor.json. Going
+    to MuScriptor's writes the same XML as the bench's V4; going back gives the same XML and tab as before, with the
+    corrections made on them; with_guitar follows the guitar and leaves corrected songs alone; dead notes and durations
+    are refused on MuScriptor's notes; when MuScriptor hardly writes bass nothing in the folder changes; a batch step that
+    fails keeps our notes; with cdlc-pack here, it compiles."""
+    assert [c.leer_bajo_notas(x) for x in (None, "auto", "raro", "own", "With_Guitar", "muscriptor")] == \
+        [c.BAJO_NOTAS_POR_DEFECTO] * 3 + ["own", "with_guitar", "muscriptor"]
+    d = cancion_de_prueba()
+    xml, ogg = d / f"{NOMBRE}_bass_RS2.xml", d / f"{NOMBRE}.ogg"
+    leer = lambda f="analisis.json": json.loads((d / f).read_text(encoding="utf-8"))
+    an0 = leer()
+
+    def musc(notas):
+        ev = []
+        for t0, t1, p, inst in notas:
+            ev += [{"type": "start", "index": len(ev), "start_time": t0, "pitch": p, "instrument": inst},
+                   {"type": "end", "start_event_index": len(ev), "end_time": t1}]
+        (d / c.SUFIJO_MUSCRIPTOR).write_text(json.dumps({"version": c.MUSC_VERSION, "modelo": c.MUSC_MODELO, "huella":
+            [ogg.stat().st_size, int(ogg.stat().st_mtime)], "eventos": ev}), encoding="utf-8")
+    slot = lambda s: c.tiempo_de_slot(an0["completo"], s)
+    notas = [(slot(s) + 0.01, slot(s + 3), 28 + (s // 4) % 9, "electric_bass") for s in range(8, 180, 4)]
+    notas += [(slot(s), slot(s + 2), 35, "bassoon") for s in range(10, 180, 8)]
+    notas += [(slot(s), slot(s + 4), p, "clean_electric_guitar") for s in range(8, 180, 8) for p in (48, 52, 55)]
+    musc(notas[:5])
+    antes = {f.name: f.read_bytes() for f in d.iterdir()}
+    with contextlib.redirect_stdout(io.StringIO()):
+        r = c.regenerar(d, compilar=False, bajo="muscriptor")
+    assert r[1] and {f.name: f.read_bytes() for f in d.iterdir()} == antes, r
+    musc(notas)
+    regenerar(d, correcciones={"notas": {"3": {"borrar": True}}})
+    propio, simple = lineas_xml(xml), lineas_xml(d / f"{NOMBRE}_bass2_RS2.xml")
+    regenerar(d, guitarra="muscriptor", bajo="with_guitar")            # corrected by hand: it stays
+    assert leer().get("bajo_notas") != "muscriptor" and c.bajo_corregido(leer())
+    hechos = regenerar(d, bajo="muscriptor")
+    an = leer()
+    assert any("MuScriptor" in h for h in hechos), hechos
+    assert an["bajo_notas"] == "muscriptor" and an["correcciones"] is None and an["bajo_otro"]["tab"] == an0["tab"]
+    assert len(an["tab"]) == 43 and an["tab"][0][:3] == [8, 11, 30], an["tab"][:3]       # the bassoon isn't there
+    diag = leer("diagnostico.json")
+    assert diag["bajo"]["notas_de"] == "muscriptor" and diag["bajo"]["propias"] == len(an0["tab"]), diag["bajo"]
+    info = c.leer_cancion(d)
+    assert info["bajo_notas"] == "muscriptor" and not info["muertas_medidas"] and not info["duraciones_medidas"]
+    q, _ = c.bajo_en_slots(c.bajo_de_muscriptor([tuple(n) for n in notas]), an0["completo"], 0.0)
+    x, _, _ = b.reescribir_bajo(c, FIXTURE, d.parent / "banco" / NOMBRE, q)
+    assert lineas_xml(x) == lineas_xml(xml)                             # what the bench measured as V4
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert c.regenerar(d, compilar=False, muertas="on")[1]
+    regenerar(d, dd_inicial=10)                                          # another change keeps whose bass it is
+    assert leer()["bajo_notas"] == "muscriptor"
+    exe = os.environ.get("CDLC_PACK") or str(c.ruta_cdlc_pack())
+    if Path(exe).exists():
+        for o in (ogg, d / f"{NOMBRE}_preview.ogg"):
+            shutil.copy(o, o.with_suffix(".wem"))
+        (d.parent / "psarc").mkdir()
+        rr = subprocess.run([exe, str(d / f"{NOMBRE}.rs2dlc"), "--salida", str(d.parent / "psarc")], capture_output=True,
+                            text=True, encoding="utf-8", errors="replace", timeout=600)
+        texto = (rr.stdout or "") + (rr.stderr or "")
+        assert rr.returncode == 0 and list((d.parent / "psarc").glob("*.psarc")), texto[-1500:]
+        assert not [l for l in texto.splitlines() if l.startswith(("ERROR", "AVISO"))], texto[-1500:]
+    regenerar(d, dd_inicial=0)
+    fecha = xml.stat().st_mtime_ns
+    assert len(regenerar(d, bajo="with_guitar")) == 1 and xml.stat().st_mtime_ns == fecha     # already so: not rewritten
+    regenerar(d, bajo="own")
+    an = leer()
+    assert an["tab"] == an0["tab"] and an["correcciones"]["notas"] == {"3": {"borrar": True}}, an["correcciones"]
+    assert lineas_xml(xml) == propio and lineas_xml(d / f"{NOMBRE}_bass2_RS2.xml") == simple
+    # the guitar brings the bass when bass_notes says so; not by default
+    regenerar(d, correcciones={}); regenerar(d, guitarra="no")
+    regenerar(d, guitarra="muscriptor")
+    assert leer()["bajo_notas"] == "own"
+    guardado = c.BAJO_NOTAS, c.GUITARRA_ACOMP
+    try:
+        c.BAJO_NOTAS = "with_guitar"
+        regenerar(d, guitarra="muscriptor")
+        assert leer()["bajo_notas"] == "muscriptor"
+        # the batch's step
+        c.GUITARRA_ACOMP = "muscriptor"
+        args = (d, NOMBRE, an0["tab"], an0["completo"], an0["cuerdas"], 0.0, "hand")
+        tab, texto = c.bajo_en_tanda(*args)
+        assert tab == leer()["tab"] and "MuScriptor" in texto
+        musc(notas[:5])
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert c.bajo_en_tanda(*args)[0] is None and c.DIAG["bajo"]["error"]
+        c.GUITARRA_ACOMP = "chords"
+        assert c.bajo_en_tanda(*args)[0] is None and "error" not in c.DIAG["bajo"]
+    finally:
+        c.BAJO_NOTAS, c.GUITARRA_ACOMP = guardado
+        shutil.rmtree(d.parent, ignore_errors=True)
 
 
 def prueba_guitarra_muscriptor():

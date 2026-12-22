@@ -774,6 +774,8 @@ class Visor(Screen):
             n = len(self.niveles)
             cab += "   [b reverse] " + T(f"NIVEL {self.nivel + 1} DE {n}", f"LEVEL {self.nivel + 1} OF {n}") + " [/]" \
                 + T(f" {len(self.niveles[self.nivel])} notas · solo ver", f" {len(self.niveles[self.nivel])} notes · view only")
+        if can.an.get("bajo_notas") == "muscriptor":      # roadmap J5c
+            cab += "   " + T("notas de MuScriptor", "MuScriptor's notes")
         corr = can.para_guardar()
         cab += "   " + T("Correcciones: ", "Corrections: ") + c.texto_correcciones(corr)
         if can.pendiente:

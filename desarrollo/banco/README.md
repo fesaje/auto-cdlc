@@ -332,7 +332,7 @@ a MuScriptor bass note on our grid within 50 ms with the same pitch. Only `acous
 Gate: +1 bass score point or more in development and not lower in validation. The winner is chosen in development only
 (the highest score; of those less than 0.5 below it, the simplest) and validation confirms that one or nothing goes in.
 Notes F, string/fret and repeat are shown too; song by song in development only (rule 6). JSON `j5b` in
-`datos/results/j5b.json`. Everything written above `BAJOS_MUSC` in `banco.py`. Nothing changes in the program.
+`datos/results/j5b.json`. Everything written above `J5B_VARIANTES` in `banco.py`. Nothing changes in the program.
 
 **Phase E1 (roadmap G5, 18-12-2026; rules, gate and winner written before the data, above `G1_PARAMS` in
 `auto_cdlc.py`; all off in the program).** Strong beats: the first beat of each bar and, in bars of an even number of 4
@@ -712,7 +712,7 @@ bajo `acoustic_bass`, `electric_bass` y `contrabass` (no `bassoon`, el fagot).
 Puerta: +1 punto de score del bajo o más en desarrollo y que no baje en validación. La ganadora se elige solo en
 desarrollo (la de más score; entre las que quedan a menos de 0,5 de ella, la más simple) y validación confirma esa o no
 entra ninguna. También se enseñan F de notas, cuerda/traste y repeat; por canción solo en desarrollo (regla 6). JSON
-`j5b` en `datos/results/j5b.json`. Todo escrito encima de `BAJOS_MUSC` en `banco.py`. No cambia nada en el programa.
+`j5b` en `datos/results/j5b.json`. Todo escrito encima de `J5B_VARIANTES` en `banco.py`. No cambia nada en el programa.
 
 **Fase E1 (roadmap G5, 18-12-2026; reglas, puerta y ganadora escritas antes de los datos, encima de `G1_PARAMS` en
 `auto_cdlc.py`; todo apagado en el programa).** Tiempos fuertes: el primero de cada compás y, en compases de un número par
