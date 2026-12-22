@@ -7,7 +7,13 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (roadmap F1, 21-12-2026).
+- **1.0.2** (mantenimiento y roadmap F1, 21 y 22-12-2026).
+  - Configurar MuScriptor: ahora se entra en Hugging Face con el navegador, sin crear ni pegar ningún token. En
+    Windows, la ventana de entrada de la 1.0.1 escondía todo lo que escribía la herramienta de Hugging Face (un `>` sin
+    comillas en su `.bat`), y esa herramienta empieza ahora con un menú donde el token que se pega se pierde, así que el
+    asistente seguía diciendo «No has entrado en Hugging Face en este PC». La ventana de entrada, el asistente, la consola
+    y la guía explican ahora los pasos que se ven, y la versión de la herramienta es lo bastante nueva para enseñar
+    siempre ese menú.
   - Banco (solo desarrollo), roadmap F1: `muscriptor --stage f1` (`muscriptor_f1.bat`, minutos, con las cachés de
     MuScriptor ya guardadas; no procesa audio) hace dos diagnósticos escritos antes de los datos. J5: las notas de bajo de
     MuScriptor puntuadas frente al bajo oficial al lado de las nuestras, y si el acuerdo de MuScriptor con una nota

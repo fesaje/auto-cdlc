@@ -5652,7 +5652,20 @@ MUSC_LICENCIA = f"https://huggingface.co/MuScriptor/muscriptor-{MUSC_MODELO}"
 INTERACTIVO = False              # main: True with a terminal and questions on (never from the interface)
 MUSC_REPO = f"MuScriptor/muscriptor-{MUSC_MODELO}"
 MUSC_HF_CUENTA = "https://huggingface.co/join"
-MUSC_HF_TOKENS = "https://huggingface.co/settings/tokens"
+# Since mid-2026 'hf auth login' opens with a menu (log in with the browser / paste a token), and a token pasted into the
+# menu is lost. The minimum version makes everyone see that menu, the one our instructions describe.
+MUSC_HUB = "huggingface_hub>=2.8"
+MUSC_HUB_PYTHON = "3.13"          # the one auto-cdlc installs: an old system Python couldn't run that version
+
+
+def pasos_login_hf():
+    """What to do in Hugging Face's login window, line by line. Plain text without accents: it is also echoed by a .bat."""
+    return T(["NO pegues nada todavia. Deja marcado 'Log in with your browser' y pulsa Intro.",
+              "Abre en el navegador el enlace que sale, entra en tu cuenta de Hugging Face y autoriza.",
+              "Cuando aqui salga 'Login successful', vuelve a auto-cdlc."],
+             ["Do NOT paste anything yet. Leave 'Log in with your browser' selected and press Enter.",
+              "Open the link it shows in your browser, log in to your Hugging Face account and authorize.",
+              "When it says 'Login successful' here, go back to auto-cdlc."])
 MUSC_LISTO = Path("models") / "muscriptor_ok.json"   # under AQUI: written when the 10-second test passed
 
 
@@ -5671,18 +5684,18 @@ def orden_uvx():
 
 def entrar_hugging_face():
     """MuScriptor's weights need the user's yes to their licence and a Hugging Face login, once. Explains it, opens the
-    licence page and runs Hugging Face's own login (the token is typed there and stays on this PC; auto-cdlc never sees
+    licence page and runs Hugging Face's own login (in the browser; its token stays on this PC, auto-cdlc never sees
     it). Only with a terminal and questions on. Returns True if the login ran."""
     import subprocess, webbrowser
     uvx = orden_uvx()
     if not INTERACTIVO or uvx is None:
         return False
     log(T(f"MuScriptor necesita, una vez: (1) aceptar la licencia de sus pesos (CC-BY-NC 4.0: uso no comercial) en\n"
-          f"  {MUSC_LICENCIA}\n  con tu cuenta de Hugging Face, y (2) entrar en Hugging Face en este PC (el token se "
-          f"escribe en la herramienta de Hugging Face y se queda en tu PC; auto-cdlc no lo ve).",
+          f"  {MUSC_LICENCIA}\n  con tu cuenta de Hugging Face, y (2) entrar en Hugging Face en este PC (con el "
+          f"navegador; auto-cdlc no ve tu contraseña ni tu token).",
           f"MuScriptor needs, once: (1) accepting its weights' licence (CC-BY-NC 4.0: non-commercial use) at\n"
-          f"  {MUSC_LICENCIA}\n  with your Hugging Face account, and (2) logging in to Hugging Face on this PC (the "
-          f"token is typed into Hugging Face's own tool and stays on your PC; auto-cdlc doesn't see it)."))
+          f"  {MUSC_LICENCIA}\n  with your Hugging Face account, and (2) logging in to Hugging Face on this PC (with "
+          f"your browser; auto-cdlc never sees your password or token)."))
     try:
         webbrowser.open(MUSC_LICENCIA)
     except Exception:
@@ -5692,7 +5705,9 @@ def entrar_hugging_face():
                 "Once you have accepted the licence, press Enter to log in to Hugging Face... "))
     except EOFError:
         return False
-    r = subprocess.run(uvx + ["--from", "huggingface_hub", "hf", "auth", "login"])
+    for k, paso in enumerate(pasos_login_hf(), 1):
+        log(f"  {k}. {paso}")
+    r = subprocess.run(uvx + ["--python", MUSC_HUB_PYTHON, "--from", MUSC_HUB, "hf", "auth", "login"])
     return r.returncode == 0
 
 
@@ -5754,8 +5769,8 @@ def comprobar_hugging_face():
     if uv is None:
         return {"uv": False, "usuario": None, "acceso": "error", "detalle": "uv"}
     try:
-        r = subprocess.run([uv, "run", "--no-project", "--quiet", "--with", "huggingface_hub>=0.34", "python", "-c",
-                            _SCRIPT_HF, MUSC_REPO], capture_output=True, text=True, encoding="utf-8",
+        r = subprocess.run([uv, "run", "--no-project", "--quiet", "--python", MUSC_HUB_PYTHON, "--with", MUSC_HUB,
+                            "python", "-c", _SCRIPT_HF, MUSC_REPO], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=300)
     except (OSError, subprocess.TimeoutExpired) as e:
         return {"uv": True, "usuario": None, "acceso": "red", "detalle": repr(e)[:300]}
@@ -5773,16 +5788,16 @@ def que_hacer_hugging_face(acceso):
     """What the user does next for each result of comprobar_hugging_face, in one or two sentences."""
     return {
         "ok": T("Todo listo en Hugging Face.", "All set on Hugging Face."),
-        "sin_sesion": T("No has entrado en Hugging Face en este PC. Si no tienes cuenta, créala (gratis). Luego crea un "
-                        "token de tipo Read y pulsa «Entrar»: se abre una ventana aparte donde lo pegas (auto-cdlc no "
-                        "lo ve).",
+        "sin_sesion": T("No has entrado en Hugging Face en este PC. Si no tienes cuenta, créala (gratis). Luego pulsa "
+                        "«Entrar»: en la ventana que se abre no pegues nada, deja «Log in with your browser», pulsa "
+                        "Intro y abre en el navegador el enlace que sale.",
                         "You're not logged in to Hugging Face on this PC. If you have no account, create one (free). "
-                        "Then create a Read token and press 'Log in': a separate window opens where you paste it "
-                        "(auto-cdlc never sees it)."),
-        "token": T("El token guardado en este PC no vale (caducado o borrado). Crea uno nuevo de tipo Read y pulsa "
-                   "«Cambiar de cuenta» para pegarlo.",
-                   "The token saved on this PC doesn't work (expired or deleted). Create a new Read token and press "
-                   "'Switch account' to paste it."),
+                        "Then press 'Log in': in the window that opens don't paste anything, leave 'Log in with "
+                        "your browser', press Enter and open the link it shows in your browser."),
+        "token": T("La sesión guardada en este PC ya no vale (caducada o borrada). Pulsa «Cambiar de cuenta» y entra "
+                   "otra vez con el navegador.",
+                   "The session saved on this PC no longer works (expired or deleted). Press 'Switch account' and log "
+                   "in again with your browser."),
         "licencia": T("Tu cuenta todavía no puede bajar los pesos: abre la licencia, entra con la misma cuenta y "
                       "acéptala. Si ya la aceptaste, comprueba que es la misma cuenta (o espera unos minutos).",
                       "Your account can't download the weights yet: open the licence, log in with the same account "
@@ -5797,35 +5812,38 @@ def que_hacer_hugging_face(acceso):
     }.get(acceso, "")
 
 
+def bat_login_hf(hf, avisos, cambiar=False):
+    """The Windows login window's .bat, as text. Every argument with a character special to cmd goes in quotes: until
+    1.0.1 'huggingface_hub>=0.34' went bare, cmd read its '>' as a redirection and the login's text never showed."""
+    q = lambda a: f'"{a}"' if any(x in a for x in " <>&|^=()") else a
+    lineas = ["@echo off", "chcp 65001 >nul", "title Hugging Face - auto-cdlc"]
+    if cambiar:
+        lineas.append(" ".join(q(a) for a in hf + ["logout"]))
+    lineas += [f"echo {a}" for a in avisos] + ["echo.", " ".join(q(a) for a in hf + ["login"]), "echo.", "pause"]
+    return "\r\n".join(lineas) + "\r\n"
+
+
 def abrir_login_hf(cambiar=False):
-    """Opens Hugging Face's own login in a window of its own (the token is pasted there and stays on this PC; auto-cdlc
-    never sees it). With cambiar, logs out first. Returns None if the window opened, or the command to run by hand."""
+    """Opens Hugging Face's own login in a window of its own (with the browser, or pasting a token; it stays on this PC,
+    auto-cdlc never sees it). With cambiar, logs out first. Returns None if the window opened, or the command to run by hand."""
     import shlex, subprocess
     uvx = orden_uvx()
     if uvx is None:
         return T("no se encuentra uv: vuelve a ejecutar install", "uv not found: run install again")
-    hf = uvx + ["--from", "huggingface_hub>=0.34", "hf", "auth"]
-    aviso = T("Pega aqui tu token de Hugging Face (tipo Read). Al pegarlo no se ve: es normal. Luego vuelve a auto-cdlc "
-              "y pulsa Comprobar otra vez.",
-              "Paste your Hugging Face token (Read type) here. It doesn't show while you paste: that's normal. Then go "
-              "back to auto-cdlc and press Check again.")
+    hf = uvx + ["--python", MUSC_HUB_PYTHON, "--from", MUSC_HUB, "hf", "auth"]
+    avisos = [f"{k}. {paso}" for k, paso in enumerate(pasos_login_hf(), 1)]
     carpeta = AQUI / "models"
     carpeta.mkdir(exist_ok=True)
     if os.name == "nt":
-        q = lambda a: f'"{a}"' if " " in a else a
-        lineas = ["@echo off", "chcp 65001 >nul", "title Hugging Face - auto-cdlc"]
-        if cambiar:
-            lineas.append(" ".join(q(a) for a in hf + ["logout"]))
-        lineas += [f"echo {aviso}", "echo.", " ".join(q(a) for a in hf + ["login"]), "echo.", "pause"]
         bat = carpeta / "hf_login.bat"
-        bat.write_text("\r\n".join(lineas) + "\r\n", encoding="utf-8")
+        bat.write_bytes(bat_login_hf(hf, avisos, cambiar).encode("utf-8"))
         try:
             subprocess.Popen(["cmd", "/c", str(bat)], creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
             return None
         except OSError:
             return str(bat)
     lineas = ["#!/bin/sh"] + ([shlex.join(hf + ["logout"])] if cambiar else []) + [
-        f"echo {shlex.quote(aviso)}", shlex.join(hf + ["login"]), "echo", "printf 'Enter... '; read x"]
+        f"echo {shlex.quote(a)}" for a in avisos] + [shlex.join(hf + ["login"]), "echo", "printf 'Enter... '; read x"]
     sh = carpeta / ("hf_login.command" if sys.platform == "darwin" else "hf_login.sh")
     sh.write_text("\n".join(lineas) + "\n", encoding="utf-8")
     sh.chmod(0o755)

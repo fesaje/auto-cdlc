@@ -388,7 +388,7 @@ def abrir_web(url):
 class ConfigurarMuscriptor(ModalScreen):
     """MuScriptor's one-time set-up, step by step: uv, a Hugging Face session on this PC, the weights' licence and a
     10-second test. Each step says ✓ or ✗ and what to do; buttons open the pages and Hugging Face's own login window
-    (the token is pasted there, auto-cdlc never sees it). After any button it keeps checking by itself for a while, so
+    (with the browser; auto-cdlc never sees the token). After any button it keeps checking by itself for a while, so
     the user only follows the steps. Returns True if MuScriptor is ready."""
     BINDINGS = [Binding("escape", "cerrar", T("Cerrar", "Close"))]
 
@@ -413,7 +413,6 @@ class ConfigurarMuscriptor(ModalScreen):
             yield Label(id="mu-2", classes="paso")
             with Horizontal(classes="botones-paso"):
                 yield Button(T("Crear cuenta", "Create account"), id="mu-cuenta")
-                yield Button(T("Crear token (Read)", "Create token (Read)"), id="mu-token")
                 yield Button(T("Entrar", "Log in"), id="mu-entrar")
                 yield Button(T("Cambiar de cuenta", "Switch account"), id="mu-cambiar")
             yield Label(id="mu-3", classes="paso")
@@ -535,10 +534,6 @@ class ConfigurarMuscriptor(ModalScreen):
         abrir_web(c.MUSC_HF_CUENTA)
         self.vigilar()
 
-    @on(Button.Pressed, "#mu-token")
-    def _token(self):
-        abrir_web(c.MUSC_HF_TOKENS)
-
     @on(Button.Pressed, "#mu-entrar")
     def _entrar(self):
         self._login(False)
@@ -554,8 +549,8 @@ class ConfigurarMuscriptor(ModalScreen):
                 T("No he podido abrir una ventana. Abre una terminal y ejecuta: ", "Couldn't open a window. Open a "
                   "terminal and run: ") + f"[b]{escape(a_mano)}[/b]")
         else:
-            self.notify(T("Se ha abierto la ventana de Hugging Face: pega allí tu token.",
-                          "Hugging Face's window is open: paste your token there."))
+            self.notify(T("Se ha abierto la ventana de Hugging Face: no pegues nada, pulsa Intro y abre el enlace.",
+                          "Hugging Face's window is open: don't paste anything, press Enter and open the link."))
         self.vigilar()
 
     @on(Button.Pressed, "#mu-licencia")

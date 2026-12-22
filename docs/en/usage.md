@@ -511,10 +511,13 @@ strings by hand position, as the bass is.
 - **Setting it up (once)**: in the interface, **Settings > Set up MuScriptor…** (or the button under the Guitar choice
   of the Batch tab; **Start** opens it too if it's missing). It checks four steps and marks each ✓ or ✗ with what to do:
   1. **uv** (auto-cdlc installs it; if it's missing, run install again).
-  2. **A Hugging Face session on this PC**: **Create account** and **Create token (Read)** open the pages; **Log in**
-     opens Hugging Face's own login in a window of its own, where you paste the token (it doesn't show while you
-     paste; it stays on your PC and auto-cdlc never sees it). **Switch account** logs out first: use it if the saved
-     token stopped working or it's the wrong account.
+  2. **A Hugging Face session on this PC**: **Create account** opens the page; **Log in** opens Hugging Face's own
+     login in a window of its own. There, don't paste anything: leave **Log in with your browser** selected, press
+     Enter, open the link it shows in your browser, log in and authorize. The window says "Login successful" when it's
+     done. auto-cdlc never sees your password or token. **Switch account** logs out first: use it if the saved session
+     stopped working or it's the wrong account. (Prefer a token? Create one of type Read, with any name, at
+     https://huggingface.co/settings/tokens, move down to **Paste an access token**, press Enter, right-click once to
+     paste — nothing shows, that's normal — and press Enter. Pasting it into the menu itself does nothing useful.)
   3. **The weights' licence**: **Open the licence**, and accept it with the same account.
   4. **A 10-second test**: it downloads MuScriptor's environment and weights (several minutes the first time) and
      transcribes a short clip. When it says **MuScriptor is ready**, you're done.

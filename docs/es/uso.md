@@ -526,10 +526,13 @@ sueltas digitadas en las seis cuerdas por posición de la mano, como el bajo.
   Guitarra de la pestaña Tanda; **Empezar** también la abre si falta). Comprueba cuatro pasos y marca cada uno con ✓ o ✗
   y qué hacer:
   1. **uv** (lo instala auto-cdlc; si falta, vuelve a ejecutar install).
-  2. **Sesión de Hugging Face en este PC**: **Crear cuenta** y **Crear token (Read)** abren las páginas; **Entrar** abre
-     el inicio de sesión de Hugging Face en una ventana aparte, donde pegas el token (al pegarlo no se ve; se queda en
-     tu PC y auto-cdlc no lo ve). **Cambiar de cuenta** cierra antes la sesión: úsalo si el token guardado dejó de
-     valer o es otra cuenta.
+  2. **Sesión de Hugging Face en este PC**: **Crear cuenta** abre la página; **Entrar** abre el inicio de sesión de
+     Hugging Face en una ventana aparte. Allí no pegues nada: deja marcado **Log in with your browser**, pulsa Intro,
+     abre en el navegador el enlace que sale, entra en tu cuenta y autoriza. Al terminar, la ventana dice «Login
+     successful». auto-cdlc no ve tu contraseña ni tu token. **Cambiar de cuenta** cierra antes la sesión: úsalo si la
+     sesión guardada dejó de valer o es otra cuenta. (¿Prefieres un token? Crea uno de tipo Read, con cualquier nombre,
+     en https://huggingface.co/settings/tokens, baja a **Paste an access token**, pulsa Intro, haz clic derecho una vez
+     para pegarlo —no se ve nada, es normal— y pulsa Intro. Pegarlo en el propio menú no sirve.)
   3. **Licencia de los pesos**: **Abrir la licencia** y aceptarla con la misma cuenta.
   4. **Prueba de 10 segundos**: baja el entorno y los pesos de MuScriptor (varios minutos la primera vez) y transcribe
      un fragmento corto. Cuando dice **MuScriptor está listo**, ya está.

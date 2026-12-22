@@ -35,3 +35,22 @@ jobs:
 
       - name: Checks
         run: python desarrollo/pruebas/automaticas.py
+
+  # The Hugging Face login window's .bat, run by cmd itself (in 1.0.1 an unquoted '>' hid all its text)
+  windows-login-bat:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Light dependencies (the versions of uv.lock)
+        run: pip install numpy==2.5.4 scipy==1.18.1 soundfile==0.14.0 pyloudnorm==0.2.0 mutagen==1.48.1 PyGuitarPro==0.11
+
+      - name: MuScriptor set-up
+        run: python desarrollo/pruebas/automaticas.py configurar_muscriptor

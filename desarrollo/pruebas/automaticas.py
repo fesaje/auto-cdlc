@@ -997,6 +997,28 @@ def prueba_configurar_muscriptor():
                     os.environ["PATH"] = ruta
                 txt = Path(sh).read_text(encoding="utf-8")
                 assert 0 <= txt.index("hf auth logout") < txt.index("hf auth login"), txt
+                assert all(p in txt for p in ("Log in with your browser", "'" + c.MUSC_HUB + "'")), txt
+            # the Windows .bat: outside quotes, the only '>' is chcp's (a bare one hid the whole login in 1.0.1)
+            bat = c.bat_login_hf([r"C:\Users\A B\uvx.exe", "--from", c.MUSC_HUB, "hf", "auth"], c.pasos_login_hf(), True)
+            ordenes = [l for l in bat.splitlines() if "hf auth" in l]
+            assert len(ordenes) == 2 and all(f'"{c.MUSC_HUB}"' in l for l in ordenes), bat
+            for l in bat.splitlines():
+                fuera = "".join(l.split('"')[::2])
+                assert l.startswith("chcp") or not any(x in fuera for x in "<>&|^"), l
+            if os.name == "nt":          # cmd itself runs it, with a stand-in for uvx that says what it was given
+                eco = tmp / "eco uvx.py"
+                eco.write_text("import sys\nprint('ECO', *sys.argv[1:], flush=True)\n")
+                bat = c.bat_login_hf([sys.executable, str(eco), "--from", c.MUSC_HUB, "hf", "auth"],
+                                     c.pasos_login_hf(), True)
+                for nombre, texto, se_ve in (("bien", bat, True),
+                                             ("como_1_0_1", bat.replace(f'"{c.MUSC_HUB}"', c.MUSC_HUB), False)):
+                    ruta_bat = tmp / f"{nombre}.bat"
+                    ruta_bat.write_bytes(texto.encode("utf-8"))
+                    r = subprocess.run(["cmd", "/c", str(ruta_bat)], cwd=tmp, stdin=subprocess.DEVNULL,
+                                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+                    print(f"    cmd, {nombre}: " + " / ".join(l for l in r.stdout.splitlines() if l.strip()))
+                    assert (f"ECO --from {c.MUSC_HUB} hf auth login" in r.stdout) == se_ve, (nombre, r.stdout, r.stderr)
+                    assert ("ECO" in r.stdout) == se_ve, (nombre, r.stdout)
         finally:
             c.AQUI, c.orden_uvx = aqui, uvx
             os.environ.pop("CERRADO", None)

@@ -10,8 +10,8 @@ set PYTHONUTF8=1
 title auto-cdlc - banco (MuScriptor)
 uvx --from huggingface_hub hf auth whoami >nul 2>&1
 if errorlevel 1 (
-    echo Hace falta iniciar sesion en Hugging Face una vez. Pega tu token cuando lo pida: se queda en tu PC.
-    echo Hugging Face login needed once. Paste your token when asked: it stays on your PC.
+    echo Hace falta iniciar sesion en Hugging Face una vez. No pegues nada: pulsa Intro y abre el enlace en el navegador.
+    echo Hugging Face login needed once. Do not paste anything: press Enter and open the link in your browser.
     uvx --from huggingface_hub hf auth login
 )
 echo Cuenta de Hugging Face  ^|  Hugging Face account

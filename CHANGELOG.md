@@ -7,7 +7,12 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap F1, 21-12-2026).
+- **1.0.2** (maintenance and roadmap F1, 21 and 22-12-2026).
+  - MuScriptor set-up: logging in to Hugging Face now goes through the browser, with no token to create or paste. On
+    Windows, the login window of 1.0.1 hid everything Hugging Face's tool wrote (an unquoted `>` in its `.bat`), and that
+    tool now starts with a menu where a pasted token is lost, so the set-up kept saying "You're not logged in to Hugging
+    Face on this PC". The login window, the wizard, the console and the guide now explain the steps
+    you see, and the tool's version is recent enough to always show that menu.
   - Bench (development only), roadmap F1: `muscriptor --stage f1` (`muscriptor_f1.bat`, minutes, from the MuScriptor
     caches already kept; no audio processed) runs two diagnostics written before the data. J5: MuScriptor's bass notes
     scored against the official bass next to ours, and whether MuScriptor agreeing with a note of ours tells our right
