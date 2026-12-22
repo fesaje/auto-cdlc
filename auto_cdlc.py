@@ -43,7 +43,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 import numpy as np
 
 AQUI = Path(__file__).resolve().parent
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 REPO = "https://github.com/fesaje/auto-cdlc"
 UA = f"auto-cdlc/{VERSION} (+{REPO})"
 ENVIOS_URL = "https://auto-cdlc-envios.auto-cdlc.workers.dev"
@@ -437,7 +437,7 @@ CINCO_CUERDAS = False      # 5-string bass: BEAD whenever the song goes below E1
 VERSION_SIN_BAJO = False   # extra .psarc with the song without bass, to play along with it; config.txt: no_bass_version
 GUITARRA_ACOMP = False     # roadmap C1: guitar accompaniment in each song's .psarc: False, "chords" (G1's chords) or
                            # "muscriptor" (G4, I8); config.txt: guitar_accompaniment = no / yes / muscriptor
-BAJO_NOTAS_POR_DEFECTO = "own"   # roadmap J5c: what bass_notes = auto means (with_guitar once it has been played)
+BAJO_NOTAS_POR_DEFECTO = "with_guitar"   # roadmap J5c: what bass_notes = auto means (since 1.0.3)
 BAJO_NOTAS = BAJO_NOTAS_POR_DEFECTO     # whose bass notes: "own", "with_guitar" or "muscriptor"; config.txt: bass_notes
 MARCA_FIABILIDAD = False   # roadmap C3 (A16): medium/low reliability marked in the game's title; config.txt: reliability_mark
 SUFIJO_SIN_BAJO = "_nobass"   # its audio and project in the song's folder: <name>_nobass.ogg / .rs2dlc
@@ -6239,9 +6239,9 @@ def texto_guitarra_muscriptor(c, con_nombre=True):
 # grid, takes the bass score from 73.0 to 78.2 on the development songs and from 68.1 to 77.8 on the validation ones
 # (notes F 0.655 -> 0.751 and 0.590 -> 0.761); it is worse on 5 of the 20 development songs. bass_notes in config.txt,
 # --bass-notes, Settings, Batch and Retouch:
-#   own          our notes (what "auto" means until the option has been tried in the game)
+#   own          our notes
 #   with_guitar  MuScriptor's bass on the songs whose guitar is MuScriptor's (same muscriptor.json: no extra time), ours
-#                on the rest
+#                on the rest; what "auto" means since 1.0.3, once the user had played it in the game
 #   muscriptor   MuScriptor's bass always (about 15 minutes more per song on the CPU without that guitar)
 # Beats, bars, tuning, cents, pick and tone are always ours, and so are the notes when MuScriptor fails or writes fewer
 # than BAJO_MUSC_MIN bass notes. The bench's V4 calls bajo_de_muscriptor and bajo_en_slots, so it measures this code.
@@ -6328,10 +6328,10 @@ def bajo_en_tanda(dest, nombre, tab, completo, cuerdas, cents, digitacion):
 
 
 def texto_bajo_notas(b):
-    return T(f"las de MuScriptor (en pruebas): {b['notas']} notas (las de auto-cdlc eran {b['propias']}"
+    return T(f"las de MuScriptor (experimental): {b['notas']} notas (las de auto-cdlc eran {b['propias']}"
              + (f"; {b['movidas']} cambiadas de octava para que quepan" if b.get("movidas") else "")
              + "). El pulso, los compases y la afinación siguen siendo de auto-cdlc",
-             f"MuScriptor's (being tested): {b['notas']} notes (auto-cdlc's were {b['propias']}"
+             f"MuScriptor's (experimental): {b['notas']} notes (auto-cdlc's were {b['propias']}"
              + (f"; {b['movidas']} moved an octave to fit" if b.get("movidas") else "")
              + "). Beats, bars and tuning are still auto-cdlc's")
 
@@ -8399,7 +8399,7 @@ def planificar(archivos, salida, forzar, preguntar):
     else:
         log(T("Se genera: solo bajo", "Makes: bass only"))
     if BAJO_NOTAS == "muscriptor" or (BAJO_NOTAS == "with_guitar" and GUITARRA_ACOMP == "muscriptor"):
-        log(T("Notas del bajo: las de MuScriptor (en pruebas", "Bass notes: MuScriptor's (being tested")
+        log(T("Notas del bajo: las de MuScriptor (experimental", "Bass notes: MuScriptor's (experimental")
             + (")" if GUITARRA_ACOMP == "muscriptor" else
                T("; unos 15 minutos más por canción en la CPU)", "; about 15 minutes more per song on the CPU)")))
         if GUITARRA_ACOMP != "muscriptor" and not muscriptor_listo():
@@ -8953,7 +8953,7 @@ def main():
                         "(chords and single notes; about 15 minutes per song on the CPU; its weights need accepting their "
                         "licence on Hugging Face and logging in once)")
     g.add_argument("--bass-notes", choices=["auto", "own", "with_guitar", "muscriptor"],
-                   help="whose bass notes (roadmap J5c, being tested; see bass_notes in config.txt): auto-cdlc's (own), "
+                   help="whose bass notes (roadmap J5c, experimental; see bass_notes in config.txt): auto-cdlc's (own), "
                         "MuScriptor's on songs with the MuScriptor guitar (with_guitar) or always (muscriptor, about 15 "
                         "minutes per song on the CPU without that guitar). With --regenerate it changes them without "
                         "analysing again, and 'own' gives back exactly the notes there were")
@@ -9707,6 +9707,7 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         bajo_ahora = an.get("bajo_notas") or "own"
         if bajo is None and guitarra == "muscriptor" and BAJO_NOTAS != "own":
             bajo = "with_guitar"
+        con_la_guitarra = bajo == "with_guitar" and not solo_bajo
         if bajo == "with_guitar":
             con = (guitarra or modo_guitarra(carpeta, nombre)) == "muscriptor"
             bajo = bajo_ahora if bajo_corregido(an) else "muscriptor" if con else "own"
@@ -9714,8 +9715,11 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             try:
                 info_bajo, texto = cambiar_bajo(carpeta, nombre, an, bajo, info["diag"])
             except Exception as ex:
-                return [], T(f"no se pudieron cambiar las notas del bajo: {ex}",
-                             f"couldn't change the bass notes: {ex}"), []
+                if not con_la_guitarra:
+                    return [], T(f"no se pudieron cambiar las notas del bajo: {ex}",
+                                 f"couldn't change the bass notes: {ex}"), []
+                # it only came along with the guitar: the guitar goes on and our bass stays
+                texto = T(f"el bajo se queda con las notas de auto-cdlc: {ex}", f"the bass keeps auto-cdlc's notes: {ex}")
             cambios.append(texto)
         if an.get("bajo_notas") == "muscriptor" and "on" in (muertas, duraciones):
             return [], T("las notas muertas y la duración de las notas se miden sobre las notas de auto-cdlc: esta "

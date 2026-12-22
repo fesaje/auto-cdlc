@@ -644,9 +644,9 @@ class Retocar(ModalScreen):
                          + ([(T("guitarra de prueba (G0)", "test part (G0)"), "test")] if g == "test" else []),
                          value=g or "no", id="guitarra", allow_blank=False)
             # roadmap J5c: whose bass notes
-            yield Label(T("Notas del bajo (en pruebas; con la guitarra de MuScriptor ya hecha, segundos; si no, unos "
+            yield Label(T("Notas del bajo (experimental; con la guitarra de MuScriptor ya hecha, segundos; si no, unos "
                           "15 minutos)",
-                          "Bass notes (being tested; seconds if the song has the MuScriptor guitar, about 15 minutes "
+                          "Bass notes (experimental; seconds if the song has the MuScriptor guitar, about 15 minutes "
                           "if not)") + aviso)
             yield Select([(T("las de auto-cdlc", "auto-cdlc's"), "own"),
                           (T("las de MuScriptor", "MuScriptor's"), "muscriptor")]
@@ -664,6 +664,15 @@ class Retocar(ModalScreen):
             with Horizontal(id="botones"):
                 yield Button(T("Aplicar y crear .psarc", "Apply and build .psarc"), variant="primary", id="aplicar")
                 yield Button(T("Cancelar", "Cancel"), id="cancelar")
+
+    @on(Select.Changed, "#guitarra")
+    def _guitarra_elegida(self, ev):
+        """Adding the MuScriptor guitar brings its bass too when bass_notes says so (J5c): shown here, so it can be
+        changed before applying. A song with notes corrected by hand keeps its own."""
+        f = self.fila
+        if (ev.value == "muscriptor" and f["info"].get("guitarra_modo") != "muscriptor" and f["completo"]
+                and c.BAJO_NOTAS != "own" and not c.bajo_corregido(f["info"].get("analisis") or {})):
+            self.query_one("#bajo_notas", Select).value = "muscriptor"
 
     def action_cancelar(self):
         self.dismiss(None)
@@ -716,8 +725,11 @@ class Retocar(ModalScreen):
             if grado and grado != (f["info"].get("dd_grado") or "notes"):
                 cambios["dd"] = grado
             bajo = self.query_one("#bajo_notas", Select).value
-            if bajo and bajo != (f["info"].get("bajo_notas") or "own"):
+            if bajo and (bajo != (f["info"].get("bajo_notas") or "own") or cambios.get("guitarra") == "muscriptor"):
                 cambios["bajo"] = bajo
+                if (bajo == "muscriptor" and cambios.get("guitarra") == "muscriptor"
+                        and not c.bajo_corregido(f["info"].get("analisis") or {})):
+                    cambios["bajo"] = "with_guitar"      # if it hears no bass, the guitar is still added
             if f["info"].get("muertas_medidas") and cambios.get("bajo") != "muscriptor":
                 mu = self.query_one("#muertas", Select).value
                 if mu and mu != (f["info"].get("muertas") or "off"):
@@ -749,10 +761,10 @@ CAMPOS = [  # key, kind, choices, label (es, en)
       "Guitar (experimental): yes = madmom's accompaniment, about a minute more per song; muscriptor = transcribed by "
       "MuScriptor, about 15 minutes more per song")),
     ("bass_notes", "select", ["auto", "own", "with_guitar", "muscriptor"],
-     ("Notas del bajo (en pruebas): own = las de auto-cdlc; with_guitar = las de MuScriptor si la canción lleva su "
-      "guitarra; muscriptor = siempre, unos 15 minutos más por canción (auto = own por ahora)",
-      "Bass notes (being tested): own = auto-cdlc's; with_guitar = MuScriptor's if the song has its guitar; muscriptor "
-      "= always, about 15 minutes more per song (auto = own for now)")),
+     ("Notas del bajo (experimental): own = las de auto-cdlc; with_guitar = las de MuScriptor si la canción lleva su "
+      "guitarra; muscriptor = siempre, unos 15 minutos más por canción (auto = with_guitar)",
+      "Bass notes (experimental): own = auto-cdlc's; with_guitar = MuScriptor's if the song has its guitar; muscriptor "
+      "= always, about 15 minutes more per song (auto = with_guitar)")),
     ("reliability_mark", "bool", None, ("Marcar en el título del juego la fiabilidad media [?] o baja [??]",
                                         "Tag medium [?] or low [??] reliability in the game's title")),
     ("lyrics", "bool", None, ("Letra en pantalla", "On-screen lyrics")),
@@ -931,7 +943,7 @@ class AutoCdlc(App):
                                                  "Accompaniment: madmom's chords (about a minute more per song)"),
                                                "accompaniment")],
                                              id="t-guitarra", allow_blank=False, value="muscriptor")
-                                yield Label(T("Notas del bajo (en pruebas)", "Bass notes (being tested)"))
+                                yield Label(T("Notas del bajo (experimental)", "Bass notes (experimental)"))
                                 yield Select([(T("las de config.txt", "config.txt's"), ""),
                                               (T("las de auto-cdlc", "auto-cdlc's"), "own"),
                                               (T("las de MuScriptor (15 min más por canción si no lleva su guitarra)",
@@ -1196,8 +1208,8 @@ class AutoCdlc(App):
                              "[b]MuScriptor guitar[/b] (experimental, Rhythm path)") if g == "muscriptor"
                       else T("[b]Guitarra de prueba[/b] (G0)", "[b]Guitar test part[/b] (G0)")) + "\n\n"
         if f["info"].get("bajo_notas") == "muscriptor":       # roadmap J5c
-            texto += T("[b]Notas del bajo[/b]: las de MuScriptor (en pruebas; con e, Retocar, vuelves a las de auto-cdlc)",
-                       "[b]Bass notes[/b]: MuScriptor's (being tested; e, Retouch, goes back to auto-cdlc's)") + "\n\n"
+            texto += T("[b]Notas del bajo[/b]: las de MuScriptor (experimental; con e, Retocar, vuelves a las de auto-cdlc)",
+                       "[b]Bass notes[/b]: MuScriptor's (experimental; e, Retouch, goes back to auto-cdlc's)") + "\n\n"
         val = f["info"].get("valoracion")              # roadmap C2
         texto += (T("[b]Valoración[/b]: ", "[b]Rating[/b]: ") + escape(c.texto_valoracion(val, con_envio=True))
                   if val else T("[b]Valoración[/b]: [dim]sin valorar (pulsa p)[/dim]",

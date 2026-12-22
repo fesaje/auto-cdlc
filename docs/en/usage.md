@@ -105,7 +105,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Simplified second arrangement. Asked for each batch. |
 | `no_bass_version` | `yes` / `no` (`no`) | Also build a `.psarc` with the song without bass (see below). |
 | `guitar_accompaniment` | `yes` / `no` / `muscriptor` (`no`) | Experimental: a rhythm guitar part (chords of the mix, one strum per beat) in each song's `.psarc`, on the Rhythm path. Not a transcription of the song's guitar (see below). About a minute more per song. `muscriptor`: the guitar transcribed by MuScriptor instead (about 15 minutes more per song; see below). Also `--guitar accompaniment\|muscriptor\|no`. |
-| `bass_notes` | `auto` / `own` / `with_guitar` / `muscriptor` | Whose bass notes (being tested): auto-cdlc's (`own`), MuScriptor's on the songs with the MuScriptor guitar (`with_guitar`) or always (`muscriptor`, about 15 minutes more per song without that guitar). `auto` = the recommended one (`own` for now). See *MuScriptor's bass notes* |
+| `bass_notes` | `auto` / `own` / `with_guitar` / `muscriptor` | Whose bass notes (experimental): auto-cdlc's (`own`), MuScriptor's on the songs with the MuScriptor guitar (`with_guitar`) or always (`muscriptor`, about 15 minutes more per song without that guitar). `auto` = the recommended one (`with_guitar` since 1.0.3). See *MuScriptor's bass notes* |
 | `reliability_mark` | `yes` / `no` (`no`) | Tag in the game's title the songs whose tab may be unreliable: `Title [?]` (medium) or `Title [??]` (low); high reliability gets no tag. Their place in the game's alphabetical list doesn't change. Also `--reliability-mark yes\|no`, and per song with Retouch (see "The reliability traffic light"). |
 | `lyrics` | `yes` / `no` | On-screen lyrics from LRCLIB. |
 | `question_timeout` | seconds (60) | Time without an answer before starting with the defaults. |
@@ -530,16 +530,17 @@ strings by hand position, as the bass is.
 - In the game its tone is called **MuScriptor guitar (experimental)**. The report says how many chords and single
   notes it wrote. `--guitar no` removes it; `--guitar accompaniment` goes back to madmom's chords.
 
-### MuScriptor's bass notes (being tested)
+### MuScriptor's bass notes (experimental)
 
 MuScriptor hears every instrument of the mix, so its bass can take the place of auto-cdlc's in the tab. On the bench
 (official bass charts, 22-12-2026) that is clearly better: bass score 78 against 73, and 78 against 68 on the validation
-songs. It is worse on about one song in seven, and nobody has checked it in the game yet, so it is **off by default**.
+songs, though worse on about one song in seven. Since 1.0.3, **songs made with the MuScriptor guitar take its bass too**
+(no extra time: it is the same run); songs without that guitar keep auto-cdlc's bass unless you ask for MuScriptor's.
 
 - **On a song already processed**: `--regenerate "output\Artist - Title" --bass-notes muscriptor`, or **e** (Retouch) >
   **Bass notes**. Seconds if the song has the MuScriptor guitar; otherwise MuScriptor runs once (about 15 minutes, and it
   has to be set up: see above). `--regenerate all --bass-notes with_guitar` changes only the songs with that guitar.
-- **In a batch**: `bass_notes` in `config.txt` (or **Settings**), **Bass notes** in the Batch tab, or `--bass-notes`.
+- **In a batch**: by default it follows the guitar. To change that, `bass_notes` in `config.txt` (or **Settings**), **Bass notes** in the Batch tab, or `--bass-notes`.
 - **To go back**: `--bass-notes own` (or Retouch). auto-cdlc's notes are kept in the song's folder and come back exactly
   as they were.
 - Beats, bars, tuning, Tuning Pitch, pick and tone are still auto-cdlc's. If MuScriptor fails or hardly hears any bass, the

@@ -1014,14 +1014,28 @@ def prueba_bajo_muscriptor():
     an = leer()
     assert an["tab"] == an0["tab"] and an["correcciones"]["notas"] == {"3": {"borrar": True}}, an["correcciones"]
     assert lineas_xml(xml) == propio and lineas_xml(d / f"{NOMBRE}_bass2_RS2.xml") == simple
-    # the guitar brings the bass when bass_notes says so; not by default
+    # the guitar brings the bass unless bass_notes = own
     regenerar(d, correcciones={}); regenerar(d, guitarra="no")
-    regenerar(d, guitarra="muscriptor")
-    assert leer()["bajo_notas"] == "own"
     guardado = c.BAJO_NOTAS, c.GUITARRA_ACOMP
     try:
-        c.BAJO_NOTAS = "with_guitar"
+        c.BAJO_NOTAS = "own"
         regenerar(d, guitarra="muscriptor")
+        assert leer()["bajo_notas"] == "own"
+        c.BAJO_NOTAS = c.BAJO_NOTAS_POR_DEFECTO
+        assert c.BAJO_NOTAS == "with_guitar"
+        regenerar(d, guitarra="muscriptor")
+        assert leer()["bajo_notas"] == "muscriptor"
+        # MuScriptor hardly hears any bass: its guitar is added all the same and our bass stays
+        regenerar(d, bajo="own"); regenerar(d, guitarra="no")
+        an = leer(); an["bajo_otro"] = None; c.guardar_analisis(d, an)
+        musc([n for n in notas if n[3] != "electric_bass"])
+        for como in (None, "with_guitar"):
+            regenerar(d, guitarra="no")
+            hechos = regenerar(d, guitarra="muscriptor", bajo=como)
+            assert c.modo_guitarra(d, NOMBRE) == "muscriptor" and leer()["bajo_notas"] == "own", hechos
+            assert leer()["tab"] == an0["tab"] and any("auto-cdlc" in h for h in hechos), hechos
+        musc(notas)
+        regenerar(d, bajo="with_guitar")
         assert leer()["bajo_notas"] == "muscriptor"
         # the batch's step
         c.GUITARRA_ACOMP = "muscriptor"
