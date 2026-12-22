@@ -4209,6 +4209,9 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "f1":
         a.label = a.label or "f1"
         return cmd_muscriptor_f1(a)
+    if getattr(a, "stage", None) == "j5b":
+        a.label = a.label or "j5b"
+        return cmd_muscriptor_j5b(a)
     if getattr(a, "hybrid", False):
         a.label = a.label or "g4-hib"
         return cmd_muscriptor_hibrido(a)
@@ -5510,18 +5513,23 @@ def a_semicorchea(t, beats):
     return float(a + round((t - a) / (b - a) * 4) / 4 * (b - a))
 
 
+def una_a_la_vez(notas):
+    """One note at a time: of the notes starting within MUSC_JUNTAS_S, the lowest."""
+    grupos = []
+    for n in sorted(notas):
+        if grupos and n[0] - grupos[-1][0][0] <= MUSC_JUNTAS_S:
+            grupos[-1].append(n)
+        else:
+            grupos.append([n])
+    return [min(g, key=lambda x: x[2]) for g in grupos]
+
+
 def notas_bajo_j5(bajo, beats, rango, rejilla=True, una=False):
     """MuScriptor's bass notes as the bench reads ours ({'t', 'midi', 'techniques'}): on our grid (rejilla), in the official
     stretch (rango), one at a time (una: the lowest of those starting within MUSC_JUNTAS_S) if asked."""
     notas = sorted(bajo)
     if una:
-        grupos = []
-        for n in notas:
-            if grupos and n[0] - grupos[-1][0][0] <= MUSC_JUNTAS_S:
-                grupos[-1].append(n)
-            else:
-                grupos.append([n])
-        notas = [min(g, key=lambda x: x[2]) for g in grupos]
+        notas = una_a_la_vez(notas)
     out = []
     for t0, _, p, _ in notas:
         t = a_semicorchea(t0, beats) if rejilla else float(t0)
@@ -5813,6 +5821,313 @@ def cmd_muscriptor_f1(a):
     salida = ruta_resultado(a.label)
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps({"f1": out}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"-> {salida}")
+
+
+# ---- J5b (22-12-2026, "Roadmap J5b", after F1: J5 separates and is confirmed in validation; written before any data of
+# it). The vote "MuScriptor's bass as a third opinion", bench only: the MuScriptor caches the bench already has
+# (datos/guitar/muscriptor-<model>/<song>/mix.json) and the bass run 0.9.3-b2 (analisis.json, muertas.json). No audio is
+# processed and auto_cdlc.py doesn't change.
+#
+# How the notes are rewritten. For each song and variant, a copy of the song's folder (its small files; no audio, no
+# stems) gets another "tab" in analisis.json and goes through the program's own regenerar without building, so the XML,
+# its levels (DD) and Alt. Bass come out as the program writes them. The notes are fingered again with the program's
+# digitar, in the mode the run used, on the song's own tuning (the tuning is NOT chosen again: the pYIN pitches that
+# choose it aren't kept in the run); a pitch that doesn't fit that tuning moves an octave (ajustar_a_rango), as in the
+# program. The volume regenerar measures on the .ogg is left out (it doesn't reach the XML), so no audio is opened. A
+# note that goes leaves a hole: the note before it keeps its end. Techniques stay only on notes that keep their pitch,
+# string and fret, and so does the note after them.
+# Reference ("ours"): the same rewriting with the notes untouched, on the same songs. As a check, the run's own XML is
+# scored too: both must be the same, or it is said.
+#
+# MuScriptor's bass: only real bass instruments, by exact name (BAJOS_MUSC: acoustic_bass, electric_bass and contrabass,
+# the double bass; F1's "bass" in the name also took bassoon). On our grid as in J5: each onset to the nearest sixteenth.
+# The whole song is used, never cut to the official stretch (the program doesn't know it; medir cuts when scoring).
+# "Agreement", as in J5: a MuScriptor bass note on the grid within 50 ms of ours with the same sounding pitch (our cents
+# counted). "Unreliable pitch": the candidates of muertas.json that kept their slot (vivo), by their slot.
+#
+# Variants, from simplest to least simple:
+#   V1  our notes of unreliable pitch without agreement are dropped.
+#   V2  our notes of unreliable pitch without agreement take MuScriptor's pitch if it has a bass note within 50 ms (the
+#       nearest in time, then the lowest); with none, they are dropped.
+#   V3  as V2, on all our notes.
+#   V4  MuScriptor's bass instead of ours: on our grid, one note at a time (of those starting within MUSC_JUNTAS_S the
+#       lowest; two in one sixteenth, the longest, as cuantizar does; each ends where the next starts at the latest).
+#       Notes outside our grid (which ends with our last bar) are lost, and counted.
+#   A variant that would leave a song with fewer than J5B_MIN_NOTAS notes leaves it as ours (MuScriptor wrote no bass
+#   there), and it is counted. A song without the cache, or not in the run, is left out of everything, ours included.
+#
+# Gate (the committee's, 21-12-2026) on the bass score of 'evaluate' (medir), mean over the songs, against ours:
+#   development: +1.0 point or more; validation: not lower.
+# Winner: chosen in development only, among the variants that pass there: the highest score; of those less than 0.5
+# points below it, the simplest. Validation then confirms that winner or not (rule 6): if it falls there nothing goes in,
+# and no other variant is picked by looking at validation. The other variants' validation totals are data.
+# Shown too, not deciding: notes F, onsets F, string/fret and repeat; song by song in development only.
+# A winner that is confirmed -> propose (not build) how it would go into the program. No winner -> J5 closes with the
+# data; next, F2/F3.
+BAJOS_MUSC = ("acoustic_bass", "electric_bass", "contrabass")
+J5B_VARIANTES = ("V1", "V2", "V3", "V4")
+J5B_NOMBRES = {"ours": "our bass, rewritten the same way", "V1": "unreliable without agreement: dropped",
+               "V2": "unreliable: MuScriptor's pitch or dropped", "V3": "all: MuScriptor's pitch or dropped",
+               "V4": "MuScriptor's bass instead of ours"}
+J5B_PUERTA = {"dev": 1.0, "validation": 0.0}
+J5B_EMPATE = 0.5
+J5B_MIN_NOTAS = 8
+J5B_COLUMNAS = ("score", "notes_f", "onsets_f", "string_fret", "repeated_recall")
+
+
+def bajo_de_verdad(notas):
+    """MuScriptor's notes of real bass instruments (BAJOS_MUSC), by the exact name (spaces and capitals don't count)."""
+    return [n for n in notas if re.sub(r"[^a-z0-9]+", "_", str(n[3]).lower()).strip("_") in BAJOS_MUSC]
+
+
+def variante_j5b(v, tab, fiables_no, musc, tiempos, cents):
+    """[start slot, end slot, MIDI] of our tab under V1, V2 or V3 (any other v: untouched), and what changed. fiables_no:
+    slots of our notes of unreliable pitch; musc: MuScriptor's bass on our grid ({'t', 'midi'}); tiempos: the song time
+    of each of our notes."""
+    cuenta = {"dropped": 0, "repitched": 0}
+    nuestras = [{"t": t, "midi": n[2]} for t, n in zip(tiempos, tab)]
+    acuerdo = acuerdo_j5(nuestras, musc, cents)
+    q = []
+    for n, e, ok in zip(tab, nuestras, acuerdo):
+        s0, s1, p = int(n[0]), int(n[1]), int(n[2])
+        if v in ("V1", "V2", "V3") and not ok and (v == "V3" or s0 in fiables_no):
+            cerca = [] if v == "V1" else [m for m in musc if abs(m["t"] - e["t"]) <= TOL_NOTA + 1e-9]
+            if not cerca:
+                cuenta["dropped"] += 1
+                continue
+            m = min(cerca, key=lambda x: (round(abs(x["t"] - e["t"]), 3), x["midi"]))
+            p = int(np.floor(m["midi"] - cents / 100.0 + 0.5))
+            cuenta["repitched"] += 1
+        q.append([s0, s1, p])
+    return q, cuenta
+
+
+def bajo_en_slots(c, bajo, rejilla, cents):
+    """V4: MuScriptor's bass as our quantized line [start slot, end slot, MIDI], one note at a time, on the grid (beats in
+    song time, the count-in bar's 4 first), and how many notes fell outside it."""
+    n_slots = 4 * (len(rejilla) - 1 - 4)
+    slot = lambda t: int(np.floor(4 * c.posicion_en_grid(rejilla, t) - 16 + 0.5))
+    q, fuera = {}, 0
+    for t0, t1, p, _ in una_a_la_vez(bajo):
+        s0 = slot(t0)
+        s1 = min(max(s0 + 1, slot(t1)), n_slots)
+        if not 0 <= s0 < n_slots:
+            fuera += 1
+        elif s0 not in q or s1 - s0 > q[s0][1] - q[s0][0]:
+            q[s0] = [s0, s1, int(np.floor(p - cents / 100.0 + 0.5))]
+    q = [q[s] for s in sorted(q)]
+    for x, y in zip(q, q[1:]):
+        x[1] = min(x[1], y[0])
+    return q, fuera
+
+
+def reescribir_bajo(c, carpeta, destino, q):
+    """A copy of a processed song's folder (destino, without its audio) with these bass notes ([start slot, end slot,
+    MIDI]), fingered and written by the program (see above). Returns (its bass XML, notes moved an octave, whether the
+    tab is the one the song had)."""
+    carpeta, destino = Path(carpeta), Path(destino)
+    destino.mkdir(parents=True)
+    for f in carpeta.iterdir():
+        if f.is_file() and f.suffix.lower() in (".rs2dlc", ".json", ".xml", ".png", ".jpg", ".jpeg") \
+                and "_nobass" not in f.name and "_guitar_" not in f.name:
+            shutil.copy(f, destino / f.name)
+    proyecto, xml, diag = carpeta_cancion(destino)
+    for f in (f"{proyecto.stem}.ogg", f"{proyecto.stem}_preview.ogg"):
+        (destino / f).touch()                    # the project's checks only ask whether they are there
+    an = json.loads((destino / "analisis.json").read_text(encoding="utf-8"))
+    qa, movidas = c.ajustar_a_rango(q, an["cuerdas"])
+    modo = (diag.get("afinacion") or {}).get("digitacion") or "classic"
+    tab = [[int(x) for x in n] for n in c.digitar(qa, list(reversed(an["cuerdas"])), modo)[0]]
+    antes = [[int(x) for x in n] for n in an["tab"]]
+    sigue = {n[0]: n[2:] for n in antes}
+    igual = {n[0]: sigue.get(n[0]) == n[2:] for n in tab}
+    limpias = {str(n[0]) for i, n in enumerate(tab)
+               if igual[n[0]] and (i + 1 == len(tab) or igual[tab[i + 1][0]])}
+    an["tab"] = tab
+    for k in ("tecnicas", "micro"):
+        if an.get(k):
+            an[k] = {s: x for s, x in an[k].items() if s in limpias}
+    (destino / "analisis.json").write_text(json.dumps(an, ensure_ascii=False), encoding="utf-8")
+    volumen, c.volumen_rocksmith = c.volumen_rocksmith, lambda ruta: 0.0
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, error, _ = c.regenerar(destino, compilar=False, correcciones={}, cents=float(an.get("cents") or 0))
+    finally:
+        c.volumen_rocksmith = volumen
+    if error:
+        raise RuntimeError(error)
+    return xml, movidas, tab == antes
+
+
+def medir_xml_bajo(ref, xml, pad, diag):
+    """medir's columns of a bass XML against its reference, as evaluate scores it."""
+    notas, compases, _ = leer_xml(xml, pad)
+    offsets, cents = afinacion_xml(xml)
+    return medir(ref, notas, compases[1:], diag, cents_de_referencia(ref), cents, offsets)
+
+
+def elegir_j5b(totales):
+    """(variants that pass the development gate, winner or None) from {variant: total}, ours included."""
+    d = {v: totales[v]["score"] - totales["ours"]["score"] for v in J5B_VARIANTES}
+    pasan = [v for v in J5B_VARIANTES if d[v] >= J5B_PUERTA["dev"] - 1e-9]
+    if not pasan:
+        return [], None
+    mejor = max(d[v] for v in pasan)
+    return pasan, next(v for v in pasan if d[v] == mejor or mejor - d[v] < J5B_EMPATE - 1e-9)
+
+
+def cmd_muscriptor_j5b(a):
+    """J5b: the vote "MuScriptor's bass as a third opinion", V1 to V4, from the caches (see above BAJOS_MUSC)."""
+    import tempfile
+    c = auto_cdlc()
+    run = Path(a.run) if Path(a.run).is_dir() else DATOS / "outputs" / a.run
+    if not run.is_dir():
+        raise SystemExit(f"No bench run {a.run} (datos/outputs/<run>): it gives our bass notes and grid.")
+    musc_dir = DATOS / "guitar" / f"muscriptor-{a.model}"
+    refs = sorted(dir_refs().glob("*.json"))
+    ver = CONJUNTO == "dev" or VER_VALIDACION
+    print(f"J5b (MuScriptor's bass as a third opinion): MuScriptor {a.model} caches ({musc_dir}), bass run {run}, "
+          f"{len(refs)} songs in the set; caches only (no audio is opened)", flush=True)
+    todas = ("ours",) + J5B_VARIANTES
+    filas = {v: [] for v in ("run",) + todas}
+    cuentas = {v: {"notes": 0, "dropped": 0, "repitched": 0, "octave_moved": 0, "outside_grid": 0, "as_ours": 0}
+               for v in todas}
+    fuera = {"no MuScriptor cache": 0, "not in the run": 0, "no official bass notes": 0, "error": 0}
+    instrumentos, errores, distintas, sin_muertas, no_fiables = {}, [], 0, 0, 0
+    for r in refs:
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        cache = musc_dir / nombre_archivo(ref["song"]) / "mix.json"
+        carpeta = buscar_carpeta(ref, run)
+        motivo = ("no MuScriptor cache" if not cache.exists() else
+                  "not in the run" if carpeta is None or not (carpeta / "analisis.json").exists() else
+                  "no official bass notes" if not ref.get("notes") else None)
+        if motivo:
+            fuera[motivo] += 1
+            print(f"  skipped {ref['song']}: {motivo}", flush=True)
+            continue
+        try:
+            _, xml, diag = carpeta_cancion(carpeta)
+            pad = silencio_inicial(carpeta, diag)
+            an = json.loads((carpeta / "analisis.json").read_text(encoding="utf-8"))
+            cents = float(an.get("cents") or 0)
+            rejilla = np.array(an["completo"], float) - pad
+            notas_m = notas_muscriptor(None, cache, a.model)
+            bajo = bajo_de_verdad(notas_m)
+            musc = [{"t": a_semicorchea(n[0], list(rejilla)), "midi": int(n[2])} for n in bajo]
+            tiempos = [c.tiempo_de_slot(rejilla, n[0]) for n in an["tab"]]
+            hay_muertas = (carpeta / "muertas.json").exists()
+            cands = (json.loads((carpeta / "muertas.json").read_text(encoding="utf-8")).get("candidatas") or []
+                     if hay_muertas else [])
+            fiables_no = {int(x["slot"]) for x in cands if x.get("slot") is not None and x.get("vivo", True)}
+            medidas, cts = {"run": medir_xml_bajo(ref, xml, pad, diag)}, {}
+            nuestro = [[int(n[0]), int(n[1]), int(n[2])] for n in an["tab"]]
+            with tempfile.TemporaryDirectory(prefix="auto-cdlc-j5b-", ignore_cleanup_errors=True) as tmp:
+                for v in todas:
+                    if v == "V4":
+                        q, n_fuera = bajo_en_slots(c, bajo, rejilla, cents)
+                        ct = {"outside_grid": n_fuera}
+                    else:
+                        q, ct = variante_j5b(v, an["tab"], fiables_no, musc, tiempos, cents)
+                    if v != "ours" and len(q) < J5B_MIN_NOTAS:
+                        q, ct = nuestro, {"as_ours": 1}
+                    x, movidas, misma = reescribir_bajo(c, carpeta, Path(tmp) / v / carpeta.name, q)
+                    if v == "ours":
+                        igual = misma
+                    medidas[v] = medir_xml_bajo(ref, x, pad, diag)
+                    cts[v] = {**ct, "notes": len(q), "octave_moved": movidas}
+        except Exception as ex:                   # the song is left out of every line, ours included
+            fuera["error"] += 1
+            errores.append(f"{type(ex).__name__}: {ex}"[:200])
+            print(f"  skipped {ref['song']}: {errores[-1]}", flush=True)
+            continue
+        distintas += not igual or medidas["ours"]["score"] != medidas["run"]["score"]
+        sin_muertas += not hay_muertas
+        no_fiables += sum(1 for n in an["tab"] if int(n[0]) in fiables_no)
+        for n in notas_m:
+            if "bass" in str(n[3]).lower():
+                instrumentos[n[3]] = instrumentos.get(n[3], 0) + 1
+        for v, m in medidas.items():
+            filas[v].append({"song": ref["song"], **{k: m[k] for k in J5B_COLUMNAS}, "bars_f": m["bars_f"],
+                             "ref_notes": m["ref_notes"], "est_notes": m["est_notes"], **cts.get(v, {})})
+        for v in todas:
+            for k, n in cts[v].items():
+                cuentas[v][k] += n
+    n = len(filas["ours"])
+    print("Left out: " + (", ".join(f"{k} {x}" for k, x in fuera.items() if x) or "none")
+          + (f" ({' | '.join(sorted(set(errores)))})" if errores and ver else ""))
+    if not n:
+        raise SystemExit("No song has both a MuScriptor cache and the bass run: run 'muscriptor' (muscriptor.bat) first.")
+
+    def total(fs):
+        t = {"songs": len(fs)}
+        for k in J5B_COLUMNAS:
+            xs = [f[k] for f in fs if f[k] is not None]
+            t[k] = round(float(np.mean(xs)), 4) if xs else None
+        return t
+    tot = {v: total(fs) for v, fs in filas.items()}
+    usados = {k: x for k, x in instrumentos.items() if bajo_de_verdad([(0, 0, 0, k)])}
+    otros = {k: x for k, x in instrumentos.items() if k not in usados}
+    lista = lambda d: ", ".join(f"{k} {x}" for k, x in sorted(d.items())) or "none"
+    print(f"MuScriptor bass instruments: {lista(usados)} (left out by the filter: {lista(otros)})")
+    print(f"Our notes: {cuentas['ours']['notes']}, of unreliable pitch {no_fiables}"
+          + (f"; {sin_muertas} songs without muertas.json (V1 and V2 can't change them)" if sin_muertas else ""))
+    print(f"Check: the run as it came out {tot['run']['score']:.2f}, ours rewritten {tot['ours']['score']:.2f}"
+          + ("; the same tab and score in every song" if not distintas else
+             f"; {distintas} songs don't come out the same (the variants are compared with ours rewritten)"))
+    if ver:
+        print("\nBass score by song (change against ours)")
+        print(f"{'song':44} {'ours':>6} " + " ".join(f"{v:>14}" for v in J5B_VARIANTES)
+              + "   notes F: ours " + " ".join(f"{v:>5}" for v in J5B_VARIANTES))
+        for i, f in enumerate(filas["ours"]):
+            print(f"{f['song'][:44]:44} {f['score']:6.1f} "
+                  + " ".join(f"{filas[v][i]['score']:6.1f} ({filas[v][i]['score'] - f['score']:+5.1f})"
+                             for v in J5B_VARIANTES)
+                  + f"            {f['notes_f']:.3f} " + " ".join(f"{filas[v][i]['notes_f']:.3f}" for v in J5B_VARIANTES))
+    r3 = lambda x: "    -" if x is None else f"{x:.3f}"
+    print(f"\nTotals, mean of {n} songs\n{'variant':47} {'score':>6} {'change':>7} {'notes':>6} {'onset':>6} {'str/fr':>6} "
+          f"{'repeat':>6} {'up/down':>8}  notes written, dropped, pitch taken, octave moved")
+    for v in todas:
+        t, ct = tot[v], cuentas[v]
+        dif = [x["score"] - y["score"] for x, y in zip(filas[v], filas["ours"])]
+        t["change"] = round(t["score"] - tot["ours"]["score"], 4)
+        t["up"], t["down"] = sum(x > 1e-9 for x in dif), sum(x < -1e-9 for x in dif)
+        t.update(ct)
+        print(f"{(v + '  ' + J5B_NOMBRES[v])[:47]:47} {t['score']:6.2f} {t['change']:+7.2f} {r3(t['notes_f']):>6} "
+              f"{r3(t['onsets_f']):>6} {r3(t['string_fret']):>6} {r3(t['repeated_recall']):>6} "
+              f"{str(t['up']) + '/' + str(t['down']):>8}  {ct['notes']}, {ct['dropped']}, {ct['repitched']}, "
+              f"{ct['octave_moved']}"
+              + (f"; {ct['outside_grid']} outside our grid" if ct["outside_grid"] else "")
+              + (f"; {ct['as_ours']} songs left as ours" if ct["as_ours"] else ""))
+    out = {"run": run.name, "model": a.model, "left_out": fuera, "instruments": instrumentos, "not_the_same": distintas,
+           "unreliable": no_fiables, "totals": tot, "per_song": filas}
+    print("\n" + "-" * 100)
+    if CONJUNTO == "dev":
+        pasan, gana = elegir_j5b(tot)
+        out["passes"], out["winner"] = pasan, gana
+        print(f"Gate, development: +{J5B_PUERTA['dev']:.1f} score points. Pass: {', '.join(pasan) or 'none'}")
+        print("WINNER (development): " + (f"{gana}, {J5B_NOMBRES[gana]} ({tot[gana]['change']:+.2f}; the highest score, "
+              f"or the simplest less than {J5B_EMPATE} below it). Validation has to confirm it" if gana else
+              "none -> J5 closes with this data; next, F2/F3"))
+    else:
+        try:
+            dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["j5b"]
+        except Exception:
+            dev = None
+        if dev is None or (dev.get("run"), dev.get("model")) != (run.name, a.model):
+            print("No development result of J5b for this run and model yet: run it with --set dev first. Nothing decided.")
+        elif not dev.get("winner"):
+            print("Development has no winner: nothing to confirm -> J5 closes with this data; next, F2/F3")
+        else:
+            gana = dev["winner"]
+            bien = tot[gana]["score"] - tot["ours"]["score"] >= J5B_PUERTA["validation"] - 1e-9
+            out["winner"], out["confirmed"] = gana, bien
+            print(f"Gate, validation: not lower than ours. Development's winner {gana}: {tot[gana]['change']:+.2f} -> "
+                  + ("CONFIRMED: propose (not build) how it goes into the program" if bien else
+                     "NOT confirmed: nothing goes in, J5 closes with this data; next, F2/F3"))
+    salida = ruta_resultado(a.label)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({"j5b": out}, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"-> {salida}")
 
 
@@ -6384,17 +6699,18 @@ def main():
     s.add_argument("--baseline", default="g4-e1", help="the 'chords' result to compare with (default: g4-e1)")
     s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
     s.add_argument("--label", help="name of the result (default: muscriptor-<model>; with --hybrid, g4-hib; with "
-                   "--stage 2c, g4-2c; i8, g4-i8; f1, f1)")
+                   "--stage 2c, g4-2c; i8, g4-i8; f1, f1; j5b, j5b)")
     s.add_argument("--hybrid", action="store_true", help="G4 stage 2b: no MuScriptor run; the diagnostic of its ch_compat "
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
-    s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8 or f1: the bench run whose grid 'chords' "
+    s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "f1"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "f1", "j5b"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). f1: roadmap F1, the "
                    "diagnostics J5 (MuScriptor's bass as a third opinion, on --run) and J6 (lead or rhythm guitar), "
-                   "caches only (label f1)")
+                   "caches only (label f1). j5b: roadmap J5b, our bass notes rewritten with MuScriptor's bass as a third "
+                   "opinion (V1 to V4) and scored, caches only (label j5b)")
     s.add_argument("--tables", action="store_true", help="with --stage 2c or i8: also the per-song tables of MuScriptor "
                    "and madmom as they are")
     s = sub.add_parser("basicpitch", help="B5 (phase B1): rule 5's diagnostic of Basic Pitch on the bass stems a run kept: "

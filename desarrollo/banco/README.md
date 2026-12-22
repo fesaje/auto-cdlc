@@ -316,6 +316,24 @@ leave-one-out)? If it separates, two guitar arrangements are proposed; if not, J
 (rule 6) and must go the same way. JSON `f1` in `datos/results/f1.json`. Everything written above `F1_AUC` in `banco.py`.
 Nothing changes in the program.
 
+**J5b, MuScriptor's bass as a third opinion (roadmap J5b, 22-12-2026; written before the data; CPU, caches only).**
+`muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutes; leaves `j5b-dev.txt` and `j5b-val.txt`)
+rewrites our bass notes with MuScriptor's and scores the result like `evaluate`. Each variant changes the notes in a
+temporary copy of the song's folder; the program's own code fingers them again (on the tuning the song already had) and
+writes the XML and its levels, as `--regenerate` does. No audio is opened, the run isn't touched, and the reference is our
+bass rewritten the same way with its notes untouched (which must score as the run did; it says so if not). "Agreement":
+a MuScriptor bass note on our grid within 50 ms with the same pitch. Only `acoustic_bass`, `electric_bass` and
+`contrabass` count as bass (not `bassoon`).
+- **V1**: our notes of unreliable pitch (candidates of `muertas.json`) without agreement are dropped.
+- **V2**: those notes take MuScriptor's pitch if it has a note within 50 ms; with none, they are dropped.
+- **V3**: as V2, on all our notes.
+- **V4**: MuScriptor's bass instead of ours, on our grid, one note at a time.
+
+Gate: +1 bass score point or more in development and not lower in validation. The winner is chosen in development only
+(the highest score; of those less than 0.5 below it, the simplest) and validation confirms that one or nothing goes in.
+Notes F, string/fret and repeat are shown too; song by song in development only (rule 6). JSON `j5b` in
+`datos/results/j5b.json`. Everything written above `BAJOS_MUSC` in `banco.py`. Nothing changes in the program.
+
 **Phase E1 (roadmap G5, 18-12-2026; rules, gate and winner written before the data, above `G1_PARAMS` in
 `auto_cdlc.py`; all off in the program).** Strong beats: the first beat of each bar and, in bars of an even number of 4
 or more beats, the middle one; a half bar is a strong beat and the beats up to the next one.
@@ -677,6 +695,24 @@ etiqueta Lead o Rhythm según con cuál coincide (±50 ms, mismo tono); ¿el ins
 de la proporción de Lead de su instrumento en las demás canciones, dejando fuera la propia)? Si separa, se proponen dos
 arreglos de guitarra; si no, se cierran J6 y G2. Validación solo en totales (regla 6), y tiene que ir en el mismo sentido.
 JSON `f1` en `datos/results/f1.json`. Todo escrito encima de `F1_AUC` en `banco.py`. No cambia nada en el programa.
+
+**J5b, el bajo de MuScriptor como tercera opinión (roadmap J5b, 22-12-2026; escrito antes de los datos; CPU, solo
+cachés).** `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutos; deja `j5b-dev.txt` y `j5b-val.txt`)
+reescribe nuestras notas de bajo con las de MuScriptor y puntúa el resultado como `evaluate`. Cada variante cambia las
+notas en una copia temporal de la carpeta de la canción; el propio código del programa las vuelve a digitar (en la
+afinación que ya tenía la canción) y escribe el XML y sus niveles, como `--regenerate`. No se abre ningún audio, la medida
+no se toca, y la referencia es nuestro bajo reescrito igual sin cambiar sus notas (tiene que puntuar como la medida; si
+no, lo dice). «Acuerdo»: una nota de bajo de MuScriptor en nuestra rejilla a ±50 ms con el mismo tono. Solo cuentan como
+bajo `acoustic_bass`, `electric_bass` y `contrabass` (no `bassoon`, el fagot).
+- **V1**: se quitan nuestras notas de tono poco fiable (candidatas de `muertas.json`) sin acuerdo.
+- **V2**: esas notas toman el tono de MuScriptor si tiene una nota a ±50 ms; si no, se quitan.
+- **V3**: como V2, en todas nuestras notas.
+- **V4**: el bajo de MuScriptor en lugar del nuestro, en nuestra rejilla, una nota a la vez.
+
+Puerta: +1 punto de score del bajo o más en desarrollo y que no baje en validación. La ganadora se elige solo en
+desarrollo (la de más score; entre las que quedan a menos de 0,5 de ella, la más simple) y validación confirma esa o no
+entra ninguna. También se enseñan F de notas, cuerda/traste y repeat; por canción solo en desarrollo (regla 6). JSON
+`j5b` en `datos/results/j5b.json`. Todo escrito encima de `BAJOS_MUSC` en `banco.py`. No cambia nada en el programa.
 
 **Fase E1 (roadmap G5, 18-12-2026; reglas, puerta y ganadora escritas antes de los datos, encima de `G1_PARAMS` en
 `auto_cdlc.py`; todo apagado en el programa).** Tiempos fuertes: el primero de cada compás y, en compases de un número par

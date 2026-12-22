@@ -7,6 +7,13 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **Sin publicar** (roadmap J5b, 22-12-2026).
+  - Banco (solo desarrollo): `muscriptor --stage j5b` (`muscriptor_j5b.bat`, minutos, con las cachés de MuScriptor ya
+    guardadas; no abre audio) prueba el bajo de MuScriptor como tercera opinión sobre nuestras notas, en cuatro variantes
+    (quitar o corregir las notas en las que no está de acuerdo, o usar su bajo en lugar del nuestro), escritas con la
+    digitación y el XML del propio programa y puntuadas frente al bajo oficial, con la puerta y la regla de la ganadora
+    escritas antes de los datos. No cambia nada en el programa.
+
 - **1.0.2** (mantenimiento y roadmap F1, 21 y 22-12-2026).
   - Configurar MuScriptor: ahora se entra en Hugging Face con el navegador, sin crear ni pegar ningún token. En
     Windows, la ventana de entrada de la 1.0.1 escondía todo lo que escribía la herramienta de Hugging Face (un `>` sin

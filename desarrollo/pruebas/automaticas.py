@@ -822,6 +822,117 @@ def prueba_f1_muscriptor():
         shutil.rmtree(datos, ignore_errors=True)
 
 
+def prueba_j5b_muscriptor():
+    """J5b (bench): the variants V1 to V4 as written above BAJOS_MUSC in banco.py. Cases made by hand (only real basses,
+    what each variant drops or takes, our cents, V4's line, the winner's rule), then 'muscriptor --stage j5b' end to end on
+    a bench made here from the fixture: the official bass differs from ours in half of the notes of unreliable pitch and
+    in one of every five others, and MuScriptor plays the official one (with a bassoon that must not count), so V1 < V2 <
+    V3 = 100 and V3 wins the tie with V4. Validation confirms it, and stops confirming it when MuScriptor plays something
+    else there. No audio is opened, the run isn't touched and validation songs aren't named."""
+    import argparse
+    import numpy as np
+    import soundfile as sf
+    nombres = ["electric_bass", "Acoustic Bass", "contrabass", "bassoon", "clean_electric_guitar"]
+    assert [n[3] for n in b.bajo_de_verdad([(0, 1, 40, x) for x in nombres])] == nombres[:3]
+    tab = [[0, 2, 40, 3, 7], [4, 6, 41, 3, 8], [8, 10, 42, 3, 9], [12, 14, 43, 3, 10]]
+    t = [0.0, 1.0, 2.0, 3.0]
+    musc = [{"t": 0.0, "midi": 40}, {"t": 1.02, "midi": 45}, {"t": 1.03, "midi": 33}, {"t": 3.0, "midi": 50}]
+    v = lambda x, cents=0.0: ([n[2] for n in b.variante_j5b(x, tab, {0, 4, 8}, musc, t, cents)[0]],
+                              *b.variante_j5b(x, tab, {0, 4, 8}, musc, t, cents)[1].values())
+    assert v("ours") == ([40, 41, 42, 43], 0, 0)
+    assert v("V1") == ([40, 43], 2, 0) and v("V2") == ([40, 45, 43], 1, 1) and v("V3") == ([40, 45, 50], 1, 2)
+    assert v("V3", -100.0) == ([41, 46, 51], 1, 3)          # our notes sound a semitone below what is written
+    rejilla = np.arange(-4.0, 9.0)                            # the count-in bar and 8 beats of 1 s
+    bajo = [(0.01, 0.9, 45, "electric_bass"), (0.03, 0.5, 33, "electric_bass"), (1.0, 1.1, 40, "electric_bass"),
+            (1.06, 3.0, 41, "electric_bass"), (2.0, 2.0, 43, "electric_bass"), (9.0, 9.5, 40, "electric_bass"),
+            (-1.0, 0.0, 40, "electric_bass")]
+    assert b.bajo_en_slots(c, bajo, rejilla, 0.0) == ([[0, 2, 33], [4, 8, 41], [8, 9, 43]], 2)
+    tot = lambda **k: {"ours": {"score": 70.0}, **{x: {"score": 70.0 + d} for x, d in k.items()}}
+    assert b.elegir_j5b(tot(V1=0.9, V2=-1, V3=0.2, V4=0.99)) == ([], None)
+    assert b.elegir_j5b(tot(V1=1.0, V2=1.6, V3=2.0, V4=2.4)) == (["V1", "V2", "V3", "V4"], "V3")
+    assert b.elegir_j5b(tot(V1=0.9, V2=1.0, V3=1.0, V4=1.3))[1] == "V2"
+
+    datos = Path(tempfile.mkdtemp(prefix="auto-cdlc-j5b-prueba-"))
+    guardado, leer_audio, volumen = b.DATOS, sf.read, c.volumen_rocksmith
+
+    def sin_audio(*x, **k):
+        raise AssertionError("J5b opened an audio file")
+    try:
+        b.DATOS, sf.read = datos, sin_audio
+        _, x, diag = b.carpeta_cancion(FIXTURE)
+        an = json.loads((FIXTURE / "analisis.json").read_text(encoding="utf-8"))
+        pad = an["pad"]
+        _, compases, _ = b.leer_xml(x, pad)
+        rejilla = np.array(an["completo"]) - pad
+        malos = {k["slot"] for k in json.loads((FIXTURE / "muertas.json").read_text(encoding="utf-8"))["candidatas"]
+                 if k["vivo"]}
+        q, i, j = [], 0, 0
+        for s0, s1, p, *_ in an["tab"]:
+            if s0 in malos:
+                i += 1; p += 2 * (i % 2)
+            else:
+                j += 1; p += 3 * (j % 5 == 0)
+            q.append([s0, s1, p])
+        dedos = c.digitar(q, list(reversed(an["cuerdas"])), "hand")[0]
+        oficial = [{"t": round(c.tiempo_de_slot(rejilla, s0), 4), "midi": p, "string": 4 - cu, "fret": f,
+                    "techniques": []} for s0, _, p, cu, f in dedos]
+
+        def cache(nombre, sube=0):
+            ev = []
+            for n in oficial:
+                for inst, p in (("electric_bass", n["midi"] + sube), ("bassoon", n["midi"] + 1)):
+                    ev += [{"type": "start", "index": len(ev), "start_time": n["t"] + 0.01, "pitch": p, "instrument": inst},
+                           {"type": "end", "start_event_index": len(ev), "end_time": n["t"] + 0.1}]
+            f = datos / "guitar" / "muscriptor-small" / nombre / "mix.json"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps(ev), encoding="utf-8")
+        for raiz, nombre in ((datos, "Band - Song 0"), (datos, "Band - Song 1"), (datos, "Band - No cache"),
+                             (datos / "validation", "Group - Hidden")):
+            shutil.copytree(FIXTURE, datos / "outputs" / "run1" / nombre)
+            (raiz / "references").mkdir(parents=True, exist_ok=True)
+            (raiz / "references" / f"{nombre}.json").write_text(json.dumps(
+                {"song": nombre, "folder": nombre, "dlc_key": nombre, "cents": 0.0, "notes": oficial, "bars": compases,
+                 "tuning": [0, 0, 0, 0]}), encoding="utf-8")
+            if nombre != "Band - No cache":
+                cache(nombre)
+        foto = lambda: {str(f): f.read_bytes() for f in (datos / "outputs").rglob("*") if f.is_file()}
+        antes = foto()
+
+        def pasar(conjunto):
+            a = argparse.Namespace(run="run1", model="small", label=None, stage="j5b", set=conjunto,
+                                   show_validation=False, hybrid=False, source="mix", baseline="g4-e1", ref=None,
+                                   tables=False)
+            texto = io.StringIO()
+            with contextlib.redirect_stdout(texto):
+                b.por_conjuntos(b.cmd_muscriptor)(a)
+            f = datos / "results" / ("j5b.json" if conjunto == "dev" else "j5b-validation.json")
+            return (json.loads(f.read_text(encoding="utf-8"))["j5b"] if f.exists() else None), texto.getvalue()
+        r, _ = pasar("validation")
+        assert "winner" not in r                                # development first: nothing decided
+        r, texto = pasar("dev")
+        s = {k: x["score"] for k, x in r["totals"].items()}
+        assert r["left_out"]["no MuScriptor cache"] == 1 and r["totals"]["ours"]["songs"] == 2, r["left_out"]
+        assert r["not_the_same"] == 0 and s["run"] == s["ours"], texto       # the rewriting gives the run back
+        assert s["ours"] < s["V1"] < s["V2"] < s["V3"] == s["V4"] == 100.0, s
+        assert r["totals"]["V3"]["notes_f"] == r["totals"]["V3"]["string_fret"] == 1.0, r["totals"]["V3"]
+        assert r["totals"]["V1"]["dropped"] == r["totals"]["V2"]["repitched"] == 2 * ((i + 1) // 2), r["totals"]
+        assert r["winner"] == "V3" and "WINNER (development): V3" in texto, texto
+        assert "bassoon" in texto.split("left out by the filter:")[1].splitlines()[0], texto
+        r, texto = pasar("validation")
+        assert r["confirmed"] is True and "V3: +" in texto and "CONFIRMED" in texto, texto
+        assert "Hidden" not in texto and "per_song" not in r and "Hidden" not in json.dumps(r), r
+        cache("Group - Hidden", sube=5)
+        r, texto = pasar("validation")
+        assert r["confirmed"] is False and "NOT confirmed" in texto, texto
+        (datos / "guitar" / "muscriptor-small" / "Group - Hidden" / "mix.json").write_text("[]", encoding="utf-8")
+        r, texto = pasar("validation")                          # no bass from MuScriptor: V3 and V4 leave the song as ours
+        assert r["totals"]["V4"]["as_ours"] == 1 and r["totals"]["V4"]["change"] == 0.0, texto
+        assert foto() == antes and c.volumen_rocksmith is volumen
+    finally:
+        b.DATOS, sf.read = guardado, leer_audio
+        shutil.rmtree(datos, ignore_errors=True)
+
+
 def prueba_guitarra_muscriptor():
     """G4, I8: the guitar from MuScriptor (--guitar muscriptor) on the fixture, from a hand-made muscriptor.json (so
     MuScriptor doesn't run): its chord runs become hand shapes that read as the chords asked for (an 'other' chord keeps
