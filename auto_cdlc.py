@@ -9171,7 +9171,7 @@ def main():
             if not a.entradas:
                 sys.exit(0)
         simple = "igual" if a.simple is None else {"no": None, "bar": 0, "half": 1, "beat": 2, "eighth": 3}[a.simple]
-        mal = 0
+        mal = iguales = viejas = 0
         for e in a.entradas:
             log(f"{Path(e).name}:")
             try:
@@ -9182,11 +9182,17 @@ def main():
                 log("  " + "; ".join(cambios))
             for r in rutas:
                 log(f"  -> {r}")
+            if not error and not rutas and cambios in ([texto_sin_cambios()], [texto_sin_cambios(vieja=True)]):
+                iguales += 1
+                viejas += cambios == [texto_sin_cambios(vieja=True)]
             if error and (COMPILAR or not cambios):
                 mal += 1; log(f"  ERROR: {error}")
         if len(a.entradas) > 1:
-            log(T(f"Regeneradas: {len(a.entradas) - mal} bien, {mal} con error.",
-                  f"Regenerated: {len(a.entradas) - mal} fine, {mal} with errors."))
+            bien = len(a.entradas) - mal - iguales
+            log(T(f"Regeneradas: {bien} bien, {mal} con error.", f"Regenerated: {bien} fine, {mal} with errors.")
+                + (T(f" Sin cambios: {iguales}", f" No changes: {iguales}")
+                   + (T(f" ({viejas} de ellas, procesadas antes de la 0.5.1)", f" ({viejas} of them processed before 0.5.1)")
+                      if viejas else "") + "." if iguales else ""))
         sys.exit(1 if mal else 0)
     espera = 60
     try:
@@ -9382,6 +9388,11 @@ def canciones_de_salida(salida):
         return []
     return [str(d) for d in sorted(salida.iterdir(), key=lambda d: d.name.lower())
             if d.is_dir() and any(not es_proyecto_sin_bajo(p) for p in d.glob("*.rs2dlc"))]
+
+
+def texto_sin_cambios(vieja=False):
+    """What regenerar answers for a song that --bass-notes leaves as it is (not written nor built again)."""
+    return T("sin cambios", "no changes") + (T(" (procesada antes de la 0.5.1)", " (processed before 0.5.1)") if vieja else "")
 
 
 def regenerar_desde_linea(a, e, simple):
@@ -9683,6 +9694,10 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
     solo_bajo = bajo is not None and simple == "igual" and all(x is None for x in (
         tono, pua, velocidad, dd_inicial, sin_bajo, correcciones, dd, muertas, duraciones, guitarra, cents, marca))
     info_bajo, otro_bajo = None, (an or {}).get("bajo_otro")
+    if bajo == "with_guitar" and an is None and (guitarra or modo_guitarra(carpeta, nombre)) != "muscriptor":
+        bajo = None                     # an old song without that guitar: its bass stays, nothing to say no to
+        if solo_bajo:
+            return [], None, [texto_sin_cambios(vieja=True)]
     if bajo is not None and an is None:
         return [], T("esta canción se procesó con una versión anterior a la 0.5.1: para cambiar las notas del bajo hay "
                      "que volver a procesarla (--force)",
@@ -9709,7 +9724,7 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                          "(--bass-notes own to go back)"), []
         # "--regenerate all --bass-notes with_guitar": the songs it doesn't change aren't written or built again
         if solo_bajo and not info_bajo and not (an.get("correcciones") or {}).get("sin_aplicar"):
-            return [], None, [T("sin cambios", "no changes")]
+            return [], None, [texto_sin_cambios()]
     corregir = an is not None and bool(info_bajo or (an.get("correcciones") or {}).get("sin_aplicar") or correcciones is not None)
     if an is not None:
         disco = None

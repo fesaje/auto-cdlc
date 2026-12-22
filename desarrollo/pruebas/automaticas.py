@@ -601,6 +601,20 @@ def prueba_regenerar_todas():
     assert r.returncode == 0, texto[-1500:]
     assert 'string4="-2" string5="-2"' in xml.read_text(encoding="utf-8"), texto[-1500:]
     assert re.search(r"(Regenerar todas las canciones|Regenerating every song) .*: 1\b", texto), texto[-1500:]
+    # --bass-notes with_guitar leaves alone the songs without the MuScriptor guitar, also those from before 0.5.1
+    # (no analisis.json), which are not errors; asking for MuScriptor's bass on one of these still is
+    vieja = salida / "Old - Song"
+    shutil.copytree(d, vieja)
+    (vieja / "analisis.json").unlink()
+    antes = {f: f.read_bytes() for f in salida.rglob("*") if f.is_file()}
+    for valor, rc, cuenta in (("with_guitar", 0, r"0 (bien|fine), 0 .*: 2 \(1 "), ("muscriptor", 1, r"0 (bien|fine), 2 ")):
+        r = subprocess.run([sys.executable, str(RAIZ / "auto_cdlc.py"), "--regenerate", "all", "--output", str(salida),
+                            "--no-psarc", "--bass-notes", valor], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=600, env={**os.environ, "PYTHONUTF8": "1", "PATH": "",
+                                                               "HOME": str(salida)})
+        texto = r.stdout + r.stderr
+        assert r.returncode == rc and re.search(cuenta, texto), (valor, texto[-1500:])
+        assert {f: f.read_bytes() for f in salida.rglob("*") if f.is_file()} == antes, valor
 
 
 def prueba_mezcla_muscriptor_madmom():
