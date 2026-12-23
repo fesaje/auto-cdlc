@@ -161,7 +161,8 @@ pase el banco. Mira *Guitarra de acompañamiento* en la guía de uso; las opinio
 de 1 a 5 con la tecla **p** en Canciones). Desde el roadmap G4 hay también una **guitarra de MuScriptor** experimental
 (`guitar_accompaniment = muscriptor`): un modelo transcribe los acordes y las notas sueltas de la guitarra; mejor que el
 acompañamiento en el banco, pero unos 15 minutos más por canción en la CPU, y sus pesos son de uso no comercial (mira
-*Guitarra de MuScriptor* en la guía de uso).
+*Guitarra de MuScriptor* en la guía de uso). Funciona mejor en canciones con una sola guitarra: con varias a la vez se
+mezclan en un solo arreglo, y no escribe bends ni otras técnicas.
 
 ### ¿Mac o Linux?
 No, de momento solo Windows: Rocksmith 2014, Wwise y la herramienta de empaquetado están montados para

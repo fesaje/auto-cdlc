@@ -949,6 +949,180 @@ def prueba_j6b_muscriptor():
         shutil.rmtree(datos, ignore_errors=True)
 
 
+def prueba_k1_muscriptor():
+    """K1, K4 and K5 (bench): as written above K1_AUC in banco.py. By hand: the chunks add up to the audio, which chords K4
+    reads as mixed and which don't fit a hand. Then 'muscriptor --stage k1' end to end on a bench made here, with the
+    tracks Listra92 would have left already in datos/stems (no model, no separation, no MuScriptor): each guitar in its
+    track (K1 and K4 separate and are confirmed), the tracks swapped in validation (not confirmed), both guitars in both
+    tracks (the line closes), a song that fails (nothing decided), Listra92 missing (nothing measured) and --plan.
+    Validation songs aren't named."""
+    import argparse
+    import numpy as np
+    import soundfile as sf
+    rng = np.random.default_rng(3)
+    for n in (900, 4000, 10001):
+        y = rng.normal(0, 0.1, (n, 2)).astype(np.float32)
+        assert np.abs(b.por_trozos(y, lambda x: x * 0.5, 4000) - y / 2).max() < 1e-6
+    G = "clean_electric_guitar"
+    guit = [(0.0, 1, 41, G), (0.01, 1, 78, G), (1.0, 2, 41, G), (1.02, 2, 48, G), (2.0, 3, 50, G), (3.0, 4, 41, G),
+            (3.0, 4, 90, G), (4.0, 5, 41, G), (4.0, 5, 48, G), (4.0, 5, 53, G)]
+    ets = ["rhythm", "lead", "rhythm", "both", "lead", "rhythm", "none", "both", "lead", "none"]
+    assert b.acordes_k4(c, guit, ets, [b.GUITARRA_ESTANDAR]) == ([(True, True), (False, False), (False, False)], 1)
+    assert b.diagnostico_k4([("a", [(True, True)] * 10 + [(False, False)] * 10)] * 3)["auc"] is None    # 3 songs: unread
+    d = b.diagnostico_k4([("a", [(True, True)] * 6 + [(True, False)] * 4 + [(False, False)] * 10)] * 4)
+    assert d["auc"] == 0.8 and d["separates"] and d["mixed_no_fit"] == 24, d
+
+    datos = Path(tempfile.mkdtemp(prefix="auto-cdlc-k1-"))
+    guardado, partir, preparar, stem = b.DATOS, b.partir_listra, b.preparar_listra, b.stem_guitarra
+    sr = 22050
+
+    def guitarra_xml(ruta, notas):
+        txt = "".join(f'<note time="{x:.3f}" string="{s}" fret="{f}" sustain="0"/>' for x, s, f in sorted(notas))
+        ruta.write_text('<?xml version="1.0" encoding="utf-8"?><song><tuning string0="0" string1="0" string2="0" '
+                        'string3="0" string4="0" string5="0"/><ebeats><ebeat time="0.000" measure="1"/></ebeats>'
+                        '<phrases><phrase maxDifficulty="0" name="a"/></phrases><phraseIterations><phraseIteration '
+                        'time="0.000" phraseId="0"/></phraseIterations><levels><level difficulty="0"><notes>'
+                        f'{txt}</notes></level></levels></song>', encoding="utf-8")
+
+    def suena(notas):
+        y = np.zeros(int(sr * 26))
+        for x, s, f in notas:
+            n = np.arange(int(0.28 * sr))
+            hz = 440 * 2 ** ((b.GUITARRA_ESTANDAR[s] + f - 69) / 12)
+            y[int(x * sr):int(x * sr) + len(n)] += 0.1 * sum(np.sin(2 * np.pi * hz * h * n / sr) / h for h in (1, 2, 3))
+        return np.stack([y, y], 1) + rng.normal(0, 1e-4, (len(y), 2))
+
+    def cancion(k, conjunto, modo):
+        nombre, clave = f"Band - {conjunto} Tune {k}", f"{conjunto}{k}"
+        refs, audio, ext, stems = b.dir_refs(conjunto), b.dir_audio(conjunto), datos / "extracted" / clave, datos / "stems"
+        cache = datos / "guitar" / "muscriptor-small" / b.nombre_archivo(nombre)
+        for x in (refs, audio, ext, stems, cache):
+            x.mkdir(parents=True, exist_ok=True)
+        (refs / f"{nombre}.json").write_text(json.dumps({"song": nombre, "dlc_key": clave}), encoding="utf-8")
+        # 20 instants with a high Lead note over a low Rhythm one (no hand), 20 with a Rhythm power chord
+        lead = [(1.0 + 0.6 * j, 5, 13 + j % 4) for j in range(20)]
+        rhythm = [(1.0 + 0.6 * j, 0, 1 + j % 3) for j in range(20)]
+        rhythm += [(13.0 + 0.6 * j, s, f) for j in range(20) for s, f in ((0, 3), (1, 5))]
+        guitarra_xml(ext / "lead_RS2.xml", lead)
+        guitarra_xml(ext / "rhythm_RS2.xml", rhythm)
+        ev = []
+        for i, (x, s, f) in enumerate(sorted(lead + rhythm)):
+            ev += [{"type": "start", "index": i, "start_time": x, "pitch": b.GUITARRA_ESTANDAR[s] + f, "instrument": G},
+                   {"type": "end", "start_event_index": i, "end_time": x + 0.28}]
+        (cache / "mix.json").write_text(json.dumps(ev), encoding="utf-8")
+        yl, yr = suena(lead), suena(rhythm)
+        a = audio / f"{b.nombre_archivo(nombre)}.ogg"
+        sf.write(str(a), yl + yr, sr, format="OGG", subtype="VORBIS")
+        sf.write(str(stems / f"{a.stem}_guitar-g6s.flac"), yl + yr, sr)
+        pistas = {"bien": (yl, yr), "reves": (yr, yl), "igual": ((yl + yr) / 2,) * 2}[modo]
+        for ruta, y in zip(b.rutas_listra(a, stems), pistas):
+            sf.write(str(ruta), y, sr)
+        return a
+
+    def corre(conjunto, plan=False):
+        a = argparse.Namespace(run="x", model="small", label=None, stage="k1", set=conjunto, show_validation=False, plan=plan,
+                               hybrid=False, source="mix", baseline="g4-e1", ref=None, tables=False)
+        texto = io.StringIO()
+        with contextlib.redirect_stdout(texto):
+            b.por_conjuntos(b.cmd_muscriptor)(a)
+        f = datos / "results" / ("k1.json" if conjunto == "dev" else "k1-validation.json")
+        return texto.getvalue(), json.loads(f.read_text(encoding="utf-8"))["k1"] if f.exists() else None
+
+    def prohibido(*x, **k):
+        raise RuntimeError("not in this test")
+    try:
+        b.DATOS, b.preparar_listra, b.stem_guitarra = datos, prohibido, \
+            lambda c, au, cache, fuente: cache / f"{Path(au).stem}_guitar-{fuente}.flac"
+        for k in range(4):
+            ultimo = cancion(k, "dev", "bien")
+            cancion(k, "validation", "bien")
+        texto, r = corre("dev")
+        assert r["labels"] == {"lead": 80, "rhythm": 240, "both": 0, "none": 0}, r["labels"]
+        assert r["measures"]["listra"]["auc"] > 0.95 and "separates" not in r["measures"]["center_stem"], r["measures"]
+        assert r["k4"]["auc"] == 1.0 and r["k1_result"] == r["k4_result"] == "separates", r["k4"]
+        assert "propose (not build) K2" in texto, texto
+        texto, v = corre("validation")
+        assert v["confirmed"] == {"k1": True, "k4": True} and "Tune" not in texto + json.dumps(v), texto
+        for k in range(4):
+            cancion(k, "validation", "reves")
+        texto, v = corre("validation")
+        assert v["confirmed"] == {"k1": False, "k4": True} and "the Lead/Rhythm line closes" in texto, texto
+
+        def falla(au, stem, cache):
+            if au == ultimo:
+                raise RuntimeError("no disk")
+            return partir(au, stem, cache)
+        b.partir_listra = falla
+        texto, r = corre("dev")
+        assert r["k1_result"] == "incomplete" and "NOT DECIDED" in texto and "line closes" not in texto, texto
+        b.partir_listra = partir
+        for x in (datos / "results").glob("*"):
+            x.unlink()
+        b.rutas_listra(ultimo, datos / "stems")[0].unlink()
+        texto, r = corre("dev", plan=True)
+        assert r is None and "(htdemucs_6s): 0," in texto and "(Listra92): 1," in texto, texto
+        try:
+            corre("dev")
+            raise AssertionError("measured without Listra92")
+        except SystemExit as ex:
+            assert "Listra92 can't be used" in str(ex.code) and not (datos / "results" / "k1.json").exists()
+        for k in range(4):
+            cancion(k, "dev", "igual")
+        texto, r = corre("dev")
+        assert r["k1_result"] == "no" and "stop rule" in texto and r["k4_result"] == "separates", texto
+        assert "only to take false chords out of the Combo" in texto
+    finally:
+        b.DATOS, b.partir_listra, b.preparar_listra, b.stem_guitarra = guardado, partir, preparar, stem
+        shutil.rmtree(datos, ignore_errors=True)
+
+
+def prueba_k1_listra92():
+    """K1: Listra92's download is refused if its SHA-256 isn't the fixed one, and (only where torch and audio-separator are
+    installed) the model built for it has the size of the author's file, loads with weights_only=True and refuses weights
+    of another shape."""
+    import urllib.request
+    datos = Path(tempfile.mkdtemp(prefix="auto-cdlc-listra-"))
+    guardado, abrir = b.DATOS, urllib.request.urlopen
+    pedidas = []
+
+    def falso(url, timeout=None):
+        pedidas.append(url)
+        return io.BytesIO(b"not the model")
+    try:
+        b.DATOS, urllib.request.urlopen = datos, falso
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                b.preparar_listra()
+            raise AssertionError("a wrong file was accepted")
+        except RuntimeError as ex:
+            assert "checksum" in str(ex)
+        assert b.LISTRA_REVISION in pedidas[0] and not list((datos / "listra92").iterdir())
+        try:
+            import torch
+            from audio_separator.separator.uvr_lib_v5.roformer import mel_band_roformer as mbr
+        except ImportError:
+            return
+        base = mbr.MelBandRoformer(**b.LISTRA_MODELO)
+        entradas = tuple(4 * int(f) for f in base.num_freqs_per_band.tolist())
+        base.mask_estimators = torch.nn.ModuleList([mbr.MaskEstimator(384, entradas, 2, mlp_expansion_factor=2)])
+        pesos, ruta = base.state_dict(), datos / "x.ckpt"
+        torch.save(pesos, ruta)
+        assert abs(ruta.stat().st_size - b.LISTRA_BYTES) < 1e6
+        m = b.modelo_listra(ruta)
+        with torch.inference_mode():
+            assert m(torch.zeros(1, 2, b.LISTRA_TROZO)).reshape(2, -1).shape == (2, b.LISTRA_TROZO)
+        pesos.popitem()
+        torch.save(pesos, ruta)
+        try:
+            b.modelo_listra(ruta)
+            raise AssertionError("half a model was accepted")
+        except RuntimeError:
+            pass
+    finally:
+        b.DATOS, urllib.request.urlopen = guardado, abrir
+        shutil.rmtree(datos, ignore_errors=True)
+
+
 def prueba_j5b_muscriptor():
     """J5b (bench): the variants V1 to V4 as written above J5B_VARIANTES in banco.py. Cases made by hand (only real basses,
     what each variant drops or takes, our cents, V4's line, the winner's rule), then 'muscriptor --stage j5b' end to end on

@@ -505,6 +505,9 @@ strings by hand position, as the bass is.
   plays single notes (F 0.34) where the accompaniment puts chords. Its weak point: on 1 beat in 4 of an official chord
   it plays a single note or another root (the chord root right on 74 % against 82 %). It is still a model's
   transcription, not checked by anyone.
+- **It works best on songs with a single guitar.** With several at once, their notes end up mixed in one arrangement:
+  chords nobody plays, or jumps from one part to the other. It doesn't write bends or other techniques (slides,
+  hammer-ons, palm mutes…): only which note sounds and when.
 - **It is slow**: about 15 minutes for a 4-minute song on the CPU (it is kept in `muscriptor.json`, so later retouches
   take seconds). It runs apart with uv (its own environment, downloaded the first time; nothing is added to the
   install).

@@ -7,7 +7,15 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (roadmap G2, 23-12-2026).
+- **Sin publicar** (roadmap K0, K1 y G2, 23-12-2026).
+  - Documentación: la guía de uso y las preguntas frecuentes avisan de que la guitarra de MuScriptor funciona mejor en
+    canciones con una sola guitarra (varias a la vez se mezclan en un solo arreglo) y de que no escribe bends ni otras
+    técnicas.
+  - Banco (solo desarrollo): `muscriptor --stage k1` (`muscriptor_k1.bat`; MuScriptor no se vuelve a ejecutar) parte la
+    pista de guitarra en Lead y Rhythm con Listra92, un separador abierto, en CPU, y comprueba en qué pista suena cada nota
+    de guitarra. También mira si los acordes que no caben en una mano son los que mezclan las dos guitarras. Puertas
+    escritas antes de los datos. Listra92 se baja de la página de su autor y se comprueba; no va en las descargas. Sin
+    medir todavía.
   - Banco (solo desarrollo): `muscriptor --stage j6b` (`muscriptor_j6b.bat`, minutos; MuScriptor no se vuelve a ejecutar)
     comprueba si el sitio de una nota de guitarra en el estéreo, o su registro entre las demás notas de guitarra, distingue
     las de Lead de las de Rhythm, con el criterio escrito antes de los datos. Medido: nada separa en desarrollo, cerrado. No

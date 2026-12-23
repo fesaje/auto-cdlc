@@ -519,6 +519,9 @@ sueltas digitadas en las seis cuerdas por posición de la mano, como el bajo.
   de acorde frente al 42 %, y toca notas sueltas (F 0,34) donde el acompañamiento pone acordes. Su punto débil: en 1 de
   cada 4 pulsos de acorde oficial da una nota suelta u otra fundamental (fundamental bien en el 74 % frente al 82 %).
   Sigue siendo la transcripción de un modelo, sin revisar.
+- **Funciona mejor en canciones con una sola guitarra.** Con varias a la vez, sus notas se mezclan en un solo arreglo:
+  acordes que nadie toca o saltos de una parte a la otra. No escribe bends ni otras técnicas (slides, hammer-ons, palm
+  mute…): solo qué nota suena y cuándo.
 - **Es lenta**: unos 15 minutos con una canción de 4 minutos en la CPU (se guarda en `muscriptor.json`, así que los
   retoques siguientes tardan segundos). Corre aparte con uv (su propio entorno, que se baja la primera vez; no añade
   nada a la instalación).

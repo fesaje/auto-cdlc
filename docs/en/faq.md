@@ -159,7 +159,8 @@ accompaniment* in the usage guide; guitarists' opinions are welcome (rate its gu
 Songs). Since roadmap G4 there is also an experimental **MuScriptor guitar** (`guitar_accompaniment = muscriptor`): a
 model transcribes the guitar's chords and single notes; better than the accompaniment on the bench, but about 15
 minutes more per song on the CPU, and its weights are for non-commercial use (see *MuScriptor guitar* in the usage
-guide).
+guide). It works best on songs with a single guitar: with several at once they get mixed in one arrangement, and it
+doesn't write bends or other techniques.
 
 ### Mac or Linux?
 No, Windows only for now: Rocksmith 2014, Wwise and the packaging tool are set up for Windows.

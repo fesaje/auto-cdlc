@@ -329,6 +329,27 @@ not built; if none, J6b and G2 close. JSON `j6b` in `datos/results/j6b.json`. Ev
 **Measured on 23-12-2026: nothing separates in development** (best, `height`: 0.769; `center` 0.533), so J6b and G2 close
 without code. In validation `height` gives 0.851 and `center` 0.445; validation only confirms, so it doesn't reopen it.
 
+**K1, lead or rhythm guitar with an open separator (roadmap K1, K4 and K5, 23-12-2026; written before the data; CPU).**
+`muscriptor --stage k1` (`muscriptor_k1.bat`; leaves `k1-dev.txt` and `k1-val.txt`): the audio is split before looking at
+the notes. The song's guitar stem (htdemucs_6s, `g6s`; the ones in `datos/stems` are used, only missing ones are separated)
+goes through **Listra92**, which predicts Lead; Rhythm is the rest. Both tracks stay in `datos/stems`
+(`<song>_guitar-g6s_listra92-lead.flac` and `-rhythm.flac`) for K2. MuScriptor isn't run again. `--plan` only says what is
+missing and about how long it would take (the `.bat` shows it first and waits for a key); it can be stopped and run again.
+- **K1**, `listra`: the share of each guitar note's energy, at its harmonics, that is in the Lead track. J6's labels and
+  J6b's rules: AUC inside each song, averaged over the songs with 10+ notes of each label (4+ songs). Gate: 0.80 in
+  development and in validation (totals only, rule 6) -> K2 (MuScriptor on each track) is proposed, not built.
+- **K4**, the impossible hand, with its own gate (0.80 in both sets): do the chords that don't fit one hand (the program's
+  own fingering finds no shape in either official tuning) tell those that mix Lead and Rhythm notes from the rest?
+- **K5**, `center` on the guitar stem: data only, it decides nothing.
+- **Stop rule:** if K1 doesn't pass, the line closes and no other measure is tried on these songs. If a song's separation
+  fails, nothing is decided until it is run again.
+- **Listra92** ([listra92/MyModels](https://huggingface.co/listra92/MyModels), 337 MB): downloaded once from its author's
+  page to `datos/listra92`, at a fixed revision, checked by SHA-256 and loaded with `weights_only=True`; it needs nothing
+  auto-cdlc doesn't install. Its page says OpenRAIL++ but has no licence text, and a public question about
+  redistributing it is unanswered: it is never in the repository or the downloads.
+
+JSON `k1` in `datos/results/k1.json`. Everything written above `K1_AUC` in `banco.py`. Nothing changes in the program.
+
 **J5b, MuScriptor's bass as a third opinion (roadmap J5b, 22-12-2026; written before the data; CPU, caches only).**
 `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutes; leaves `j5b-dev.txt` and `j5b-val.txt`)
 rewrites our bass notes with MuScriptor's and scores the result like `evaluate`. Each variant changes the notes in a
@@ -722,6 +743,29 @@ G2. JSON `j6b` en `datos/results/j6b.json`. Todo escrito encima de `J6B_MEDIDAS`
 programa.
 **Medida el 23-12-2026: nada separa en desarrollo** (la mejor, `height`: 0,769; `center` 0,533), así que J6b y G2 se
 cierran sin código. En validación `height` da 0,851 y `center` 0,445; la validación solo confirma, así que no la reabre.
+
+**K1, guitarra solista o rítmica con un separador abierto (roadmap K1, K4 y K5, 23-12-2026; escrito antes de los datos;
+CPU).** `muscriptor --stage k1` (`muscriptor_k1.bat`; deja `k1-dev.txt` y `k1-val.txt`): se parte el audio antes de mirar
+las notas. La pista de guitarra de la canción (htdemucs_6s, `g6s`; se usan las de `datos/stems` y solo se separan las que
+falten) pasa por **Listra92**, que predice Lead; Rhythm es el resto. Las dos pistas se quedan en `datos/stems`
+(`<canción>_guitar-g6s_listra92-lead.flac` y `-rhythm.flac`) para K2. MuScriptor no se vuelve a ejecutar. `--plan` solo
+dice qué falta y cuánto tardaría más o menos (el `.bat` lo enseña primero y espera una tecla); se puede cortar y repetir.
+- **K1**, `listra`: qué parte de la energía de cada nota de guitarra, en sus armónicos, está en la pista Lead. Etiquetas de
+  J6 y reglas de J6b: AUC dentro de cada canción, media de las canciones con 10 o más notas de cada etiqueta (4 o más
+  canciones). Puerta: 0,80 en desarrollo y en validación (solo totales, regla 6) -> se propone K2 (MuScriptor en cada
+  pista), sin construirlo.
+- **K4**, la mano imposible, con su propia puerta (0,80 en los dos conjuntos): ¿los acordes que no caben en una mano (la
+  digitación del programa no encuentra forma en ninguna de las dos afinaciones oficiales) distinguen los que mezclan notas
+  de Lead y de Rhythm de los demás?
+- **K5**, `center` en la pista de guitarra: solo como dato, no decide nada.
+- **Regla de parada:** si K1 no pasa, la línea se cierra y no se prueban más medidas con estas canciones. Si falla la
+  separación de alguna canción, no se decide nada hasta repetirla.
+- **Listra92** ([listra92/MyModels](https://huggingface.co/listra92/MyModels), 337 MB): se baja una vez de la página de su
+  autor a `datos/listra92`, con revisión fija, SHA-256 comprobado y `weights_only=True`; no necesita nada que auto-cdlc no
+  instale. Su página dice OpenRAIL++ pero no trae el texto de la licencia, y una pregunta pública sobre redistribuirlo
+  sigue sin respuesta: nunca va en el repositorio ni en las descargas.
+
+JSON `k1` en `datos/results/k1.json`. Todo escrito encima de `K1_AUC` en `banco.py`. No cambia nada en el programa.
 
 **J5b, el bajo de MuScriptor como tercera opinión (roadmap J5b, 22-12-2026; escrito antes de los datos; CPU, solo
 cachés).** `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutos; deja `j5b-dev.txt` y `j5b-val.txt`)

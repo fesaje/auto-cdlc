@@ -7,7 +7,13 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap G2, 23-12-2026).
+- **Unreleased** (roadmap K0, K1 and G2, 23-12-2026).
+  - Documentation: the usage guide and the FAQ now say that the MuScriptor guitar works best on songs with a single
+    guitar (several at once get mixed in one arrangement) and that it doesn't write bends or other techniques.
+  - Bench (development only): `muscriptor --stage k1` (`muscriptor_k1.bat`; MuScriptor isn't run again) splits the guitar
+    stem in Lead and Rhythm with Listra92, an open separator, on CPU, and checks which track each guitar note sounds in.
+    It also checks whether chords that don't fit one hand are the ones that mix both guitars. Gates written before the
+    data. Listra92 is downloaded from its author's page and checked; it isn't in the downloads. Not measured yet.
   - Bench (development only): `muscriptor --stage j6b` (`muscriptor_j6b.bat`, minutes; MuScriptor isn't run again) checks
     whether the place of a guitar note in the stereo image, or its register among the other guitar notes, tells Lead notes
     from Rhythm ones, with the criterion written before the data. Measured: nothing separates in development, closed.

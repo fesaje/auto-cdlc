@@ -4212,6 +4212,9 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "j6b":
         a.label = a.label or "j6b"
         return cmd_muscriptor_j6b(a)
+    if getattr(a, "stage", None) == "k1":
+        a.label = a.label or "k1"
+        return cmd_muscriptor_k1(a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
         return cmd_muscriptor_j5b(a)
@@ -5882,14 +5885,12 @@ def rangos01(v):
     return ((fin - cuenta + fin - 1) / 2.0)[inv] / (len(v) - 1)
 
 
-def centro_estereo(y, sr, notas, todas):
-    """J6b's 'center' of each note (start, end, MIDI, instrument) in the stereo audio y (samples, channels). todas: every
-    MuScriptor note, whose harmonics are avoided."""
-    if y.ndim < 2 or y.shape[1] < 2:
-        return np.full(len(notas), 1.0)
-    medio, lado = (y[:, 0] + y[:, 1]) / 2.0, (y[:, 0] - y[:, 1]) / 2.0
+def reparto_armonicos(una, otra, sr, notas, todas):
+    """For each note (start, end, MIDI, instrument), the share of the energy at its harmonics that is in the signal una
+    against una + otra (samples, channels; channels add up), read as written for J6b's 'center'. NaN where both are
+    silent. todas: every MuScriptor note, whose harmonics are avoided."""
     N = J6B_VENTANA
-    ventana = np.hanning(N)
+    ventana = np.hanning(N)[:, None]
     ini = np.array([n[0] for n in todas], float)
     fin = np.array([n[1] for n in todas], float)
     hz = 440.0 * 2.0 ** ((np.array([n[2] for n in todas], float) - 69) / 12.0)
@@ -5903,17 +5904,31 @@ def centro_estereo(y, sr, notas, todas):
                        if 0 < b <= N // 2})
         a = max(0, int(t0 * sr))
         b = max(a + N, int(min(t1, t0 + J6B_DURA_S) * sr))
-        em = el = 0.0
+        ea = eb = 0.0
         for i in range(a, b - N + 1, N // 2):
-            if i + N > len(medio):
+            if i + N > len(una):
                 break
-            em += float((np.abs(np.fft.rfft(medio[i:i + N] * ventana)[bins]) ** 2).sum())
-            el += float((np.abs(np.fft.rfft(lado[i:i + N] * ventana)[bins]) ** 2).sum())
-        out.append(em / (em + el) if em + el > 1e-9 else np.nan)
-    out = np.array(out, float)
-    hay = np.isfinite(out)
-    out[~hay] = np.median(out[hay]) if hay.any() else 1.0        # a silent note says nothing: the song's median
-    return np.round(out, 6)
+            ea += float((np.abs(np.fft.rfft(una[i:i + N] * ventana, axis=0)[bins]) ** 2).sum())
+            eb += float((np.abs(np.fft.rfft(otra[i:i + N] * ventana, axis=0)[bins]) ** 2).sum())
+        out.append(ea / (ea + eb) if ea + eb > 1e-9 else np.nan)
+    return np.array(out, float)
+
+
+def sin_huecos(v, vacio=1.0):
+    """The values with the silent notes (NaN), which say nothing, at the song's median."""
+    v = np.array(v, float)
+    hay = np.isfinite(v)
+    v[~hay] = np.median(v[hay]) if hay.any() else vacio
+    return np.round(v, 6)
+
+
+def centro_estereo(y, sr, notas, todas):
+    """J6b's 'center' of each note (start, end, MIDI, instrument) in the stereo audio y (samples, channels). todas: every
+    MuScriptor note, whose harmonics are avoided."""
+    if y.ndim < 2 or y.shape[1] < 2:
+        return np.full(len(notas), 1.0)
+    medio, lado = (y[:, :1] + y[:, 1:2]) / 2.0, (y[:, :1] - y[:, 1:2]) / 2.0
+    return sin_huecos(reparto_armonicos(medio, lado, sr, notas, todas))
 
 
 def medidas_j6b(guit, centro):
@@ -5943,11 +5958,11 @@ def medidas_j6b(guit, centro):
     return m, np.array(junto, bool)
 
 
-def diagnostico_j6b(canciones):
+def diagnostico_j6b(canciones, medidas=J6B_MEDIDAS):
     """J6b over [(song, labels, measures, overlapping)]: per measure, the mean AUC inside each song, how many songs it is
     read on and the data variants; and the winner by the rule above."""
     res = {}
-    for medida in J6B_MEDIDAS:
+    for medida in medidas:
         dentro, solapadas, pos, neg = [], [], [], []
         for _, ets, m, junto in canciones:
             et = np.array(ets)
@@ -5964,7 +5979,7 @@ def diagnostico_j6b(canciones):
                        "songs_overlap": len(solapadas), "auc_pooled": None if a is None else round(a, 4),
                        "songs_over_gate": sum(x >= F1_AUC for x in dentro)}
         res[medida]["separates"] = res[medida]["auc"] is not None and res[medida]["auc"] >= F1_AUC - 1e-9
-    pasan = [k for k in J6B_MEDIDAS if res[k]["separates"]]
+    pasan = [k for k in medidas if res[k]["separates"]]
     mejor = max((res[k]["auc"] for k in pasan), default=None)
     return res, next((k for k in pasan if res[k]["auc"] > mejor - J6B_EMPATE), None)
 
@@ -6055,6 +6070,368 @@ def cmd_muscriptor_j6b(a):
     salida = ruta_resultado(a.label)
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps({"j6b": out}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"-> {salida}")
+
+
+# ---- K1, with K4 and K5 (23-12-2026, the committee's session "separate Lead and Rhythm", accepted by the user that day;
+# G2 reopened for this only; all of it written before any data). J6 and J6b looked at notes already transcribed. K1 splits
+# the AUDIO first: the song's guitar stem goes through Listra92, an open separator trained for this, and each MuScriptor
+# guitar note is looked for in the two tracks. Bench only: auto_cdlc.py doesn't change and MuScriptor isn't run again.
+#
+# Tracks. The guitar stem is stem_guitarra's htdemucs_6s one (K1_FUENTE, fixed: the one G4 stage 1 kept for both sets;
+# only what is missing in datos/stems is separated). Listra92 (Mel-Band RoFormer, on CPU) predicts Lead; Rhythm is the
+# stem minus Lead. Both are kept in datos/stems (<song>_guitar-g6s_listra92-lead / -rhythm.flac) for K2.
+#
+# Listra92 comes from its author's page, huggingface.co/listra92/MyModels, at a fixed revision, checked by SHA-256 and
+# loaded with weights_only=True; kept in datos/listra92, never in the repository or the downloads. Licence: the page says
+# OpenRAIL++ but has no licence text, and a public question there about redistribution (October 2026) has no answer:
+# measuring with it is fine, shipping it is not decided. Its architecture code is the audio-separator auto-cdlc installs.
+# That code (0.48.0) reads mlp_expansion_factor but doesn't pass it on to the mask estimator (it stays at 4 and this
+# model has 2), so modelo_listra builds that layer itself.
+#
+# Labels: J6's (etiquetas_j6). Measures, a higher value always meaning "more like Lead" (only >= 0.80 counts):
+#   listra      K1: the energy at the note's harmonics in the Lead track against Lead + Rhythm, with J6b's harmonics,
+#               windows and avoided harmonics (reparto_armonicos). A note silent in both takes the song's median.
+#   center_stem K5: J6b's 'center' on the guitar stem instead of the mix. DATA ONLY: it can't decide anything.
+# Gate of K1 (J6b's rules): mean AUC inside each song >= K1_AUC, over the songs with J6B_MIN_CANCION notes of each label,
+# J6B_CANCIONES songs or more; in development AND in validation (totals only, rule 6).
+#
+# K4, the impossible hand (its own gate, K4_AUC, same numbers and the same rules with chords for notes): does a chord that
+# doesn't fit one hand tell the chords that mix Lead and Rhythm notes? A chord is what the program writes as one: guitar
+# notes starting within MUSC_JUNTAS_S of its first, 2+ pitches. It is read if 2+ of its notes match an official
+# arrangement: MIXED if one is Lead only and another Rhythm only, not mixed otherwise (one arrangement has them all).
+# Notes matching neither stay in the chord: the program sees them too. It fits if the program's own fingering
+# (digitar_acorde) finds a shape in the tuning of either official arrangement; 7+ pitches never fit. The value is 1 (it
+# doesn't fit) or 0. If K4 passes without K1, it is proposed only to take false chords out of the Combo.
+#
+# Stop rule: if K1 doesn't pass, the Lead/Rhythm line closes and no other measure is tried on these songs. A song whose
+# separation fails leaves the set incomplete: then nothing is decided, it has to be run again.
+K1_AUC = 0.80
+K4_AUC = 0.80
+K1_FUENTE = "g6s"
+K1_MEDIDAS = ("listra", "center_stem")
+LISTRA_REPO = "listra92/MyModels"
+LISTRA_REVISION = "aae55d81e0bce315bcb17bcf46c40f23cce41f5b"
+LISTRA_ARCHIVO = "misc/model_mel_band_roformer_ep_72_sdr_3.2232.ckpt"
+LISTRA_SHA256 = "b3c47bca33609ca1ba0bb2d2076410bfd1eb941b051b72afc1f3e24d12b17eef"
+LISTRA_BYTES = 337073664
+# the author's config_mel_band_roformer_Lead_Rhythm_Guitar.yaml, what inference needs
+LISTRA_MODELO = dict(dim=384, depth=4, stereo=True, num_stems=1, time_transformer_depth=1, freq_transformer_depth=1,
+                     num_bands=60, dim_head=64, heads=8, attn_dropout=0.0, ff_dropout=0.0, flash_attn=True,
+                     dim_freqs_in=1025, sample_rate=44100, stft_n_fft=2048, stft_hop_length=441, stft_win_length=2048,
+                     stft_normalized=False, mask_estimator_depth=2)
+LISTRA_MLP = 2
+LISTRA_SR = 44100
+LISTRA_TROZO = 132300                 # its training chunk, 3 s
+LISTRA_SOLAPE = 2                     # chunks over each instant (the author's config has 1, with hard joins every 3 s)
+# seconds of CPU per second of song, measured on 2 cores (only for the estimate that is shown before starting)
+K1_COSTE = {"stem": 1.2, "listra": 2.6}
+
+
+def preparar_listra():
+    """Listra92's weights from the author's page at LISTRA_REVISION, downloaded once to datos/listra92; always checked."""
+    import hashlib
+    import urllib.request
+    ruta = DATOS / "listra92" / Path(LISTRA_ARCHIVO).name
+
+    def suma(p):
+        h = hashlib.sha256()
+        with open(p, "rb") as f:
+            for trozo in iter(lambda: f.read(1 << 20), b""):
+                h.update(trozo)
+        return h.hexdigest()
+    if ruta.exists() and suma(ruta) == LISTRA_SHA256:
+        return ruta
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    parte = ruta.with_suffix(".part")
+    print(f"  (downloading Listra92, {LISTRA_BYTES / 1e6:.0f} MB, from huggingface.co/{LISTRA_REPO})", flush=True)
+    url = f"https://huggingface.co/{LISTRA_REPO}/resolve/{LISTRA_REVISION}/{LISTRA_ARCHIVO}"
+    try:
+        with urllib.request.urlopen(url, timeout=120) as r, open(parte, "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        if suma(parte) != LISTRA_SHA256:
+            raise RuntimeError("Listra92: the downloaded file does not match its checksum; it was deleted")
+        parte.replace(ruta)
+    finally:
+        parte.unlink(missing_ok=True)
+    return ruta
+
+
+def modelo_listra(ruta):
+    """Listra92 on CPU, from its weights: audio-separator's Mel-Band RoFormer with the mask estimator at LISTRA_MLP."""
+    import torch
+    from audio_separator.separator.uvr_lib_v5.roformer import mel_band_roformer as mbr
+    modelo = mbr.MelBandRoformer(**LISTRA_MODELO)
+    entradas = tuple(2 * int(f) * modelo.audio_channels for f in modelo.num_freqs_per_band.tolist())
+    modelo.mask_estimators = torch.nn.ModuleList([mbr.MaskEstimator(
+        dim=LISTRA_MODELO["dim"], dim_inputs=entradas, depth=LISTRA_MODELO["mask_estimator_depth"],
+        mlp_expansion_factor=LISTRA_MLP)])
+    pesos = torch.load(str(ruta), map_location="cpu", weights_only=True)
+    for clave in ("state_dict", "model_state_dict", "state"):
+        if isinstance(pesos.get(clave), dict):
+            pesos = pesos[clave]
+    modelo.load_state_dict(pesos, strict=True)           # every layer, or an error: never a half-loaded model
+    return modelo.float().eval()
+
+
+def por_trozos(y, predecir, trozo=LISTRA_TROZO, solape=LISTRA_SOLAPE):
+    """predecir (channels, trozo samples) -> the same, over the whole of y (samples, channels), in chunks that overlap
+    and fade into each other."""
+    paso = trozo // solape
+    borde = trozo - paso
+    n = len(y)
+    x = np.pad(y, ((borde, borde), (0, 0)), mode="reflect") if n > 1 else np.pad(y, ((borde, borde), (0, 0)))
+    falta = (-(len(x) - trozo)) % paso if len(x) > trozo else trozo - len(x)
+    x = np.pad(x, ((0, falta), (0, 0))).astype(np.float32)
+    peso = (np.minimum(np.arange(1, trozo + 1), np.arange(trozo, 0, -1)) / (trozo / 2)).astype(np.float32)[:, None]
+    suma, pesos = np.zeros_like(x), np.zeros((len(x), 1), np.float32)
+    for i in range(0, len(x) - trozo + 1, paso):
+        suma[i:i + trozo] += np.asarray(predecir(x[i:i + trozo].T), np.float32).T * peso
+        pesos[i:i + trozo] += peso
+    return (suma / pesos)[borde:borde + n]
+
+
+def rutas_listra(audio, cache):
+    """(Lead track, Rhythm track) of a bench song in datos/stems."""
+    base = f"{Path(audio).stem}_guitar-{K1_FUENTE}_listra92"
+    return cache / f"{base}-lead.flac", cache / f"{base}-rhythm.flac"
+
+
+_LISTRA = {}
+
+
+def partir_listra(audio, stem, cache):
+    """The Lead and Rhythm tracks of a song's guitar stem with Listra92, made once on CPU and kept for K2."""
+    lead, rhythm = rutas_listra(audio, cache)
+    if lead.exists() and rhythm.exists():
+        return lead, rhythm
+    import soundfile as sf
+    import torch
+    if "modelo" not in _LISTRA:
+        _LISTRA["modelo"] = modelo_listra(preparar_listra())
+    y, sr = sf.read(str(stem), dtype="float32", always_2d=True)
+    if sr != LISTRA_SR:
+        raise RuntimeError(f"the guitar stem is at {sr} Hz, not {LISTRA_SR}")
+    y = np.repeat(y, 2, axis=1) if y.shape[1] == 1 else y[:, :2]
+
+    def predecir(x):
+        with torch.inference_mode():
+            return _LISTRA["modelo"](torch.from_numpy(np.ascontiguousarray(x))[None]).reshape(2, -1).numpy()
+    es_lead = por_trozos(y, predecir)
+    if not np.isfinite(es_lead).all():
+        raise RuntimeError("Listra92 gave values that are not numbers")
+    resto = y - es_lead
+    pico = max(1.0, float(np.abs(es_lead).max()) / 0.999, float(np.abs(resto).max()) / 0.999)   # one gain for both
+    cache.mkdir(parents=True, exist_ok=True)
+    for ruta, x in ((lead, es_lead), (rhythm, resto)):
+        parte = ruta.with_suffix(".part")
+        sf.write(str(parte), x / pico, sr, format="FLAC", subtype="PCM_24")
+        parte.replace(ruta)
+    return lead, rhythm
+
+
+def acordes_k4(c, guit, etiquetas, afinaciones):
+    """K4's chords of a song [(mixed, doesn't fit one hand)], and how many chords can't be read. afinaciones: the open
+    strings (sounding MIDI) of each official arrangement."""
+    orden = sorted(range(len(guit)), key=lambda i: guit[i][:3])
+    grupos = []
+    for i in orden:
+        if grupos and guit[i][0] - guit[grupos[-1][0]][0] <= MUSC_JUNTAS_S:
+            grupos[-1].append(i)
+        else:
+            grupos.append([i])
+    cabe = {}
+    out, sin_leer = [], 0
+    for g in grupos:
+        alturas = tuple(sorted({int(guit[i][2]) for i in g}))
+        if len(alturas) < 2:
+            continue
+        ets = [etiquetas[i] for i in g]
+        if len(ets) - ets.count("none") < 2:
+            sin_leer += 1
+            continue
+        if alturas not in cabe:
+            cabe[alturas] = len(alturas) <= 6 and any(c.digitar_acorde(alturas, ab) is not None for ab in afinaciones)
+        out.append(("lead" in ets and "rhythm" in ets, not cabe[alturas]))
+    return out, sin_leer
+
+
+def diagnostico_k4(canciones):
+    """K4 over [(song, [(mixed, doesn't fit)])]: the mean AUC inside each song and its counts."""
+    dentro, tot = [], {"mixed": 0, "mixed_no_fit": 0, "not_mixed": 0, "not_mixed_no_fit": 0}
+    for _, acordes in canciones:
+        pos, neg = [float(x) for m, x in acordes if m], [float(x) for m, x in acordes if not m]
+        for k, v in (("mixed", pos), ("not_mixed", neg)):
+            tot[k] += len(v)
+            tot[f"{k}_no_fit"] += int(sum(v))
+        if min(len(pos), len(neg)) >= J6B_MIN_CANCION:
+            dentro.append(auc_de(pos, neg))
+    a = round(float(np.mean(dentro)), 4) if len(dentro) >= J6B_CANCIONES else None
+    return {**tot, "auc": a, "songs_read": len(dentro), "songs_over_gate": sum(x >= K4_AUC for x in dentro),
+            "separates": a is not None and a >= K4_AUC - 1e-9}
+
+
+def canciones_k1(modelo):
+    """The set's songs with official Lead and Rhythm [(song, official paths, MuScriptor cache, audio)], and how many of
+    them lack the cache or the audio."""
+    out, faltan = [], 0
+    for r in sorted(dir_refs().glob("*.json")):
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        oficiales = guitarras_oficiales(ref)
+        if "lead" not in oficiales or "rhythm" not in oficiales:
+            continue
+        nombre = nombre_archivo(ref["song"])
+        cache = DATOS / "guitar" / f"muscriptor-{modelo}" / nombre / "mix.json"
+        audio = dir_audio() / f"{nombre}.ogg"
+        if cache.exists() and audio.exists():
+            out.append((ref["song"], oficiales, cache, audio))
+        else:
+            faltan += 1
+            print(f"  skipped {ref['song']}: no " + ("audio" if cache.exists() else "MuScriptor cache (mix.json)"), flush=True)
+    return out, faltan
+
+
+def plan_k1(canciones):
+    """What K1 still has to separate, and about how long: said before starting."""
+    import soundfile as sf
+    cache = DATOS / "stems"
+    dura = lambda au: sf.info(str(au)).duration
+    sin_stem = [au for *_, au in canciones if not (cache / f"{au.stem}_guitar-{K1_FUENTE}.flac").exists()
+                and not all(x.exists() for x in rutas_listra(au, cache))]
+    sin_partir = [au for *_, au in canciones if not all(x.exists() for x in rutas_listra(au, cache))]
+    minutos = lambda xs, k: sum(map(dura, xs)) * K1_COSTE[k] / 60
+    a, b = minutos(sin_stem, "stem"), minutos(sin_partir, "listra")
+    print(f"Before starting: {len(canciones)} songs with official Lead and Rhythm.\n"
+          f"  Guitar stems missing in datos/stems (htdemucs_6s): {len(sin_stem)}, about {a:.0f} min\n"
+          f"  Lead / Rhythm still to split (Listra92): {len(sin_partir)}, about {b:.0f} min"
+          + (f", after downloading {LISTRA_BYTES / 1e6:.0f} MB once" if sin_partir and not (
+              DATOS / "listra92" / Path(LISTRA_ARCHIVO).name).exists() else "")
+          + f"\n  In all about {a + b:.0f} min (estimated from a 2-core computer; every song is kept, so it can be stopped "
+          f"and run again)", flush=True)
+    return {"songs": len(canciones), "stems": len(sin_stem), "splits": len(sin_partir), "minutes": round(a + b, 1)}
+
+
+def cmd_muscriptor_k1(a):
+    """K1: does an open Lead / Rhythm separator (Listra92) on the guitar stem tell MuScriptor's Lead notes from its Rhythm
+    ones? With K4 (impossible hand) and K5 (stereo of the stem, data only). See above K1_AUC."""
+    import soundfile as sf
+    c = auto_cdlc()
+    cache = DATOS / "stems"
+    ver = CONJUNTO == "dev" or VER_VALIDACION
+    print(f"K1, lead or rhythm guitar with Listra92 on the {K1_FUENTE} guitar stem ({'development' if CONJUNTO == 'dev' else 'validation'}): "
+          f"MuScriptor {a.model} caches; MuScriptor is not run again", flush=True)
+    lista, sin_cache = canciones_k1(a.model)
+    if not lista:
+        raise SystemExit("No song of the set has official Lead and Rhythm, a MuScriptor cache and its audio: run "
+                         "preparar.bat and muscriptor.bat first.")
+    plan_k1(lista)
+    if getattr(a, "plan", False):
+        return
+    if not all(x.exists() for *_, au in lista for x in rutas_listra(au, cache)):
+        try:
+            _LISTRA["modelo"] = modelo_listra(preparar_listra())       # before hours of separation, not after
+        except Exception as ex:
+            raise SystemExit(f"Listra92 can't be used: {type(ex).__name__}: {str(ex)[:600]}\nNothing was measured.")
+    canciones, k4, filas, fallos, mudas = [], [], [], 0, 0
+    for cancion, oficiales, cache_musc, audio in lista:
+        t0 = time.time()
+        notas = notas_muscriptor(None, cache_musc, a.model)
+        guit = [n for n in notas if es_guitarra_musc(n)]
+        if not guit:
+            print(f"  skipped {cancion}: MuScriptor wrote no guitar", flush=True)
+            continue
+        try:
+            stem = stem_guitarra(c, audio, cache, K1_FUENTE)
+            t1 = time.time()
+            lead, rhythm = partir_listra(audio, stem, cache)
+            (yl, sr), (yr, _) = (sf.read(str(x), dtype="float32", always_2d=True) for x in (lead, rhythm))
+            ys, srs = sf.read(str(stem), dtype="float32", always_2d=True)
+        except Exception as ex:
+            fallos += 1
+            print(f"  {cancion}: FAILED: {type(ex).__name__}: {ex}", flush=True)
+            continue
+        print(f"  {cancion}: stem {t1 - t0:.0f} s, split {time.time() - t1:.0f} s", flush=True)
+        g = {k: leer_guitarra(oficiales[k], 0.0) for k in ("lead", "rhythm")}
+        ets = etiquetas_j6(guit, notas_guitarra_oficial(g["lead"]), notas_guitarra_oficial(g["rhythm"]))
+        parte = reparto_armonicos(yl, yr, sr, guit, notas)
+        mudas += int((~np.isfinite(parte)).sum())
+        m = {"listra": sin_huecos(parte, 0.5), "center_stem": centro_estereo(ys, srs, guit, notas)}
+        _, junto = medidas_j6b(guit, m["center_stem"])
+        canciones.append((cancion, ets, m, junto))
+        abiertas = [[b + o + int(round(x["cents"] / 100.0)) for b, o in zip(GUITARRA_ESTANDAR, x["afinacion"])]
+                    for x in g.values()]
+        acordes, sin_leer = acordes_k4(c, guit, ets, abiertas)
+        k4.append((cancion, acordes))
+        et = np.array(ets)
+        fila = {"song": cancion, **{k: ets.count(k) for k in ("lead", "rhythm", "both", "none")},
+                "lead_track_share": round(float((yl ** 2).sum() / max(float((yl ** 2).sum() + (yr ** 2).sum()), 1e-12)), 3),
+                "chords_mixed": sum(x for x, _ in acordes), "chords_not_mixed": sum(not x for x, _ in acordes),
+                "chords_unread": sin_leer}
+        for k in K1_MEDIDAS:
+            l, rr = m[k][et == "lead"], m[k][et == "rhythm"]
+            fila[k] = round(auc_de(list(l), list(rr)), 4) if min(len(l), len(rr)) >= J6B_MIN_CANCION else None
+        filas.append(fila)
+    if not canciones:
+        raise SystemExit("No song could be measured (see the messages above).")
+    r3 = lambda x: "-" if x is None else f"{x:.3f}"
+    print("\n" + "-" * 100 + "\nK1, K4 and K5 (rule 5; written before the data, see K1_AUC)")
+    if ver:
+        print(f"{'song':36} {'Lead':>5} {'Rhy.':>5} {'both':>5} {'none':>5} {'listra':>7} {'center_s':>8} {'Lead track':>10} "
+              f"{'mixed':>6} {'not m.':>6}")
+        for f in filas:
+            print(f"{f['song'][:36]:36} {f['lead']:>5} {f['rhythm']:>5} {f['both']:>5} {f['none']:>5} {r3(f['listra']):>7} "
+                  f"{r3(f['center_stem']):>8} {f['lead_track_share']:>10.0%} {f['chords_mixed']:>6} {f['chords_not_mixed']:>6}")
+    tot = {k: sum(f[k] for f in filas) for k in ("lead", "rhythm", "both", "none")}
+    d, _ = diagnostico_j6b(canciones, K1_MEDIDAS)
+    d["center_stem"].pop("separates")                                  # K5 is data
+    d["listra"]["separates"] = d["listra"]["auc"] is not None and d["listra"]["auc"] >= K1_AUC - 1e-9
+    d4 = diagnostico_k4(k4)
+    print(f"{len(canciones)} songs measured ({sin_cache} without cache or audio, {fallos} failed); guitar notes: Lead "
+          f"{tot['lead']}, Rhythm {tot['rhythm']}, both {tot['both']}, neither {tot['none']}; silent in both tracks {mudas}")
+    print(f"  {'measure':16} {'AUC':>7} {'songs':>6} {'>=0.80':>7}   data: {'overlapping':>11} {'songs':>6} {'pooled':>7}")
+    for k, nombre in (("listra", "K1 listra"), ("center_stem", "K5 center (data)")):
+        x = d[k]
+        print(f"  {nombre:16} {r3(x['auc']):>7} {x['songs_read']:>6} {x['songs_over_gate']:>7}         "
+              f"{r3(x['auc_overlap']):>11} {x['songs_overlap']:>6} {r3(x['auc_pooled']):>7}"
+              + ("  SEPARATES" if x.get("separates") else ""))
+    print(f"  {'K4 no hand':16} {r3(d4['auc']):>7} {d4['songs_read']:>6} {d4['songs_over_gate']:>7}         chords that don't "
+          f"fit one hand: mixed {d4['mixed_no_fit']} of {d4['mixed']}, not mixed {d4['not_mixed_no_fit']} of {d4['not_mixed']}"
+          + ("  SEPARATES" if d4["separates"] else ""))
+    print(f"  Gates: mean AUC inside each song >= {K1_AUC:.2f} (K1) and >= {K4_AUC:.2f} (K4), over the songs with "
+          f"{J6B_MIN_CANCION}+ of each label ({J6B_CANCIONES}+ songs), in development and in validation.")
+    out = {"model": a.model, "stem": K1_FUENTE, "listra": {"revision": LISTRA_REVISION, "sha256": LISTRA_SHA256},
+           "songs_n": len(canciones), "failed": fallos, "without_cache": sin_cache, "labels": tot, "silent": mudas,
+           "measures": d, "k4": d4, "songs": filas}
+    lee = lambda x: "incomplete" if fallos else "unread" if x["auc"] is None else "separates" if x["separates"] else "no"
+    out["k1_result"], out["k4_result"] = lee(d["listra"]), lee(d4)
+    print("\n" + "-" * 100)
+    no_leida = {"incomplete": f"NOT DECIDED, {fallos} songs failed: run it again",
+                "unread": f"CAN'T BE READ, fewer than {J6B_CANCIONES} songs with enough of each label -> nothing is proposed"}
+    if CONJUNTO == "dev":
+        print("Decision (development):")
+        print("  K1: " + no_leida.get(out["k1_result"], "SEPARATES -> validation must confirm it; then propose (not build) K2, "
+              "MuScriptor on each track" if out["k1_result"] == "separates" else
+              "does not separate -> the Lead/Rhythm line closes; no other measure is tried on these songs (stop rule)"))
+        print("  K4: " + no_leida.get(out["k4_result"], "SEPARATES -> validation must confirm it; then propose (not build) it"
+              + ("" if out["k1_result"] == "separates" else ", only to take false chords out of the Combo")
+              if out["k4_result"] == "separates" else "does not separate -> K4 closes"))
+    else:
+        try:
+            dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["k1"]
+        except (OSError, KeyError, ValueError):
+            dev = {}
+            print("Validation against development: no development result (run --set dev first)")
+        out["confirmed"] = {}
+        for k, cierre in (("k1", "the Lead/Rhythm line closes (stop rule)"), ("k4", "K4 closes")) if dev else ():
+            antes, ahora = dev.get(f"{k}_result"), out[f"{k}_result"]
+            conf = antes == "separates" and ahora == "separates"
+            out["confirmed"][k] = conf
+            print(f"  {k.upper()}, validation against development: "
+                  + ("nothing to confirm" if antes != "separates" else "CONFIRMED" if conf
+                     else no_leida.get(ahora, f"NOT confirmed -> {cierre}")))
+    salida = ruta_resultado(a.label)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({"k1": out}, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"-> {salida}")
 
 
@@ -6910,19 +7287,22 @@ def main():
     s.add_argument("--baseline", default="g4-e1", help="the 'chords' result to compare with (default: g4-e1)")
     s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
     s.add_argument("--label", help="name of the result (default: muscriptor-<model>; with --hybrid, g4-hib; with "
-                   "--stage 2c, g4-2c; i8, g4-i8; f1, f1; j5b, j5b; j6b, j6b)")
+                   "--stage 2c, g4-2c; i8, g4-i8; f1, f1; j5b, j5b; j6b, j6b; k1, k1)")
     s.add_argument("--hybrid", action="store_true", help="G4 stage 2b: no MuScriptor run; the diagnostic of its ch_compat "
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "f1", "j5b", "j6b"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "f1", "j5b", "j6b", "k1"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). f1: roadmap F1, the "
                    "diagnostics J5 (MuScriptor's bass as a third opinion, on --run) and J6 (lead or rhythm guitar), "
                    "caches only (label f1). j5b: roadmap J5b, our bass notes rewritten with MuScriptor's bass as a third "
                    "opinion (V1 to V4) and scored, caches only (label j5b). j6b: lead or rhythm guitar by "
-                   "stereo image and register, from the caches and the bench audio (label j6b)")
+                   "stereo image and register, from the caches and the bench audio (label j6b). k1: the guitar stem split in Lead and "
+                   "Rhythm by Listra92: which track each note sounds in (label k1); it always uses the g6s stem")
+    s.add_argument("--plan", action="store_true", help="with --stage k1: only say what is missing and about how long it "
+                   "would take; nothing is downloaded or separated")
     s.add_argument("--tables", action="store_true", help="with --stage 2c or i8: also the per-song tables of MuScriptor "
                    "and madmom as they are")
     s = sub.add_parser("basicpitch", help="B5 (phase B1): rule 5's diagnostic of Basic Pitch on the bass stems a run kept: "
