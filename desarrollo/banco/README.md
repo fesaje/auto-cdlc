@@ -316,6 +316,17 @@ leave-one-out)? If it separates, two guitar arrangements are proposed; if not, J
 (rule 6) and must go the same way. JSON `f1` in `datos/results/f1.json`. Everything written above `F1_AUC` in `banco.py`.
 Nothing changes in the program.
 
+**J6b, lead or rhythm guitar by stereo image and register (roadmap G2, 23-12-2026; written before the data; CPU).**
+`muscriptor --stage j6b` (`muscriptor_j6b.bat`, minutes; leaves `j6b-dev.txt` and `j6b-val.txt`): J6 again with other
+measures, on the songs with official Lead and Rhythm. MuScriptor isn't run again; the bench's audio is opened only to see
+where each note sits in the stereo image. Measures of each guitar note, a higher value meaning Lead: `center` (mid against
+side energy at the note's harmonics), `height` (pitch), `alone` (fewer guitar notes sounding with it), `line` (on the top
+line and moving by small steps), `register` (the last three together) and `all`. AUC inside each song, averaged over the
+songs with 10+ notes of each label (4+ songs); as data, only the notes that overlap another one, and the pooled AUC. One
+that reaches 0.80 in development and again in validation (totals only, rule 6) -> two guitar arrangements are proposed,
+not built; if none, J6b and G2 close. JSON `j6b` in `datos/results/j6b.json`. Everything written above `J6B_MEDIDAS` in
+`banco.py`. Nothing changes in the program.
+
 **J5b, MuScriptor's bass as a third opinion (roadmap J5b, 22-12-2026; written before the data; CPU, caches only).**
 `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutes; leaves `j5b-dev.txt` and `j5b-val.txt`)
 rewrites our bass notes with MuScriptor's and scores the result like `evaluate`. Each variant changes the notes in a
@@ -695,6 +706,18 @@ etiqueta Lead o Rhythm según con cuál coincide (±50 ms, mismo tono); ¿el ins
 de la proporción de Lead de su instrumento en las demás canciones, dejando fuera la propia)? Si separa, se proponen dos
 arreglos de guitarra; si no, se cierran J6 y G2. Validación solo en totales (regla 6), y tiene que ir en el mismo sentido.
 JSON `f1` en `datos/results/f1.json`. Todo escrito encima de `F1_AUC` en `banco.py`. No cambia nada en el programa.
+
+**J6b, guitarra solista o rítmica por el estéreo y el registro (roadmap G2, 23-12-2026; escrito antes de los datos;
+CPU).** `muscriptor --stage j6b` (`muscriptor_j6b.bat`, minutos; deja `j6b-dev.txt` y `j6b-val.txt`): J6 otra vez con
+otras medidas, en las canciones con Lead y Rhythm oficiales. MuScriptor no se vuelve a ejecutar; el audio del banco solo se
+abre para ver en qué sitio del estéreo está cada nota. Medidas de cada nota de guitarra, más alto quiere decir Lead:
+`center` (energía del centro frente a los lados en los armónicos de la nota), `height` (altura), `alone` (menos notas de
+guitarra sonando con ella), `line` (en la línea de arriba y con saltos pequeños), `register` (las tres últimas juntas) y
+`all`. AUC dentro de cada canción, media de las canciones con 10 o más notas de cada etiqueta (4 o más canciones); como
+dato, solo las notas que coinciden con otra, y el AUC de todas juntas. Una que llegue a 0,80 en desarrollo y otra vez en
+validación (solo totales, regla 6) -> se proponen dos arreglos de guitarra, sin construirlos; si ninguna, se cierran J6b y
+G2. JSON `j6b` en `datos/results/j6b.json`. Todo escrito encima de `J6B_MEDIDAS` en `banco.py`. No cambia nada en el
+programa.
 
 **J5b, el bajo de MuScriptor como tercera opinión (roadmap J5b, 22-12-2026; escrito antes de los datos; CPU, solo
 cachés).** `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutos; deja `j5b-dev.txt` y `j5b-val.txt`)

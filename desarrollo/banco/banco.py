@@ -4209,6 +4209,9 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "f1":
         a.label = a.label or "f1"
         return cmd_muscriptor_f1(a)
+    if getattr(a, "stage", None) == "j6b":
+        a.label = a.label or "j6b"
+        return cmd_muscriptor_j6b(a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
         return cmd_muscriptor_j5b(a)
@@ -5824,6 +5827,237 @@ def cmd_muscriptor_f1(a):
     print(f"-> {salida}")
 
 
+# ---- J6b (23-12-2026, "G2 reopened by the user", after a user's report on Reddit: with one guitar MuScriptor's part is
+# "pretty close", with several it is jumbled; written before any data of it). J6 asked the instrument MuScriptor gives a
+# note and it doesn't separate Lead from Rhythm (AUC 0.734 / 0.609). J6b asks where the note is: in the stereo image and
+# among the other guitar notes. Bench only: the MuScriptor caches (mix.json) and, for the stereo image, the bench's own
+# audio (the .ogg MuScriptor read). Nothing is transcribed or separated again and auto_cdlc.py doesn't change.
+#
+# Labels: J6's (etiquetas_j6), on the songs with official Lead and Rhythm. Notes matching both or neither are left out of
+# the AUC (counted), but they do count as context for the measures below (the program would see them too).
+#
+# Measures of each MuScriptor guitar note. A higher value always means "more like Lead"; the side is fixed here, so only
+# an AUC >= 0.80 counts (never <= 0.20):
+#   center   1 - S / (M + S), energy of the side (L-R)/2 and mid (L+R)/2 signals at the note's first J6B_ARM harmonics,
+#            in windows of J6B_VENTANA samples from its onset for at most J6B_DURA_S (and not past its end). Harmonics that
+#            another MuScriptor note (any instrument) sounding at the onset also has (within 3 %) are left out, unless none
+#            is left. The idea: solos sit in the centre; rhythm guitars at one side or doubled at both. A mono song gives
+#            the same value to all its notes (no information).
+#   height   the note's pitch.
+#   alone    minus the number of other guitar notes sounding at its onset (starting within MUSC_JUNTAS_S counts).
+#   line     0 if a higher guitar note sounds at its onset; if not (it is on the top line), 1 / (1 + the mean interval in
+#            semitones to the previous and next notes of the top line within J6B_LINEA_S; 12 where there is none).
+#   register the mean of height, alone and line, each as its rank (0 to 1) among the song's guitar notes.
+#   all      the mean of center and register, as ranks. Equal weights: nothing is fitted.
+#
+# Diagnostic. AUC inside each song (Lead as the positive class): the program would have to split each song by itself.
+# A song is read with J6B_MIN_CANCION notes of each label; the measure's AUC is the mean over those songs, and it is read
+# with J6B_CANCIONES songs or more. As data, not deciding: the pooled AUC of the ranks, and the AUC inside each song of the
+# overlapping notes only (another guitar note starting within MUSC_JUNTAS_S: the ones the Combo joins into a chord).
+# Criterion: the winner is the measure with the highest AUC in development, if it is >= F1_AUC (0.80); of those less than
+# J6B_EMPATE below it that also pass, the first in J6B_MEDIDAS (the simplest). Validation, read only in totals, confirms
+# it if that same measure is >= 0.80 there. Confirmed: propose (not build) two guitar arrangements, with a gate of their
+# own on the bench's guitar score. Otherwise J6b closes without code, and G2 with it.
+J6B_MEDIDAS = ("center", "height", "alone", "line", "register", "all")
+J6B_ARM = 6
+J6B_VENTANA = 4096
+J6B_DURA_S = 0.30
+J6B_LINEA_S = 2.0
+J6B_MIN_CANCION = 10
+J6B_CANCIONES = 4
+J6B_EMPATE = 0.01
+
+
+def es_guitarra_musc(n):
+    return "guitar" in n[3].lower() and "bass" not in n[3].lower()
+
+
+def rangos01(v):
+    """Ranks of the values from 0 to 1, ties sharing their mean; 0.5 for all when there is nothing to rank."""
+    v = np.asarray(v, float)
+    if len(v) < 2:
+        return np.full(len(v), 0.5)
+    _, inv, cuenta = np.unique(v, return_inverse=True, return_counts=True)
+    fin = np.cumsum(cuenta)
+    return ((fin - cuenta + fin - 1) / 2.0)[inv] / (len(v) - 1)
+
+
+def centro_estereo(y, sr, notas, todas):
+    """J6b's 'center' of each note (start, end, MIDI, instrument) in the stereo audio y (samples, channels). todas: every
+    MuScriptor note, whose harmonics are avoided."""
+    if y.ndim < 2 or y.shape[1] < 2:
+        return np.full(len(notas), 1.0)
+    medio, lado = (y[:, 0] + y[:, 1]) / 2.0, (y[:, 0] - y[:, 1]) / 2.0
+    N = J6B_VENTANA
+    ventana = np.hanning(N)
+    ini = np.array([n[0] for n in todas], float)
+    fin = np.array([n[1] for n in todas], float)
+    hz = 440.0 * 2.0 ** ((np.array([n[2] for n in todas], float) - 69) / 12.0)
+    out = []
+    for t0, t1, p, _ in notas:
+        f0 = 440.0 * 2.0 ** ((p - 69) / 12.0)
+        arm = [f0 * k for k in range(1, J6B_ARM + 1) if f0 * k < sr / 2 - 100]
+        otras = hz[(ini <= t0 + MUSC_JUNTAS_S) & (fin > t0 + 0.02) & (np.abs(hz / f0 - 1) > 0.01)]
+        libres = [f for f in arm if not any(abs(f / (g * max(1, round(f / g))) - 1) < 0.03 for g in otras)] or arm
+        bins = sorted({b for f in libres for b in range(int(round(f * N / sr)) - 1, int(round(f * N / sr)) + 2)
+                       if 0 < b <= N // 2})
+        a = max(0, int(t0 * sr))
+        b = max(a + N, int(min(t1, t0 + J6B_DURA_S) * sr))
+        em = el = 0.0
+        for i in range(a, b - N + 1, N // 2):
+            if i + N > len(medio):
+                break
+            em += float((np.abs(np.fft.rfft(medio[i:i + N] * ventana)[bins]) ** 2).sum())
+            el += float((np.abs(np.fft.rfft(lado[i:i + N] * ventana)[bins]) ** 2).sum())
+        out.append(em / (em + el) if em + el > 1e-9 else np.nan)
+    out = np.array(out, float)
+    hay = np.isfinite(out)
+    out[~hay] = np.median(out[hay]) if hay.any() else 1.0        # a silent note says nothing: the song's median
+    return np.round(out, 6)
+
+
+def medidas_j6b(guit, centro):
+    """J6b's measures of a song's guitar notes (sorted by start): {measure: values}, and which notes overlap."""
+    t0 = np.array([n[0] for n in guit], float)
+    t1 = np.array([n[1] for n in guit], float)
+    p = np.array([n[2] for n in guit], float)
+    solo, arriba, junto = [], [], []
+    for i in range(len(guit)):
+        suenan = (t0 <= t0[i] + MUSC_JUNTAS_S) & ((t1 > t0[i] + 0.02) | (np.abs(t0 - t0[i]) <= MUSC_JUNTAS_S))
+        suenan[i] = False
+        solo.append(-int(suenan.sum()))
+        arriba.append(not (p[suenan] > p[i]).any())
+        cerca = np.abs(t0 - t0[i]) <= MUSC_JUNTAS_S
+        junto.append(bool(cerca.sum() > 1))
+    linea = np.zeros(len(guit))
+    cima = [i for i in range(len(guit)) if arriba[i]]
+    for k, i in enumerate(cima):
+        saltos = []
+        for j in (k - 1, k + 1):
+            vale = 0 <= j < len(cima) and abs(t0[cima[j]] - t0[i]) <= J6B_LINEA_S
+            saltos.append(abs(p[cima[j]] - p[i]) if vale else 12.0)
+        linea[i] = 1.0 / (1.0 + sum(saltos) / 2.0)
+    m = {"center": np.asarray(centro, float), "height": p, "alone": np.array(solo, float), "line": linea}
+    m["register"] = np.round((rangos01(m["height"]) + rangos01(m["alone"]) + rangos01(m["line"])) / 3.0, 9)
+    m["all"] = np.round((rangos01(m["center"]) + rangos01(m["register"])) / 2.0, 9)
+    return m, np.array(junto, bool)
+
+
+def diagnostico_j6b(canciones):
+    """J6b over [(song, labels, measures, overlapping)]: per measure, the mean AUC inside each song, how many songs it is
+    read on and the data variants; and the winner by the rule above."""
+    res = {}
+    for medida in J6B_MEDIDAS:
+        dentro, solapadas, pos, neg = [], [], [], []
+        for _, ets, m, junto in canciones:
+            et = np.array(ets)
+            v, r = m[medida], rangos01(m[medida])
+            for lista, vale in ((dentro, np.ones(len(et), bool)), (solapadas, junto)):
+                l, rr = v[(et == "lead") & vale], v[(et == "rhythm") & vale]
+                if min(len(l), len(rr)) >= J6B_MIN_CANCION:
+                    lista.append(auc_de(list(l), list(rr)))
+            pos += list(r[et == "lead"])
+            neg += list(r[et == "rhythm"])
+        media = lambda x: round(float(np.mean(x)), 4) if len(x) >= J6B_CANCIONES else None
+        a = auc_de(pos, neg) if min(len(pos), len(neg)) >= J5_MIN else None
+        res[medida] = {"auc": media(dentro), "songs_read": len(dentro), "auc_overlap": media(solapadas),
+                       "songs_overlap": len(solapadas), "auc_pooled": None if a is None else round(a, 4),
+                       "songs_over_gate": sum(x >= F1_AUC for x in dentro)}
+        res[medida]["separates"] = res[medida]["auc"] is not None and res[medida]["auc"] >= F1_AUC - 1e-9
+    pasan = [k for k in J6B_MEDIDAS if res[k]["separates"]]
+    mejor = max((res[k]["auc"] for k in pasan), default=None)
+    return res, next((k for k in pasan if res[k]["auc"] > mejor - J6B_EMPATE), None)
+
+
+def cmd_muscriptor_j6b(a):
+    """J6b: does the place of a note in the stereo image, or among the other guitar notes, tell Lead from Rhythm? (rule 5,
+    see above J6B_MEDIDAS)."""
+    import soundfile as sf
+    musc_dir = DATOS / "guitar" / f"muscriptor-{a.model}"
+    refs = sorted(dir_refs().glob("*.json"))
+    ver = CONJUNTO == "dev" or VER_VALIDACION
+    print(f"J6b, lead or rhythm guitar by stereo image and register: MuScriptor {a.model} caches ({musc_dir}), "
+          f"{len(refs)} songs in the set; MuScriptor is not run again", flush=True)
+    canciones, filas, sin_cache, sin_audio, mono = [], [], 0, 0, 0
+    for r in refs:
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        oficiales = guitarras_oficiales(ref)
+        if "lead" not in oficiales or "rhythm" not in oficiales:
+            continue
+        nombre = nombre_archivo(ref["song"])
+        cache, audio = musc_dir / nombre / "mix.json", dir_audio() / f"{nombre}.ogg"
+        if not cache.exists() or not audio.exists():
+            sin_cache += not cache.exists()
+            sin_audio += cache.exists()
+            print(f"  skipped {ref['song']}: no " + ("audio" if cache.exists() else "MuScriptor cache (mix.json)"), flush=True)
+            continue
+        notas = notas_muscriptor(None, cache, a.model)
+        guit = [n for n in notas if es_guitarra_musc(n)]
+        if not guit:
+            print(f"  skipped {ref['song']}: MuScriptor wrote no guitar", flush=True)
+            continue
+        ets = etiquetas_j6(guit, notas_guitarra_oficial(leer_guitarra(oficiales["lead"], 0.0)),
+                           notas_guitarra_oficial(leer_guitarra(oficiales["rhythm"], 0.0)))
+        y, sr = sf.read(str(audio), dtype="float32", always_2d=True)
+        es_mono = y.shape[1] < 2 or float(np.mean((y[:, 0] - y[:, 1]) ** 2)) < 1e-4 * float(np.mean(y ** 2) + 1e-12)
+        mono += es_mono
+        centro = np.ones(len(guit)) if es_mono else centro_estereo(y, sr, guit, notas)
+        m, junto = medidas_j6b(guit, centro)
+        canciones.append((ref["song"], ets, m, junto))
+        et = np.array(ets)
+        fila = {"song": ref["song"], **{k: ets.count(k) for k in ("lead", "rhythm", "both", "none")}, "mono": bool(es_mono)}
+        for k in J6B_MEDIDAS:
+            l, rr = m[k][et == "lead"], m[k][et == "rhythm"]
+            fila[k] = round(auc_de(list(l), list(rr)), 4) if min(len(l), len(rr)) >= J6B_MIN_CANCION else None
+        filas.append(fila)
+    if not canciones:
+        raise SystemExit("No song of the set has official Lead and Rhythm, a MuScriptor cache and its audio: run "
+                         "preparar.bat and muscriptor.bat first.")
+    r3 = lambda x: "-" if x is None else f"{x:.3f}"
+    print("\n" + "-" * 100 + "\nJ6b (rule 5; written before the data, see J6B_MEDIDAS)")
+    if ver:
+        print(f"{'song':36} {'Lead':>5} {'Rhy.':>5} {'both':>5} {'none':>5} " + " ".join(f"{k:>8}" for k in J6B_MEDIDAS))
+        for f in filas:
+            print(f"{f['song'][:36]:36} {f['lead']:>5} {f['rhythm']:>5} {f['both']:>5} {f['none']:>5} "
+                  + " ".join(f"{r3(f[k]):>8}" for k in J6B_MEDIDAS) + ("  mono" if f["mono"] else ""))
+    tot = {k: sum(f[k] for f in filas) for k in ("lead", "rhythm", "both", "none")}
+    d, ganadora = diagnostico_j6b(canciones)
+    print(f"{len(canciones)} songs with official Lead and Rhythm ({mono} mono; without cache {sin_cache}, without audio "
+          f"{sin_audio}); guitar notes: Lead {tot['lead']}, Rhythm {tot['rhythm']}, both {tot['both']}, neither {tot['none']}")
+    print(f"  {'measure':10} {'AUC':>7} {'songs':>6} {'>=0.80':>7}   data: {'overlapping':>11} {'songs':>6} {'pooled':>7}")
+    for k in J6B_MEDIDAS:
+        x = d[k]
+        print(f"  {k:10} {r3(x['auc']):>7} {x['songs_read']:>6} {x['songs_over_gate']:>7}         {r3(x['auc_overlap']):>11} "
+              f"{x['songs_overlap']:>6} {r3(x['auc_pooled']):>7}" + ("  SEPARATES" if x["separates"] else ""))
+    print(f"  Criterion: mean AUC inside each song >= {F1_AUC} (songs with {J6B_MIN_CANCION}+ notes of each label, "
+          f"{J6B_CANCIONES}+ songs).")
+    out = {"model": a.model, "songs_n": len(canciones), "mono": int(mono), "labels": tot, "measures": d, "winner": ganadora,
+           "songs": filas}
+    print("\n" + "-" * 100)
+    if CONJUNTO == "dev":
+        if ganadora:
+            print(f"Decision (development): '{ganadora}' SEPARATES -> validation must confirm it; then propose (not build) "
+                  f"two guitar arrangements, Lead and Rhythm")
+        elif all(d[k]["auc"] is None for k in J6B_MEDIDAS):
+            print(f"Decision (development): CAN'T BE READ, fewer than {J6B_CANCIONES} songs with enough notes of each label "
+                  f"-> nothing is proposed")
+        else:
+            print("Decision (development): nothing separates -> J6b closes without code, and G2 with it")
+    else:
+        try:
+            dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["j6b"]["winner"]
+            conf = dev is not None and d[dev]["separates"]
+            out["development_winner"], out["confirmed"] = dev, bool(conf)
+            print("Validation against development: " + ("nothing to confirm" if dev is None else
+                  f"'{dev}' " + ("CONFIRMED" if conf else "NOT confirmed -> J6b closes without code, and G2 with it")))
+        except (OSError, KeyError, ValueError):
+            print("Validation against development: no development result (run --set dev first)")
+    salida = ruta_resultado(a.label)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({"j6b": out}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"-> {salida}")
+
+
 # ---- J5b (22-12-2026, "Roadmap J5b", after F1: J5 separates and is confirmed in validation; written before any data of
 # it). The vote "MuScriptor's bass as a third opinion", bench only: the MuScriptor caches the bench already has
 # (datos/guitar/muscriptor-<model>/<song>/mix.json) and the bass run 0.9.3-b2 (analisis.json, muertas.json). No audio is
@@ -6676,18 +6910,19 @@ def main():
     s.add_argument("--baseline", default="g4-e1", help="the 'chords' result to compare with (default: g4-e1)")
     s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
     s.add_argument("--label", help="name of the result (default: muscriptor-<model>; with --hybrid, g4-hib; with "
-                   "--stage 2c, g4-2c; i8, g4-i8; f1, f1; j5b, j5b)")
+                   "--stage 2c, g4-2c; i8, g4-i8; f1, f1; j5b, j5b; j6b, j6b)")
     s.add_argument("--hybrid", action="store_true", help="G4 stage 2b: no MuScriptor run; the diagnostic of its ch_compat "
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "f1", "j5b"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "f1", "j5b", "j6b"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). f1: roadmap F1, the "
                    "diagnostics J5 (MuScriptor's bass as a third opinion, on --run) and J6 (lead or rhythm guitar), "
                    "caches only (label f1). j5b: roadmap J5b, our bass notes rewritten with MuScriptor's bass as a third "
-                   "opinion (V1 to V4) and scored, caches only (label j5b)")
+                   "opinion (V1 to V4) and scored, caches only (label j5b). j6b: lead or rhythm guitar by "
+                   "stereo image and register, from the caches and the bench audio (label j6b)")
     s.add_argument("--tables", action="store_true", help="with --stage 2c or i8: also the per-song tables of MuScriptor "
                    "and madmom as they are")
     s = sub.add_parser("basicpitch", help="B5 (phase B1): rule 5's diagnostic of Basic Pitch on the bass stems a run kept: "

@@ -7,6 +7,11 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
+- **Unreleased** (roadmap G2, 23-12-2026).
+  - Bench (development only): `muscriptor --stage j6b` (`muscriptor_j6b.bat`, minutes; MuScriptor isn't run again) checks
+    whether the place of a guitar note in the stereo image, or its register among the other guitar notes, tells Lead notes
+    from Rhythm ones, with the criterion written before the data. Nothing changes in the program.
+
 - **1.0.3** (roadmap J5b and J5c, 22-12-2026).
   - Bass notes from MuScriptor (experimental). Songs made with the MuScriptor guitar now take its bass too, with no
     extra time; the rest keep auto-cdlc's. `bass_notes` in `config.txt` (`auto` = `with_guitar`, `own`, `muscriptor`;

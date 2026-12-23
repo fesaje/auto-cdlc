@@ -836,6 +836,119 @@ def prueba_f1_muscriptor():
         shutil.rmtree(datos, ignore_errors=True)
 
 
+def prueba_j6b_muscriptor():
+    """J6b (bench): the measures and the winner's rule as written above J6B_MEDIDAS in banco.py. Cases made by hand (ranks,
+    top line, notes alone, a centred tone against one at a side and one doubled at both), then 'muscriptor --stage j6b'
+    end to end on a bench made here: a high Lead in the centre over a low Rhythm at the left (everything separates and
+    validation confirms), the same with both guitars in the same place, register and rhythm (nothing separates), and a
+    validation that plays it the other way round (not confirmed). Validation songs aren't named."""
+    import argparse
+    import numpy as np
+    import soundfile as sf
+    assert list(b.rangos01([5, 1, 1, 9])) == [2 / 3, 1 / 6, 1 / 6, 1.0] and list(b.rangos01([3])) == [0.5]
+    G = "clean_electric_guitar"
+    guit = [(0.0, 0.9, 40, G), (0.01, 0.5, 64, G), (1.0, 1.4, 66, G), (1.2, 1.4, 45, G)]
+    m, junto = b.medidas_j6b(guit, [1, 1, 1, 1])
+    assert list(m["alone"]) == [-1, -1, 0, -1] and list(junto) == [True, True, False, False]
+    assert list(m["line"]) == [0, 1 / 8, 1 / 8, 0]             # intervals 2 and none (12): mean 7
+    sr = 22050
+    t = np.arange(sr * 2) / sr
+    tono = lambda p, fase=0.0: sum(np.sin(2 * np.pi * 440 * 2 ** ((p - 69) / 12) * k * t + fase * k) / k for k in (1, 2, 3))
+    y = np.stack([tono(64) + tono(50) + tono(57), tono(64) + tono(57, 1.6)], 1) * 0.1
+    cen = b.centro_estereo(y, sr, [(0.1, 1.0, 64, G), (0.1, 1.0, 50, G), (0.1, 1.0, 57, G)],
+                           [(0.1, 1.0, 64, G), (0.1, 1.0, 50, G), (0.1, 1.0, 57, G)])
+    assert cen[0] > 0.95 and abs(cen[1] - 0.5) < 0.1 and cen[2] < 0.8, cen
+    assert (b.centro_estereo(y[:, :1], sr, guit, guit) == 1).all()
+
+    datos = Path(tempfile.mkdtemp(prefix="auto-cdlc-j6b-"))
+    guardado = b.DATOS
+    try:
+        b.DATOS = datos
+
+        def guitarra_xml(ruta, cuerda, alturas):
+            notas = "".join(f'<note time="{x:.3f}" string="{cuerda}" fret="{f}" sustain="0"/>' for x, f in alturas)
+            ruta.write_text('<?xml version="1.0" encoding="utf-8"?><song><tuning string0="0" string1="0" string2="0" '
+                            'string3="0" string4="0" string5="0"/><ebeats><ebeat time="0.000" measure="1"/></ebeats>'
+                            '<phrases><phrase maxDifficulty="0" name="a"/></phrases><phraseIterations>'
+                            '<phraseIteration time="0.000" phraseId="0"/></phraseIterations><levels><level '
+                            f'difficulty="0"><notes>{notas}</notes></level></levels></song>', encoding="utf-8")
+
+        def cancion(k, conjunto, modo):
+            """modo: 'bien' (Lead high and centred), 'reves' (the Lead's chart is the low, left guitar), 'igual'."""
+            nombre, clave = f"Band - {conjunto} Tune {k}", f"{conjunto}{k}"
+            refs, audio = b.dir_refs(conjunto), b.dir_audio(conjunto)
+            for d in (refs, audio, datos / "extracted" / clave):
+                d.mkdir(parents=True, exist_ok=True)
+            (refs / f"{nombre}.json").write_text(json.dumps({"song": nombre, "dlc_key": clave}), encoding="utf-8")
+            if modo == "igual":                          # one guitar, note by note to one chart or the other at random
+                rng = np.random.default_rng(k)
+                todas = [(1.0 + 0.3 * j, int(rng.integers(0, 5))) for j in range(120)]
+                a_lead = rng.permutation(120) < 60
+                lead = [n for n, x in zip(todas, a_lead) if x]
+                rhythm = [n for n, x in zip(todas, a_lead) if not x]
+                cl = cr = 3
+            else:
+                lead = [(1.0 + 0.6 * j, j % 5) for j in range(40)]
+                rhythm = [(1.0 + 0.6 * j, (3 * j) % 5) for j in range(40)]
+                cl, cr = (5, 0) if modo == "bien" else (0, 5)
+            ext = datos / "extracted" / clave
+            guitarra_xml(ext / "lead_RS2.xml", cl, lead)
+            guitarra_xml(ext / "rhythm_RS2.xml", cr, rhythm)
+            y = np.zeros((int(sr * 40), 2))
+            ev, i = [], 0
+            for cuerda, notas in ((cl, lead), (cr, rhythm)):
+                for x, f in notas:
+                    p = (40, 45, 50, 55, 59, 64)[cuerda] + f
+                    n = np.arange(int(0.28 * sr))
+                    s = 0.1 * sum(np.sin(2 * np.pi * 440 * 2 ** ((p - 69) / 12) * h * n / sr) / h for h in (1, 2, 3))
+                    a0 = int(x * sr)
+                    y[a0:a0 + len(n), 0] += s
+                    if cuerda != 0:
+                        y[a0:a0 + len(n), 1] += s
+                    ev.append({"type": "start", "index": i, "start_time": x, "pitch": p, "instrument": G})
+                    ev.append({"type": "end", "start_event_index": i, "end_time": x + 0.28})
+                    i += 2
+            y += np.random.default_rng(1).normal(0, 1e-3, y.shape)
+            sf.write(str(audio / f"{b.nombre_archivo(nombre)}.ogg"), y, sr, format="OGG", subtype="VORBIS")
+            cache = datos / "guitar" / "muscriptor-small" / b.nombre_archivo(nombre) / "mix.json"
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text(json.dumps(ev), encoding="utf-8")
+
+        def corre(conjunto):
+            a = argparse.Namespace(run="x", model="small", label=None, stage="j6b", set=conjunto, show_validation=False,
+                                   hybrid=False, source="mix", baseline="g4-e1", ref=None, tables=False)
+            texto = io.StringIO()
+            with contextlib.redirect_stdout(texto):
+                b.por_conjuntos(b.cmd_muscriptor)(a)
+            f = "j6b.json" if conjunto == "dev" else "j6b-validation.json"
+            return texto.getvalue(), json.loads((datos / "results" / f).read_text(encoding="utf-8"))["j6b"]
+        for k in range(4):
+            cancion(k, "dev", "bien")
+            cancion(k, "validation", "bien")
+        texto, r = corre("dev")
+        assert r["labels"] == {"lead": 160, "rhythm": 160, "both": 0, "none": 0}, r["labels"]
+        assert r["measures"]["center"]["auc"] > 0.95 and r["measures"]["height"]["auc"] == 1.0, r["measures"]
+        assert r["measures"]["alone"]["auc"] == 0.5 and r["measures"]["height"]["auc_overlap"] == 1.0, r["measures"]
+        assert r["winner"] in ("center", "height") and "SEPARATES -> validation" in texto
+        texto, v = corre("validation")
+        assert v["confirmed"] and "CONFIRMED" in texto and "NOT" not in texto and "Tune" not in texto, texto
+        assert "Tune" not in json.dumps(v)
+        for k in range(4):
+            cancion(k, "validation", "reves")
+        texto, v = corre("validation")
+        assert not v["confirmed"] and "NOT confirmed" in texto, texto
+        for k in range(4):
+            cancion(k, "dev", "igual")
+        texto, r = corre("dev")
+        assert r["winner"] is None and "nothing separates" in texto, texto
+        shutil.rmtree(datos / "references")
+        cancion(0, "dev", "bien")
+        assert "CAN'T BE READ" in corre("dev")[0]            # one song is not enough
+    finally:
+        b.DATOS = guardado
+        shutil.rmtree(datos, ignore_errors=True)
+
+
 def prueba_j5b_muscriptor():
     """J5b (bench): the variants V1 to V4 as written above J5B_VARIANTES in banco.py. Cases made by hand (only real basses,
     what each variant drops or takes, our cents, V4's line, the winner's rule), then 'muscriptor --stage j5b' end to end on

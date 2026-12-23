@@ -7,6 +7,11 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
+- **Sin publicar** (roadmap G2, 23-12-2026).
+  - Banco (solo desarrollo): `muscriptor --stage j6b` (`muscriptor_j6b.bat`, minutos; MuScriptor no se vuelve a ejecutar)
+    comprueba si el sitio de una nota de guitarra en el estéreo, o su registro entre las demás notas de guitarra, distingue
+    las de Lead de las de Rhythm, con el criterio escrito antes de los datos. No cambia nada en el programa.
+
 - **1.0.3** (roadmap J5b y J5c, 22-12-2026).
   - Notas de bajo de MuScriptor (experimental). Las canciones hechas con la guitarra de MuScriptor llevan ahora también
     su bajo, sin tiempo extra; las demás siguen con el de auto-cdlc. Se cambia con `bass_notes` en `config.txt` (`auto` =
