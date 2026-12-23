@@ -10,7 +10,8 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 - **Sin publicar** (roadmap G2, 23-12-2026).
   - Banco (solo desarrollo): `muscriptor --stage j6b` (`muscriptor_j6b.bat`, minutos; MuScriptor no se vuelve a ejecutar)
     comprueba si el sitio de una nota de guitarra en el estéreo, o su registro entre las demás notas de guitarra, distingue
-    las de Lead de las de Rhythm, con el criterio escrito antes de los datos. No cambia nada en el programa.
+    las de Lead de las de Rhythm, con el criterio escrito antes de los datos. Medido: nada separa en desarrollo, cerrado. No
+    cambia nada en el programa.
 
 - **1.0.3** (roadmap J5b y J5c, 22-12-2026).
   - Notas de bajo de MuScriptor (experimental). Las canciones hechas con la guitarra de MuScriptor llevan ahora también

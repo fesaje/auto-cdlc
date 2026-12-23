@@ -326,6 +326,8 @@ songs with 10+ notes of each label (4+ songs); as data, only the notes that over
 that reaches 0.80 in development and again in validation (totals only, rule 6) -> two guitar arrangements are proposed,
 not built; if none, J6b and G2 close. JSON `j6b` in `datos/results/j6b.json`. Everything written above `J6B_MEDIDAS` in
 `banco.py`. Nothing changes in the program.
+**Measured on 23-12-2026: nothing separates in development** (best, `height`: 0.769; `center` 0.533), so J6b and G2 close
+without code. In validation `height` gives 0.851 and `center` 0.445; validation only confirms, so it doesn't reopen it.
 
 **J5b, MuScriptor's bass as a third opinion (roadmap J5b, 22-12-2026; written before the data; CPU, caches only).**
 `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutes; leaves `j5b-dev.txt` and `j5b-val.txt`)
@@ -718,6 +720,8 @@ dato, solo las notas que coinciden con otra, y el AUC de todas juntas. Una que l
 validación (solo totales, regla 6) -> se proponen dos arreglos de guitarra, sin construirlos; si ninguna, se cierran J6b y
 G2. JSON `j6b` en `datos/results/j6b.json`. Todo escrito encima de `J6B_MEDIDAS` en `banco.py`. No cambia nada en el
 programa.
+**Medida el 23-12-2026: nada separa en desarrollo** (la mejor, `height`: 0,769; `center` 0,533), así que J6b y G2 se
+cierran sin código. En validación `height` da 0,851 y `center` 0,445; la validación solo confirma, así que no la reabre.
 
 **J5b, el bajo de MuScriptor como tercera opinión (roadmap J5b, 22-12-2026; escrito antes de los datos; CPU, solo
 cachés).** `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutos; deja `j5b-dev.txt` y `j5b-val.txt`)
