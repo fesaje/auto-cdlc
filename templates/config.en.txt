@@ -182,6 +182,11 @@ bass_notes = auto
 # exactly the same notes and chords. For songs that already have that guitar: change it here and regenerate them.
 guitar_join_anchors = no
 
+# More time before the first note (roadmap L2). yes = if the first bass note comes before second 8, silence is added so
+# that it comes at second 10. The notes stay in time with the music. Only for songs processed from now on (to change one
+# you already have, process it again).
+long_lead_in = no
+
 # Tag in the game's title the songs whose tab may be unreliable (the same reliability as in the report and
 # in auto-cdlc.bat): "Title [?]" medium, "Title [??]" low; high reliability gets no tag. The songs keep
 # their alphabetical order in the game. For songs already processed (no analysis, seconds):

@@ -188,6 +188,11 @@ bass_notes = auto
 # regenéralas.
 guitar_join_anchors = no
 
+# Más tiempo antes de la primera nota (roadmap L2). yes = si la primera nota del bajo cae antes del segundo 8, se añade
+# silencio para que caiga en el 10. Las notas siguen a tiempo con la música. Solo en las canciones que proceses desde
+# ahora (para cambiar una que ya tienes, vuelve a procesarla).
+long_lead_in = no
+
 # Marcar en el título del juego las canciones cuya tablatura puede no ser fiable (la misma fiabilidad del
 # informe y de auto-cdlc.bat): "Título [?]" media, "Título [??]" baja; la fiabilidad alta no lleva marca.
 # Las canciones no cambian de sitio en el orden alfabético del juego. Para las ya procesadas (sin

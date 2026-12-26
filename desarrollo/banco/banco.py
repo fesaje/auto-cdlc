@@ -1141,7 +1141,8 @@ def cmd_run(a):
                                    + (["ddhand"] if a.dd == "hand" else [])
                                    + (["mutes"] if a.mutes == "on" else [])
                                    + (["durations"] if a.durations == "on" else [])
-                                   + (["stems"] if stems_de else []) + (["some"] if a.songs else []))
+                                   + (["stems"] if stems_de else []) + (["some"] if a.songs else [])
+                                   + (["leadin"] if a.long_lead_in == "yes" else []))
     salida = DATOS / "outputs" / etiqueta
     if stems_de is not None and salida.resolve() == stems_de.resolve():
         raise SystemExit(T("--stems-from y --label son la misma medida: escribiría encima. Usa otro --label.",
@@ -1174,7 +1175,8 @@ def cmd_run(a):
         + (["--sections", a.sections] if a.sections else []) \
         + (["--dd", a.dd] if a.dd else []) \
         + (["--mutes", a.mutes] if a.mutes else []) \
-        + (["--durations", a.durations] if a.durations else [])
+        + (["--durations", a.durations] if a.durations else []) \
+        + (["--long-lead-in", a.long_lead_in] if a.long_lead_in else [])
     entorno = dict(os.environ, PYTHONUTF8="1")
     entorno.pop("AUTO_CDLC_BAT", None)
     r = subprocess.run(orden, cwd=str(RAIZ), env=entorno)
@@ -1955,11 +1957,13 @@ def cmd_same(a):
         raise SystemExit(f"No song is in both {a.a} and {a.b}.")
     iguales = 0
     for nombre, x, y in pares:
-        filas = []
+        filas, pads, compases = [], [], []
         for carpeta in (x, y):
             _, xml, diag = carpeta_cancion(carpeta)
-            notas, _, _ = leer_xml(xml, silencio_inicial(carpeta, diag))
+            pads.append(silencio_inicial(carpeta, diag))
+            notas, barras, _ = leer_xml(xml, pads[-1])
             filas.append((notas, diag))
+            compases.append(barras)
         (nx, dx), (ny, dy) = filas
         ok = len(emparejar(nx, ny, TOL_NOTA, lambda r, e: r["midi"] == e["midi"]))
         f = f1(len(nx), len(ny), ok)
@@ -1968,6 +1972,15 @@ def cmd_same(a):
                              else "no seed" if "demucs_semilla" in d else "seed not recorded (before A2)")
         print(f"{nombre}\n  kept: {sep(dx)} / {sep(dy)}   Demucs: {semilla(dx)} / {semilla(dy)}\n"
               f"  notes: {len(nx)} / {len(ny)}, F {f:.3f}")
+        if pads[0] != pads[1]:             # L2: the same song with another lead-in silence, that silence aside
+            clave = lambda n: (n["midi"], n["string"], n["fret"], n["techniques"])
+            iguales_n = len(nx) == len(ny) and all(clave(p) == clave(q) for p, q in zip(nx, ny))
+            lejos = lambda p, q: max((abs(i - j) for i, j in zip(p, q)), default=0.0) * 1000 if len(p) == len(q) else None
+            ms = lejos([n["t"] for n in nx], [n["t"] for n in ny]), lejos(*compases)
+            print(f"  lead-in silence: {pads[0]:.3f} / {pads[1]:.3f} s; first note at {nx[0]['t'] + pads[0]:.3f} / "
+                  f"{ny[0]['t'] + pads[1]:.3f} s\n  without it: pitch, string, fret and techniques "
+                  + ("identical" if iguales_n else "DIFFERENT") + "; largest time difference: notes "
+                  + " and bars ".join("not the same number" if m is None else f"{m:.1f} ms" for m in ms))
         stems = sorted({p.name for p in (x / "stems").glob("*.ogg")} & {p.name for p in (y / "stems").glob("*.ogg")}) \
             if (x / "stems").is_dir() and (y / "stems").is_dir() else []
         distintos = 0
@@ -7670,6 +7683,9 @@ def main():
                         "Ogg Vorbis: see the README for how close the notes come out")
     s.add_argument("--songs", metavar="NAMES",
                    help="only the songs whose name has one of these texts (comma list); the label gets -some")
+    s.add_argument("--long-lead-in", choices=["yes", "no"],
+                   help="L2, more silence in front of an early first note (default: config.txt); with yes the label gets "
+                        "-leadin. Compare with 'same': notes and beats, the added silence aside")
     s.add_argument("--sections", choices=["fixed", "named"],
                    help="sections to measure (A12; default: config.txt); with named the label gets -named. Offline, so "
                         "without lyrics: for the lyrics use 'sections' on the run")

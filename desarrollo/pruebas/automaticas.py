@@ -1730,6 +1730,61 @@ def prueba_j7_stems_guardados():
         shutil.rmtree(base, ignore_errors=True)
 
 
+def prueba_l2_entrada_larga():
+    """L2 (long_lead_in): off, nothing is added; on, a first note before second 8 goes to second 10 (never earlier) and
+    one at 8 or later stays. With that silence every time of the XMLs, the lyrics and the report's bars move by exactly the
+    same, and nothing else changes; 'same' in the bench reads both songs as the same one."""
+    import argparse
+    import numpy as np
+    assert not c.ENTRADA_LARGA and c.silencio_extra(2.0) == 0
+    d1, d2 = cancion_de_prueba(), cancion_de_prueba()
+    try:
+        c.ENTRADA_LARGA = True
+        for t in (0.0, 2.0, 2.2224, 7.9999, 3.14159):
+            x = c.silencio_extra(t)
+            assert 10 <= round(t + x, 9) < 10.001 + 1e-9 and abs(x * 1000 - round(x * 1000)) < 1e-9, (t, x)
+        assert c.silencio_extra(8.0) == c.silencio_extra(30.0) == 0
+        an = json.loads((d1 / "analisis.json").read_text(encoding="utf-8"))
+        x = c.silencio_extra(min(c.tiempo_de_slot(np.array(an["completo"]), n[0]) for n in an["tab"]))
+        assert x > 0
+        an2 = {**an, "pad": an["pad"] + x, "completo": [t + x for t in an["completo"]], "duracion_ogg": an["duracion_ogg"] + x}
+        (d2 / "analisis.json").write_text(json.dumps(an2), encoding="utf-8")
+        diag = json.loads((d2 / "diagnostico.json").read_text(encoding="utf-8")) if (d2 / "diagnostico.json").exists() else {}
+        for d, a in ((d1, an), (d2, an2)):
+            (d / "diagnostico.json").write_text(json.dumps({**diag, "resultado": {
+                **(diag.get("resultado") or {}), "silencio_inicial_s": round(a["pad"], 3)}}), encoding="utf-8")
+            regenerar(d, correcciones={})
+        for suf in ("_bass_RS2.xml", "_bass2_RS2.xml"):
+            a, z = (ET.parse(d / f"{NOMBRE}{suf}").getroot() for d in (d1, d2))
+            n = 0
+            for p, q in zip(a.iter(), z.iter(), strict=True):
+                assert p.tag == q.tag and p.attrib.keys() == q.attrib.keys(), (p.tag, p.attrib, q.attrib)
+                for k in p.attrib:
+                    if k in ("time", "startTime", "endTime"):
+                        n += 1
+                        assert abs(float(q.get(k)) - float(p.get(k)) - x) < 0.00101, (p.tag, k, p.get(k), q.get(k))
+                    elif k == "sustain":             # the last decimal of a float: a millisecond at most
+                        assert abs(float(q.get(k)) - float(p.get(k))) < 0.00101, (p.get(k), q.get(k))
+                    else:
+                        assert p.get(k) == q.get(k), (p.tag, k)
+            assert n > 100
+        lrc = "[00:12.50]one two\n[00:15.00]three"
+        letras = []
+        for d, a in ((d1, an), (d2, an2)):
+            assert c.escribir_letra(d / "v.xml", lrc, a["pad"], a["duracion_ogg"]) == 2
+            letras.append([float(v.get("time")) for v in ET.parse(d / "v.xml").getroot().iter("vocal")])
+        assert len(letras[0]) == 3 and max(abs(q - p - x) for p, q in zip(*letras)) < 0.00101, letras
+        texto = io.StringIO()
+        with contextlib.redirect_stdout(texto):
+            b.cmd_same(argparse.Namespace(a=str(d1), b=str(d2)))
+        t = texto.getvalue()
+        assert "techniques identical" in t and "F 1.000" in t and "not the same number" not in t, t
+    finally:
+        c.ENTRADA_LARGA = False
+        for d in (d1, d2):
+            shutil.rmtree(d.parent, ignore_errors=True)
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""

@@ -453,7 +453,19 @@ PUA_FORZADA = None         # None = detectar; True/False = fijado para el disco 
 PUA_MARGEN_DB = 1.0       # a menos de 1 dB del umbral se avisa de que conviene comprobarlo de oído
 SPM = 16                   # semicorcheas por compás (4/4)
 MARGEN_INICIAL = 0.5       # s de silencio antes del compás COUNT
+# Roadmap L2 (26-12-2026), off by default: with long_lead_in = yes, a song whose first bass note would come before
+# ENTRADA_MIN_S gets more silence in front, so that it comes at ENTRADA_S or just after (in whole milliseconds: every
+# time of the song moves by exactly the same). Only when a song is processed. config.txt: long_lead_in
+ENTRADA_LARGA = False
+ENTRADA_MIN_S, ENTRADA_S = 8.0, 10.0
 BPM_MIN, BPM_MAX = 60, 180
+
+
+def silencio_extra(primera):
+    """L2: the seconds of silence to add in front of a song whose first note is at `primera` (0 if it isn't early)."""
+    if not ENTRADA_LARGA or primera >= ENTRADA_MIN_S:
+        return 0.0
+    return float(np.ceil(round((ENTRADA_S - primera) * 1000, 3))) / 1000
 
 
 def _lanzadores(msg):
@@ -3529,15 +3541,15 @@ def crear_portada(ruta_audio, destino, artista, titulo, caratula=None):
     return destino, origen
 
 
-def inicio_por_energia(ogg, duracion):
-    """Start of the 28 s with the most energy (as DLC Builder does), away from the first 10 s and the end."""
+def inicio_por_energia(ogg, duracion, desde=10.0):
+    """Start of the 28 s with the most energy (as DLC Builder does), away from the first 10 s (desde) and the end."""
     import librosa
     y, sr = librosa.load(str(ogg), sr=11025, mono=True)
     rms = librosa.feature.rms(y=y, frame_length=2048, hop_length=1024)[0]
     t = librosa.times_like(rms, sr=sr, hop_length=1024)
     ventana = int(28 * sr / 1024)
     energia = np.convolve(rms, np.ones(ventana), mode="valid")
-    validos = (t[:len(energia)] > 10) & (t[:len(energia)] < duracion - 30)
+    validos = (t[:len(energia)] > desde) & (t[:len(energia)] < duracion - 30)
     return float(t[:len(energia)][validos][np.argmax(energia[validos])]) if validos.any() else 0.0
 
 
@@ -3551,11 +3563,11 @@ def inicio_preview(estructura, completo, duracion):
     return None
 
 
-def escribir_preview(ogg, destino, duracion, inicio=None):
+def escribir_preview(ogg, destino, duracion, inicio=None, desde=10.0):
     """Vista previa de 28 s, con fundidos: desde inicio (el primer estribillo, A12) o, si no se da, del tramo
     con más energía (como la de DLC Builder)."""
     if inicio is None:
-        inicio = inicio_por_energia(ogg, duracion)
+        inicio = inicio_por_energia(ogg, duracion, desde)
     ffmpeg("-ss", f"{inicio:.2f}", "-t", "28", "-i", str(ogg),
            "-af", "afade=t=in:st=0:d=2.5,afade=t=out:st=25.5:d=2.5", "-c:a", "libvorbis", "-q:a", "5", str(destino))
     return inicio
@@ -7136,6 +7148,9 @@ def procesar(ruta, salida, forzar):
         completo = np.concatenate([[grid[0] - k * ibi0 for k in (4, 3, 2, 1)], grid])
         pad = MARGEN_INICIAL - completo[0]
         completo = completo + pad
+        # L2: more silence in front of an early first note; everything below takes it from pad and completo
+        extra_ini = silencio_extra(min(tiempo_de_slot(completo, slot_escrito(n[0])) for n in tab))
+        pad, completo = pad + extra_ini, completo + extra_ini
         inicios_c = [0] + [4 + int(b) for b in barras]          # inicios de compás (el último = fin)
         fin_notas = max(n[1] for n in tab) / 4 + 4                # en beats, con el COUNT delante
         n_compases = max(2, sum(1 for b in inicios_c[:-1] if b < fin_notas))
@@ -7279,7 +7294,7 @@ def procesar(ruta, salida, forzar):
             DIAG["arreglo_simple"] = {"nivel": NOMBRES_SIMPLE[ARREGLO_SIMPLE], "notas": len(tab_s),
                                       "notas_completo": len(tab), "incluido": xml_simple is not None}
         inicio_prev = escribir_preview(dest / f"{nombre}.ogg", dest / f"{nombre}_preview.ogg", duracion_ogg,
-                                       inicio_preview(estructura, completo, duracion_ogg))
+                                       inicio_preview(estructura, completo, duracion_ogg), desde=10.0 + extra_ini)
         if estructura:
             DIAG["estructura"]["preview"] = round(inicio_prev - pad, 2)
         portada, origen_portada = crear_portada(ruta, dest / "portada.png", artista, titulo, caratula)
@@ -7446,6 +7461,8 @@ def procesar(ruta, salida, forzar):
                + T(f"Notas por compás (mediana): {np.median(per):.0f}\n", f"Notes per bar (median): {np.median(per):.0f}\n")
                + T(f"Silencio inicial añadido: {pad:.3f} s | compases: {n_compases} (el 1 es el COUNT, vacío)\n",
                    f"Lead-in silence added: {pad:.3f} s | bars: {n_compases} (bar 1 is the empty COUNT bar)\n")
+               + (T(f"  -> {extra_ini:.3f} s son de long_lead_in: la primera nota caía muy pronto\n",
+                    f"  -> {extra_ini:.3f} s of it come from long_lead_in: the first note was very early\n") if extra_ini else "")
                + txt_irreg
                + T("TIEMPO POR FASE", "TIME PER PHASE") + f": {texto_fases(cerrar_fases(time.time() - t_ini))}\n"
                + T(f"Tiempo de proceso: {time.time()-t_ini:.0f} s\n", f"Processing time: {time.time()-t_ini:.0f} s\n"))
@@ -7454,7 +7471,8 @@ def procesar(ruta, salida, forzar):
     DIAG["tablatura"] = resumen_tablatura(tab, compases, info_xml)
     DIAG["resultado"] = {"afinacion": afin_nombre, "cents_aplicados": round(cents_aplicado, 1),
                          "pua": es_pua(pua), "pua_fijada": PUA_FORZADA, "indice_pua": round(float(pua), 2),
-                         "tempo": round(bpm, 1), "silencio_inicial_s": round(pad, 3), "portada": origen_portada,
+                         "tempo": round(bpm, 1), "silencio_inicial_s": round(pad, 3), "silencio_extra_s": extra_ini,
+                         "portada": origen_portada,
                          "album": meta["album"], "año": meta["year"], "problemas_proyecto": problemas,
                          "psarc": [Path(x).name for x in psarcs], "error_psarc": None if psarcs else error_psarc,
                          "psarc_sin_bajo": [Path(x).name for x in psarcs_sb], "error_psarc_sin_bajo": error_sb,
@@ -9063,6 +9081,9 @@ def main():
                         "'Title [?]' (medium) or 'Title [??]' (low); the alphabetical order doesn't change (see "
                         "reliability_mark in config.txt). With --regenerate it puts or removes the tag without "
                         "analysing again")
+    g.add_argument("--long-lead-in", choices=["yes", "no"],
+                   help="more silence in front of the songs whose first bass note comes before second 8, so that it comes "
+                        "at second 10 (see long_lead_in in config.txt). Only for songs being processed, not with --regenerate")
     g.add_argument("--sections", choices=["auto", "fixed", "named"],
                    help="named sections (intro, verse, chorus...) and the preview at the chorus (see sections in config.txt)")
     g.add_argument("--dd", choices=["auto", "notes", "hand", "riff"],
@@ -9124,6 +9145,8 @@ def main():
     MUSC_TOCABLE = {**MUSC_TOCABLE, "juntar_anclas": conf.get("guitar_join_anchors", "no").strip().lower() not in no}
     global MARCA_FIABILIDAD
     MARCA_FIABILIDAD = conf.get("reliability_mark", "no").strip().lower() not in no
+    global ENTRADA_LARGA
+    ENTRADA_LARGA = conf.get("long_lead_in", "no").strip().lower() not in no
     global DIGITACION
     DIGITACION = conf.get("fingering", "auto").strip().lower()
     if DIGITACION not in ("classic", "hand"):
@@ -9212,6 +9235,8 @@ def main():
             BAJO_NOTAS = leer_bajo_notas(a.bass_notes)
         if a.reliability_mark:
             MARCA_FIABILIDAD = a.reliability_mark == "yes"
+        if a.long_lead_in:
+            ENTRADA_LARGA = a.long_lead_in == "yes"
         if a.onset_detector:
             DETECTOR_ATAQUES = DETECTOR_POR_DEFECTO if a.onset_detector == "auto" else a.onset_detector
         if a.separation:
