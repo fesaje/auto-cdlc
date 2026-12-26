@@ -1785,6 +1785,35 @@ def prueba_l2_entrada_larga():
             shutil.rmtree(d.parent, ignore_errors=True)
 
 
+def prueba_crepe_repetible():
+    """CREPE's random noise (torchcrepe takes it from numpy) is the same whatever ran before, and numpy's own random
+    numbers go on as if it hadn't run (J7)."""
+    import types
+    import numpy as np
+    from unittest import mock
+    ruidos = []
+
+    class T:                                       # the little of a tensor retonar_crepe uses
+        def __init__(self, a): self.a = np.asarray(a, dtype=float)
+        def __getitem__(self, i): return T(self.a[i])
+        def numpy(self): return self.a
+
+    def predict(x, *a, **k):
+        ruidos.append(np.random.rand(3).tolist())
+        return T(np.full((1, 100), 220.0)), T(np.ones((1, 100)))
+    torch = types.SimpleNamespace(tensor=lambda a, dtype=None: T(a), float32=None, no_grad=contextlib.nullcontext)
+    librosa = types.SimpleNamespace(resample=lambda y, **k: y, hz_to_midi=lambda f: 69 + 12 * np.log2(f / 440))
+    with mock.patch.dict(sys.modules, {"torch": torch, "librosa": librosa,
+                                       "torchcrepe": types.SimpleNamespace(predict=predict)}):
+        for s in (1, 2):
+            np.random.seed(s)
+            c.retonar_crepe([(0.0, 0.5, 45)], np.zeros(1000), 0.0)
+            despues = np.random.rand()
+            np.random.seed(s)
+            assert despues == np.random.rand()
+    assert ruidos[0] == ruidos[1]
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""

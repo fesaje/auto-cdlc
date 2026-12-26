@@ -388,6 +388,10 @@ AUTO_TONO_MDX = 7.0
 # the same stem and the same notes, and the bench can be repeated. None = random, as before. The environment variable
 # AUTO_CDLC_DEMUCS_SEED overrides it (a number, or "off"), to measure.
 DEMUCS_SEMILLA = 2014
+# torchcrepe adds random noise (numpy's) to the pitch it reads. It only had a fixed seed when Demucs had just run, so the
+# same song could change a little with its place in the batch, or when its stems were read back (26-12-2026, J7: F 0.967
+# between two equal runs). Now it is always the one it had after Demucs.
+CREPE_SEMILLA = 2014
 # --keep-stems (the bench, roadmap A3): every stem of every separation is kept, as Ogg Vorbis, in the song's folder
 # (stems/<model>_<stem>.ogg), so that commands without audio and the guitar work (G1/G2) can use them later.
 GUARDAR_STEMS = False
@@ -1702,10 +1706,15 @@ def retonar_crepe(notas, y, cents, contorno=None):
     except Exception as ex:
         return notas, {"error": f"CREPE no disponible: {ex}"[:200]}, [False] * len(notas)
     y8 = librosa.resample(y, orig_sr=SR, target_sr=8000)
-    with torch.no_grad():
-        f, per = torchcrepe.predict(torch.tensor(y8, dtype=torch.float32)[None], 16000, hop_length=80,
-                                    fmin=50, fmax=1000, model="tiny", return_periodicity=True,
-                                    batch_size=2048, device="cpu")
+    azar = np.random.get_state()
+    np.random.seed(CREPE_SEMILLA)
+    try:
+        with torch.no_grad():
+            f, per = torchcrepe.predict(torch.tensor(y8, dtype=torch.float32)[None], 16000, hop_length=80,
+                                        fmin=50, fmax=1000, model="tiny", return_periodicity=True,
+                                        batch_size=2048, device="cpu")
+    finally:
+        np.random.set_state(azar)
     midi = librosa.hz_to_midi(f[0].numpy() / 2) - cents / 100
     per = per[0].numpy()
     if contorno is not None:
