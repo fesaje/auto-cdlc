@@ -4235,6 +4235,9 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "k1":
         a.label = a.label or "k1"
         return cmd_muscriptor_k1(a)
+    if getattr(a, "stage", None) == "l4":
+        a.label = a.label or "l4"
+        return cmd_muscriptor_l4(a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
         return cmd_muscriptor_j5b(a)
@@ -6570,6 +6573,179 @@ def cmd_muscriptor_k1(a):
     print(f"-> {salida}")
 
 
+# ---- L4 (26-12-2026, "Roadmap L4"; written before any data of it). Bench only: auto_cdlc.py doesn't change. Does either of
+# two signals of the guitar stem tell MuScriptor's right guitar notes from its wrong ones? MuScriptor small's notes are the
+# cached ones on the whole mix (mix.json) and the stem is the cached g6s (htdemucs_6s); only missing stems are separated.
+#
+# Right note: some official guitar arrangement of the song (lead, rhythm or combo) has a note with the same sounding pitch
+# whose onset is within 50 ms (TOL_NOTA). Any other guitar note of MuScriptor is wrong, also where the official charts are
+# silent (they may leave out guitars that do sound: that can only hide a separation, never make one up).
+#
+# Signals, both over BP_VENTANA (-50 to +100 ms around the onset), both read "higher = right" (an AUC under 0.5 counts as it
+# is, it is not turned round):
+#   bp      Basic Pitch's highest note activation at the note's pitch on the g6s stem (the bench's Basic Pitch, as B5). Kept in
+#           datos/guitar/basicpitch-g6s/<song>.npz.
+#   energy  the stem's RMS there, in dB, minus the song's loud part: the 95th percentile of the RMS of windows of the same
+#           length every 50 ms. (Inside one song that reference only shifts every value: it matters for the pooled figure.)
+#
+# Criterion (rule 5): AUC of right against wrong notes inside each song, averaged over the songs with L4_MIN_CANCION or more
+# right notes and as many wrong ones; with fewer than L4_CANCIONES such songs it can't be read. A signal separates with a mean
+# of L4_AUC or more in development, and is confirmed with the same in validation (totals only, rule 6). Each signal has its
+# own gate; they are not combined, and no other window, percentile, stem or model is tried.
+# Stop rule: what doesn't pass closes. What passes is only written down as a proposal: no rule is built.
+L4_AUC = 0.80
+L4_MIN_CANCION = 10
+L4_CANCIONES = 4
+L4_FUENTE = "g6s"
+L4_SENALES = {"bp": "Basic Pitch at the pitch", "energy": "energy at the onset"}
+L4_PERCENTIL = 95
+L4_PASO_S = 0.05
+
+
+def bp_guitarra(stem, cache):
+    """Basic Pitch's note activations (frames x 88 from A0) on a guitar stem and the time of each frame, kept in cache."""
+    if cache.exists():
+        z = np.load(cache)
+        if str(z["stem"]) == Path(stem).name:
+            return {"note": z["note"].astype(np.float32), "times": z["times"]}
+    inf, nc, modelo = basic_pitch()
+    with contextlib.redirect_stdout(io.StringIO()):
+        out = inf.run_inference(str(stem), inf.Model(str(modelo)))
+    times = nc.model_frames_to_time(out["note"].shape[0]).astype(np.float32)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(cache, note=out["note"].astype(np.float16), times=times, stem=np.array(Path(stem).name))
+    return {"note": out["note"], "times": times}
+
+
+def energia_l4(y, sr, tiempos):
+    """The stem's RMS from -50 to +100 ms of each time, in dB from the song's loud part (see L4)."""
+    y = np.asarray(y, np.float64)
+    suma = np.concatenate([[0.0], np.cumsum((y ** 2).mean(axis=1) if y.ndim > 1 else y ** 2)])
+    n = len(suma) - 1
+
+    def db(ts):
+        a = np.clip(((ts + BP_VENTANA[0]) * sr).astype(int), 0, n)
+        z = np.clip(((ts + BP_VENTANA[1]) * sr).astype(int), 0, n)
+        return 10 * np.log10(np.maximum(suma[z] - suma[a], 0) / np.maximum(z - a, 1) + 1e-12)
+    fuerte = np.percentile(db(np.arange(0, max(n / sr, L4_PASO_S), L4_PASO_S)), L4_PERCENTIL)
+    return db(np.asarray(tiempos, float)) - fuerte
+
+
+def diagnostico_l4(canciones):
+    """L4 over [(song, right (bool array), {signal: values})]: per signal, the mean AUC inside each song."""
+    res = {}
+    for s in L4_SENALES:
+        dentro, pos, neg = [], [], []
+        for _, bien, m in canciones:
+            p, q = list(m[s][bien]), list(m[s][~bien])
+            pos, neg = pos + p, neg + q
+            if min(len(p), len(q)) >= L4_MIN_CANCION:
+                dentro.append(auc_de(p, q))
+        media = float(np.mean(dentro)) if len(dentro) >= L4_CANCIONES else None
+        junto = auc_de(pos, neg)
+        res[s] = {"auc": None if media is None else round(media, 4), "songs_read": len(dentro),
+                  "songs_over_gate": sum(x >= L4_AUC for x in dentro),
+                  "auc_pooled": None if junto is None else round(junto, 4),
+                  "result": "unread" if media is None else "separates" if media >= L4_AUC - 1e-9 else "no"}
+    return res
+
+
+def cmd_muscriptor_l4(a):
+    """L4: does Basic Pitch's activation, or the energy, of the guitar stem tell MuScriptor's right guitar notes from its
+    wrong ones? See above L4_AUC."""
+    import soundfile as sf
+    c = auto_cdlc()
+    ver = CONJUNTO == "dev" or VER_VALIDACION
+    print(f"L4, right or wrong guitar notes of MuScriptor {a.model}, by Basic Pitch and by energy on the {L4_FUENTE} guitar stem "
+          f"({'development' if CONJUNTO == 'dev' else 'validation'}); MuScriptor is not run again", flush=True)
+    canciones, filas, fallos, faltan = [], [], 0, 0
+    for r in sorted(dir_refs().glob("*.json")):
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        oficiales = guitarras_oficiales(ref)
+        if not oficiales:
+            continue
+        cancion, nombre = ref["song"], nombre_archivo(ref["song"])
+        cache = DATOS / "guitar" / f"muscriptor-{a.model}" / nombre / "mix.json"
+        audio = dir_audio() / f"{nombre}.ogg"
+        if not (cache.exists() and audio.exists()):
+            faltan += 1
+            print(f"  skipped {cancion}: no " + ("audio" if cache.exists() else "MuScriptor cache (mix.json)"), flush=True)
+            continue
+        t0 = time.time()
+        try:
+            guit = [n for n in notas_muscriptor(None, cache, a.model) if es_guitarra_musc(n)]
+            if not guit:
+                print(f"  skipped {cancion}: MuScriptor wrote no guitar", flush=True)
+                continue
+            official = sorted(x for g in oficiales.values() for x in notas_guitarra_oficial(leer_guitarra(g, 0.0)))
+            stem = stem_guitarra(c, audio, DATOS / "stems", L4_FUENTE)
+            bp = bp_guitarra(stem, DATOS / "guitar" / f"basicpitch-{L4_FUENTE}" / f"{nombre}.npz")
+            y, sr = sf.read(str(stem), dtype="float32", always_2d=True)
+            m = {"bp": np.array([activacion(bp, n[0], n[2]) for n in guit]),
+                 "energy": energia_l4(y, sr, [n[0] for n in guit])}
+        except Exception as ex:
+            fallos += 1
+            print(f"  {cancion}: FAILED: {type(ex).__name__}: {ex}", flush=True)
+            continue
+        bien = np.array([e != "none" for e in etiquetas_j6(guit, official, [])])
+        canciones.append((cancion, bien, m))
+        fila = {"song": cancion, "right": int(bien.sum()), "wrong": int((~bien).sum())}
+        for s in L4_SENALES:
+            p, q = list(m[s][bien]), list(m[s][~bien])
+            fila[s] = round(auc_de(p, q), 4) if min(len(p), len(q)) >= L4_MIN_CANCION else None
+        filas.append(fila)
+        print(f"  {cancion}: {time.time() - t0:.0f} s", flush=True)
+    if not canciones:
+        raise SystemExit("No song could be measured: run preparar.bat and muscriptor.bat first (see the messages above).")
+    r3 = lambda x: "-" if x is None else f"{x:.3f}"
+    print("\n" + "-" * 100 + "\nL4 (rule 5; written before the data, see L4_AUC)")
+    if ver:
+        print(f"{'song':40} {'right':>6} {'wrong':>6} {'bp':>7} {'energy':>7}")
+        for f in filas:
+            print(f"{f['song'][:40]:40} {f['right']:>6} {f['wrong']:>6} {r3(f['bp']):>7} {r3(f['energy']):>7}")
+    d = diagnostico_l4(canciones)
+    right, wrong = sum(f["right"] for f in filas), sum(f["wrong"] for f in filas)
+    print(f"{len(canciones)} songs measured ({faltan} without cache or audio, {fallos} failed); guitar notes: right {right}, "
+          f"wrong {wrong}")
+    print(f"  {'signal':26} {'AUC':>7} {'songs':>6} {'>=0.80':>7}   data: {'pooled':>7}")
+    for s, nombre in L4_SENALES.items():
+        x = d[s]
+        print(f"  {nombre:26} {r3(x['auc']):>7} {x['songs_read']:>6} {x['songs_over_gate']:>7}         {r3(x['auc_pooled']):>7}"
+              + ("  SEPARATES" if x["result"] == "separates" else ""))
+    print(f"  Gate: mean AUC inside each song >= {L4_AUC:.2f}, over the songs with {L4_MIN_CANCION}+ right and wrong notes "
+          f"({L4_CANCIONES}+ songs), in development and in validation.")
+    if fallos:                                                         # a song missing by a failure decides nothing
+        for x in d.values():
+            x["result"] = "incomplete"
+    out = {"model": a.model, "stem": L4_FUENTE, "songs_n": len(canciones), "failed": fallos, "without_cache": faltan,
+           "right": right, "wrong": wrong, "signals": d, "songs": filas}
+    no_leida = {"incomplete": f"NOT DECIDED, {fallos} songs failed: run it again",
+                "unread": f"CAN'T BE READ, fewer than {L4_CANCIONES} songs with enough notes of each kind -> closes"}
+    print("\n" + "-" * 100)
+    if CONJUNTO == "dev":
+        print("Decision (development):")
+        for s, nombre in L4_SENALES.items():
+            print(f"  {nombre}: " + no_leida.get(d[s]["result"], "SEPARATES -> validation must confirm it; then it is only "
+                  "proposed, no rule is built" if d[s]["result"] == "separates" else "does not separate -> closes"))
+    else:
+        try:
+            dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["l4"]["signals"]
+        except (OSError, KeyError, ValueError):
+            dev = {}
+            print("Validation against development: no development result (run --set dev first)")
+        out["confirmed"] = {}
+        for s, nombre in L4_SENALES.items() if dev else ():
+            antes, ahora = dev[s]["result"], d[s]["result"]
+            out["confirmed"][s] = antes == ahora == "separates"
+            print(f"  {nombre}, validation against development: "
+                  + ("nothing to confirm" if antes != "separates" else "CONFIRMED -> proposed, no rule is built"
+                     if out["confirmed"][s] else no_leida.get(ahora, "NOT confirmed -> closes")))
+    salida = ruta_resultado(a.label)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({"l4": out}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"-> {salida}")
+
+
 # ---- J5b (22-12-2026, "Roadmap J5b", after F1: J5 separates and is confirmed in validation; written before any data of
 # it). The vote "MuScriptor's bass as a third opinion", bench only: the MuScriptor caches the bench already has
 # (datos/guitar/muscriptor-<model>/<song>/mix.json) and the bass run 0.9.3-b2 (analisis.json, muertas.json). No audio is
@@ -7422,12 +7598,12 @@ def main():
     s.add_argument("--baseline", default="g4-e1", help="the 'chords' result to compare with (default: g4-e1)")
     s.add_argument("--ref", choices=list(TIPOS_GUITARRA), help="as in 'guitar'")
     s.add_argument("--label", help="name of the result (default: muscriptor-<model>; with --hybrid, g4-hib; with "
-                   "--stage 2c, g4-2c; i8, g4-i8; f1, f1; j5b, j5b; j6b, j6b; k1, k1)")
+                   "--stage 2c, g4-2c; i8, g4-i8; f1, f1; j5b, j5b; j6b, j6b; k1, k1; l4, l4)")
     s.add_argument("--hybrid", action="store_true", help="G4 stage 2b: no MuScriptor run; the diagnostic of its ch_compat "
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, j4, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). j4: "
@@ -7436,7 +7612,8 @@ def main():
                    "caches only (label f1). j5b: roadmap J5b, our bass notes rewritten with MuScriptor's bass as a third "
                    "opinion (V1 to V4) and scored, caches only (label j5b). j6b: lead or rhythm guitar by "
                    "stereo image and register, from the caches and the bench audio (label j6b). k1: the guitar stem split in Lead and "
-                   "Rhythm by Listra92: which track each note sounds in (label k1); it always uses the g6s stem")
+                   "Rhythm by Listra92: which track each note sounds in (label k1); it always uses the g6s stem. l4: do Basic Pitch or the energy of "
+                   "the g6s guitar stem tell MuScriptor's right guitar notes from its wrong ones? (label l4)")
     s.add_argument("--plan", action="store_true", help="with --stage k1: only say what is missing and about how long it "
                    "would take; nothing is downloaded or separated")
     s.add_argument("--tables", action="store_true", help="with --stage 2c or i8: also the per-song tables of MuScriptor "

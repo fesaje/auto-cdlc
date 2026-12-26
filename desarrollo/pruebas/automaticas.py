@@ -1084,6 +1084,108 @@ def prueba_k1_muscriptor():
         shutil.rmtree(datos, ignore_errors=True)
 
 
+def prueba_l4_muscriptor():
+    """L4 (bench): the two signals and the gate as written above L4_AUC in banco.py. By hand: the energy of a note against
+    the loud part and the minimums. Then 'muscriptor --stage l4' end to end on a bench made here, with the stems and Basic
+    Pitch's output already kept (no model is run): the wrong notes silent (both signals separate and are confirmed), a
+    validation where the right ones are the silent ones (not confirmed), all alike (closes) and a song that fails (nothing
+    decided). Validation songs aren't named."""
+    import argparse
+    import numpy as np
+    import soundfile as sf
+    sr = 22050
+    y = np.zeros((sr * 10, 2))
+    y[sr:sr * 8] = 0.5
+    y[int(8.5 * sr):int(9.5 * sr)] = 0.05
+    e = b.energia_l4(y, sr, [2.0, 9.0, 0.3])
+    assert abs(e[0]) < 0.01 and abs(e[1] + 20) < 0.01 and e[2] < -60, e
+    bien = np.array([True] * 10 + [False] * 10)
+    v = {"bp": np.arange(20.0)[::-1], "energy": np.zeros(20)}
+    d = b.diagnostico_l4([("a", bien, v)] * 4)
+    assert d["bp"]["result"] == "separates" and d["bp"]["auc"] == 1.0 and d["energy"]["auc"] == 0.5, d
+    assert b.diagnostico_l4([("a", bien, v)] * 3)["bp"]["result"] == "unread"
+    assert b.diagnostico_l4([("a", bien[1:], {k: x[1:] for k, x in v.items()})] * 4)["bp"]["result"] == "unread"
+
+    datos = Path(tempfile.mkdtemp(prefix="auto-cdlc-l4-"))
+    guardado, stem, bp = b.DATOS, b.stem_guitarra, b.basic_pitch
+    G = "clean_electric_guitar"
+
+    def cancion(k, conjunto, suena_bien, suena_mal):
+        nombre, clave = f"Band - {conjunto} Tune {k}", f"{conjunto}{k}"
+        refs, audio, ext, stems = b.dir_refs(conjunto), b.dir_audio(conjunto), datos / "extracted" / clave, datos / "stems"
+        cache = datos / "guitar" / "muscriptor-small" / b.nombre_archivo(nombre)
+        npz = datos / "guitar" / "basicpitch-g6s"
+        for x in (refs, audio, ext, stems, cache, npz):
+            x.mkdir(parents=True, exist_ok=True)
+        (refs / f"{nombre}.json").write_text(json.dumps({"song": nombre, "dlc_key": clave}), encoding="utf-8")
+        # 20 right notes, half in each official chart, and 20 wrong ones: another pitch, or 200 ms late
+        buenas = [(1.0 + j, 45 + j % 5) for j in range(20)]
+        malas = [(1.5 + j, 52) if j % 2 else (1.2 + j, 45 + j % 5) for j in range(20)]
+        for papel, notas in (("lead", buenas[:10]), ("rhythm", buenas[10:])):
+            txt = "".join(f'<note time="{x:.3f}" string="1" fret="{p - 45}" sustain="0"/>' for x, p in notas)
+            (ext / f"{papel}_RS2.xml").write_text(
+                '<?xml version="1.0" encoding="utf-8"?><song><tuning string0="0" string1="0" string2="0" string3="0" '
+                'string4="0" string5="0"/><ebeats><ebeat time="0.000" measure="1"/></ebeats><phrases><phrase '
+                'maxDifficulty="0" name="a"/></phrases><phraseIterations><phraseIteration time="0.000" phraseId="0"/>'
+                f'</phraseIterations><levels><level difficulty="0"><notes>{txt}</notes></level></levels></song>',
+                encoding="utf-8")
+        y = np.zeros(sr * 23)
+        times = np.arange(0, 23, 0.01, dtype=np.float32)
+        note = np.zeros((len(times), 88), np.float16)
+        ev, i = [], 0
+        for notas, fuerza in ((buenas, suena_bien), (malas, suena_mal)):
+            for x, p in notas:
+                y[int(x * sr):int((x + 0.15) * sr)] = fuerza
+                note[int(x * 100):int(x * 100) + 15, p - 21] = fuerza
+                ev += [{"type": "start", "index": i, "start_time": x + 0.02, "pitch": p, "instrument": G},
+                       {"type": "end", "start_event_index": i, "end_time": x + 0.3}]
+                i += 2
+        (cache / "mix.json").write_text(json.dumps(ev), encoding="utf-8")
+        a = audio / f"{b.nombre_archivo(nombre)}.ogg"
+        a.write_bytes(b"")                                              # only looked for, never read
+        s = stems / f"{a.stem}_guitar-g6s.flac"
+        sf.write(str(s), y, sr)
+        np.savez_compressed(npz / f"{b.nombre_archivo(nombre)}.npz", note=note, times=times, stem=np.array(s.name))
+        return s
+
+    def corre(conjunto):
+        a = argparse.Namespace(run="x", model="small", label=None, stage="l4", set=conjunto, show_validation=False,
+                               hybrid=False, source="mix", baseline="g4-e1", ref=None, tables=False)
+        texto = io.StringIO()
+        with contextlib.redirect_stdout(texto):
+            b.por_conjuntos(b.cmd_muscriptor)(a)
+        f = datos / "results" / ("l4.json" if conjunto == "dev" else "l4-validation.json")
+        return texto.getvalue(), json.loads(f.read_text(encoding="utf-8"))["l4"]
+
+    def prohibido(*x, **k):
+        raise RuntimeError("not in this test")
+    try:
+        b.DATOS, b.basic_pitch = datos, prohibido
+        b.stem_guitarra = lambda c, au, cache, fuente: cache / f"{Path(au).stem}_guitar-{fuente}.flac"
+        for k in range(4):
+            ultimo = cancion(k, "dev", 0.5, 0.05)
+            cancion(k, "validation", 0.5, 0.05)
+        texto, r = corre("dev")
+        assert (r["right"], r["wrong"]) == (80, 80) and r["signals"]["bp"]["auc"] == r["signals"]["energy"]["auc"] == 1.0, r
+        assert texto.count("SEPARATES -> validation") == 2, texto
+        texto, v = corre("validation")
+        assert v["confirmed"] == {"bp": True, "energy": True} and "Tune" not in texto + json.dumps(v), texto
+        for k in range(4):
+            cancion(k, "validation", 0.05, 0.5)
+        texto, v = corre("validation")
+        assert v["confirmed"] == {"bp": False, "energy": False} and v["signals"]["bp"]["auc"] == 0.0, texto
+        for k in range(4):
+            cancion(k, "dev", 0.5, 0.5)
+        texto, r = corre("dev")
+        assert r["signals"]["bp"]["result"] == "no" and texto.count("does not separate -> closes") == 2, texto
+        ultimo.unlink()
+        texto, r = corre("dev")
+        assert r["failed"] == 1 and texto.count("NOT DECIDED") == 2, texto
+    finally:
+        b.DATOS, b.stem_guitarra, b.basic_pitch = guardado, stem, bp
+        shutil.rmtree(datos, ignore_errors=True)
+
+
 def prueba_k1_listra92():
     """K1: Listra92's download is refused if its SHA-256 isn't the fixed one, and (only where torch and audio-separator are
     installed) the model built for it has the size of the author's file, loads with weights_only=True and refuses weights
