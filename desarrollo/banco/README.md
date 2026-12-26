@@ -354,6 +354,18 @@ JSON `k1` in `datos/results/k1.json`. Everything written above `K1_AUC` in `banc
 and 0.720 in validation (9 songs, 4); K4 0.677 and 0.685; K5 (data) 0.604 and 0.602. By the stop rule the Lead/Rhythm line
 closes, and G2 with it: K2 (MuScriptor on each track) and K3 (two arrangements) aren't built.
 
+**J4, joining the anchors the hand doesn't need (roadmap J4, 26-12-2026; written before the data; caches only).**
+`muscriptor --stage j4 [--run 0.9.3-b2]` (`muscriptor_j4.bat`, a couple of minutes; leaves `j4-dev.txt` and `j4-val.txt`):
+the MuScriptor guitar moves the hand almost once per hand shape. One rule, no variants (`juntar_anclas` in `auto_cdlc.py`):
+an anchor joins the one before while all the frets they hold fit under one hand of four frets; open strings ask for no
+position. Notes, chords and fingers don't change. Gate: anchors per minute 30 % fewer or more, score at most 0.5 points
+and `ch_f` at most 0.005 lower, in development and again in validation (totals only, rule 6). Score and `ch_f` don't read
+anchors, so they only check that nothing else moves; the fretted notes outside their anchor are counted as data. JSON `j4`
+in `datos/results/j4.json`. Everything written above `J4_PUERTA` in `banco.py`.
+**Measured on 26-12-2026: it passes and is confirmed.** Anchors per minute 46.0 -> 17.3 in development (-62 %) and 50.2 ->
+24.3 in validation (-52 %); score and `ch_f` identical in both; notes outside their anchor 2087 -> 1488 and 3777 -> 2999.
+It stays off: `guitar_join_anchors = yes` in `config.txt` turns it on. Whether it feels better has to be tried in the game.
+
 **J5b, MuScriptor's bass as a third opinion (roadmap J5b, 22-12-2026; written before the data; CPU, caches only).**
 `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutes; leaves `j5b-dev.txt` and `j5b-val.txt`)
 rewrites our bass notes with MuScriptor's and scores the result like `evaluate`. Each variant changes the notes in a
@@ -774,6 +786,19 @@ JSON `k1` en `datos/results/k1.json`. Todo escrito encima de `K1_AUC` en `banco.
 **Medida el 26-12-2026: nada pasa en desarrollo, ni en validación.** K1 0,638 (6 canciones, 2 de ellas en 0,80 o más) y
 0,720 en validación (9 canciones, 4); K4 0,677 y 0,685; K5 (dato) 0,604 y 0,602. Por la regla de parada se cierra la línea
 Lead/Rhythm, y G2 con ella: K2 (MuScriptor en cada pista) y K3 (dos arreglos) no se construyen.
+
+**J4, juntar las anclas que la mano no necesita (roadmap J4, 26-12-2026; escrito antes de los datos; solo cachés).**
+`muscriptor --stage j4 [--run 0.9.3-b2]` (`muscriptor_j4.bat`, un par de minutos; deja `j4-dev.txt` y `j4-val.txt`): la
+guitarra de MuScriptor mueve la mano casi una vez por forma. Una sola regla, sin variantes (`juntar_anclas` en
+`auto_cdlc.py`): un ancla se junta con la anterior mientras todos los trastes que sujetan caben en una mano de cuatro
+trastes; las cuerdas al aire no piden posición. No cambian notas, acordes ni dedos. Puerta: un 30 % menos de anclas por
+minuto o más, y como mucho 0,5 puntos menos de score y 0,005 menos de `ch_f`, en desarrollo y otra vez en validación (solo
+totales, regla 6). Ni el score ni `ch_f` leen las anclas, así que solo comprueban que no se mueve nada más; las notas
+pisadas fuera de su ancla se cuentan como dato. JSON `j4` en `datos/results/j4.json`. Todo escrito encima de `J4_PUERTA`
+en `banco.py`.
+**Medida el 26-12-2026: pasa y queda confirmada.** Anclas por minuto, de 46,0 a 17,3 en desarrollo (-62 %) y de 50,2 a
+24,3 en validación (-52 %); score y `ch_f` idénticos en los dos; notas fuera de su ancla, de 2087 a 1488 y de 3777 a 2999.
+Sigue apagada: se enciende con `guitar_join_anchors = yes` en `config.txt`. Si se toca mejor hay que probarlo en el juego.
 
 **J5b, el bajo de MuScriptor como tercera opinión (roadmap J5b, 22-12-2026; escrito antes de los datos; CPU, solo
 cachés).** `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutos; deja `j5b-dev.txt` y `j5b-val.txt`)

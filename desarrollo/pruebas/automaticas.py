@@ -619,7 +619,7 @@ def prueba_regenerar_todas():
         r = subprocess.run([sys.executable, str(RAIZ / "auto_cdlc.py"), "--regenerate", "all", "--output", str(salida),
                             "--no-psarc", "--bass-notes", valor], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=600, env={**os.environ, "PYTHONUTF8": "1", "PATH": "",
-                                                               "HOME": str(salida)})
+                                                               "HOME": str(salida), "USERPROFILE": str(salida)})
         texto = r.stdout + r.stderr
         assert r.returncode == rc and re.search(cuenta, texto), (valor, texto[-1500:])
         assert {f: f.read_bytes() for f in salida.rglob("*") if f.is_file()} == antes, valor
@@ -1399,6 +1399,16 @@ def prueba_guitarra_muscriptor():
     lab = b.etiquetas_por_pulso(g, beats[k0:k0 + 9])
     assert [x[:2] if b._es_acorde(x) else x for x in lab][:6] == [(0, "maj")] * 4 + [(7, "maj")] * 2, lab
     assert lab[7] == "mono"
+    normal, suelto = xml.read_text(encoding="utf-8"), dict(c.MUSC_TOCABLE)
+    try:                                       # J4's option (guitar_join_anchors): only the anchors change
+        c.MUSC_TOCABLE = {**suelto, "juntar_anclas": True}
+        regenerar(d)
+        assert c.comprobar_guitarra(proyecto) == []
+        junto = xml.read_text(encoding="utf-8")
+        sin_anclas = lambda x: [l for l in x.splitlines() if "anchor" not in l and "lastConversionDateTime" not in l]
+        assert sin_anclas(junto) == sin_anclas(normal) and junto.count("<anchor ") <= normal.count("<anchor ")
+    finally:
+        c.MUSC_TOCABLE = suelto
     regenerar(d)                               # a regeneration keeps it, from the cache
     assert c.modo_guitarra(d, NOMBRE) == "muscriptor" and xml.exists()
     exe = os.environ.get("CDLC_PACK") or str(c.ruta_cdlc_pack())

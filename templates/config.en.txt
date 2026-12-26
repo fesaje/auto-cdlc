@@ -177,6 +177,11 @@ guitar_accompaniment = no
 # process.bat --regenerate "output\Artist - Title" --bass-notes muscriptor   (own gives back the notes there were)
 bass_notes = auto
 
+# MuScriptor guitar: fewer hand moves (experimental, roadmap J4). yes = the hand stays where it is while the frets
+# played fit under four frets, instead of moving with almost every chord: on the bench half the moves or fewer, with
+# exactly the same notes and chords. For songs that already have that guitar: change it here and regenerate them.
+guitar_join_anchors = no
+
 # Tag in the game's title the songs whose tab may be unreliable (the same reliability as in the report and
 # in auto-cdlc.bat): "Title [?]" medium, "Title [??]" low; high reliability gets no tag. The songs keep
 # their alphabetical order in the game. For songs already processed (no analysis, seconds):

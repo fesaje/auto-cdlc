@@ -7,7 +7,13 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (roadmap K0, K1 y G2, 23-12-2026).
+- **Sin publicar** (roadmap K0, K1, G2, J4 y J7, 23 y 26-12-2026).
+  - Guitarra de MuScriptor: opción nueva `guitar_join_anchors` (`config.txt` y Ajustes; experimental, `no` por defecto).
+    Con `yes` la mano se queda donde está mientras los trastes que se tocan caben en cuatro, en lugar de moverse casi con
+    cada acorde. En el banco hay un 62 % menos de cambios de mano (52 % en las canciones de validación) con las mismas
+    notas, acordes y score. Las canciones que ya llevan esa guitarra la toman al regenerarlas.
+  - Banco (solo desarrollo): `muscriptor --stage j4` (`muscriptor_j4.bat`, un par de minutos, con las cachés) mide esa
+    opción, con la puerta escrita antes de los datos. Pasa en desarrollo y en validación.
   - Documentación: la guía de uso y las preguntas frecuentes avisan de que la guitarra de MuScriptor funciona mejor en
     canciones con una sola guitarra (varias a la vez se mezclan en un solo arreglo) y de que no escribe bends ni otras
     técnicas.

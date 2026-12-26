@@ -5717,7 +5717,9 @@ MUSC_SUENA_S = 2.0               # an event with no sustain rings until the next
 # (dedos_posibles); such a chord gets one finger per fretted note, or no shape if that takes more than four.
 # Off (roadmap J4, 26-12-2026; measured with 'muscriptor --stage j4', see J4_PUERTA in banco.py):
 #   juntar_anclas  an anchor whose frets, until the next one, fit with the anchor before it under one hand of four frets
-#                  is not written: the hand stays (juntar_anclas). Notes, chords and fingers don't change.
+#                  is not written: the hand stays (juntar_anclas). Notes, chords and fingers don't change. Measured the
+#                  same day: 62 % fewer anchors per minute (52 % in validation), same score and ch_f; it passes and stays
+#                  off until it is tried in the game. config.txt: guitar_join_anchors
 MUSC_TOCABLE = {"dobles_a_nota": True, "unir_s": 0.25, "juntar_anclas": False}
 SUFIJO_MUSCRIPTOR = "muscriptor.json"
 MUSC_LICENCIA = f"https://huggingface.co/MuScriptor/muscriptor-{MUSC_MODELO}"
@@ -9118,6 +9120,8 @@ def main():
     GUITARRA_ACOMP = False if _g in no else ("muscriptor" if _g == "muscriptor" else "chords")
     global BAJO_NOTAS
     BAJO_NOTAS = leer_bajo_notas(conf.get("bass_notes"))
+    global MUSC_TOCABLE
+    MUSC_TOCABLE = {**MUSC_TOCABLE, "juntar_anclas": conf.get("guitar_join_anchors", "no").strip().lower() not in no}
     global MARCA_FIABILIDAD
     MARCA_FIABILIDAD = conf.get("reliability_mark", "no").strip().lower() not in no
     global DIGITACION

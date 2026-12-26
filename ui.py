@@ -765,6 +765,9 @@ CAMPOS = [  # key, kind, choices, label (es, en)
       "guitarra; muscriptor = siempre, unos 15 minutos más por canción (auto = with_guitar)",
       "Bass notes (experimental): own = auto-cdlc's; with_guitar = MuScriptor's if the song has its guitar; muscriptor "
       "= always, about 15 minutes more per song (auto = with_guitar)")),
+    ("guitar_join_anchors", "bool", None,
+     ("Guitarra de MuScriptor: menos cambios de mano (experimental; mismas notas)",
+      "MuScriptor guitar: fewer hand moves (experimental; same notes)")),
     ("reliability_mark", "bool", None, ("Marcar en el título del juego la fiabilidad media [?] o baja [??]",
                                         "Tag medium [?] or low [??] reliability in the game's title")),
     ("lyrics", "bool", None, ("Letra en pantalla", "On-screen lyrics")),
@@ -787,7 +790,7 @@ CAMPOS = [  # key, kind, choices, label (es, en)
     ("send_results", "select", ["ask", "yes", "no"], ("Enviar resultados anónimos", "Send anonymous results")),
 ]
 SI = ("yes", "si", "sí", "true", "1", "on")
-NO_POR_DEFECTO = {"five_string", "no_bass_version", "reliability_mark"}        # yes/no keys that are "no" when missing from config.txt
+NO_POR_DEFECTO = {"five_string", "no_bass_version", "reliability_mark", "guitar_join_anchors"}        # yes/no keys that are "no" when missing from config.txt
 
 
 # ---------------------------------------------------------------- the app

@@ -182,6 +182,12 @@ guitar_accompaniment = no
 # process.bat --regenerate "output\Artista - Título" --bass-notes muscriptor   (own devuelve las notas que había)
 bass_notes = auto
 
+# Guitarra de MuScriptor: menos cambios de mano (experimental, roadmap J4). yes = la mano se queda donde está mientras
+# los trastes que se tocan caben en cuatro, en lugar de moverse casi con cada acorde: en el banco, la mitad de cambios o
+# menos, con exactamente las mismas notas y acordes. Para las canciones que ya llevan esa guitarra: cámbialo aquí y
+# regenéralas.
+guitar_join_anchors = no
+
 # Marcar en el título del juego las canciones cuya tablatura puede no ser fiable (la misma fiabilidad del
 # informe y de auto-cdlc.bat): "Título [?]" media, "Título [??]" baja; la fiabilidad alta no lleva marca.
 # Las canciones no cambian de sitio en el orden alfabético del juego. Para las ya procesadas (sin
