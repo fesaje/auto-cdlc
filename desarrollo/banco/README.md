@@ -366,6 +366,17 @@ in `datos/results/j4.json`. Everything written above `J4_PUERTA` in `banco.py`.
 24.3 in validation (-52 %); score and `ch_f` identical in both; notes outside their anchor 2087 -> 1488 and 3777 -> 2999.
 It stays off: `guitar_join_anchors = yes` in `config.txt` turns it on. Whether it feels better has to be tried in the game.
 
+**L4, right and wrong guitar notes of MuScriptor (roadmap L4, 26-12-2026; written before the data; MuScriptor isn't run
+again).** `muscriptor --stage l4` (`muscriptor_l4.bat`, about 10 minutes, no pauses; leaves `l4-dev.txt` and
+`l4-val.txt`): does one of two signals tell MuScriptor's right guitar notes (same pitch and onset within 50 ms as a note
+of any official guitar arrangement of the song) from its wrong ones? `bp`, Basic Pitch's activation at that pitch from
+-50 to +100 ms of the onset, on the guitar stem (`g6s`); and `energy`, that stem's level at the onset against the song's
+loud part. Gate: mean AUC inside each song >= 0.80 (songs with 10+ right and 10+ wrong notes, 4+ songs), in development
+and in validation (totals only, rule 6). If it passes, no rule is built: it is only noted. JSON `l4` in
+`datos/results/l4.json`. Everything written above `L4_AUC` in `banco.py`.
+**Measured on 26-12-2026: neither passes, closed.** Basic Pitch 0.658 in development (20 songs, 1 of them at 0.80 or
+more) and 0.695 in validation (46 songs, 8); energy 0.530 and 0.501, no better than chance.
+
 **J5b, MuScriptor's bass as a third opinion (roadmap J5b, 22-12-2026; written before the data; CPU, caches only).**
 `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutes; leaves `j5b-dev.txt` and `j5b-val.txt`)
 rewrites our bass notes with MuScriptor's and scores the result like `evaluate`. Each variant changes the notes in a
@@ -799,6 +810,17 @@ en `banco.py`.
 **Medida el 26-12-2026: pasa y queda confirmada.** Anclas por minuto, de 46,0 a 17,3 en desarrollo (-62 %) y de 50,2 a
 24,3 en validación (-52 %); score y `ch_f` idénticos en los dos; notas fuera de su ancla, de 2087 a 1488 y de 3777 a 2999.
 Sigue apagada: se enciende con `guitar_join_anchors = yes` en `config.txt`. Si se toca mejor hay que probarlo en el juego.
+
+**L4, notas de guitarra de MuScriptor buenas y malas (roadmap L4, 26-12-2026; escrito antes de los datos; MuScriptor no se
+vuelve a ejecutar).** `muscriptor --stage l4` (`muscriptor_l4.bat`, unos 10 minutos, sin pausas; deja `l4-dev.txt` y
+`l4-val.txt`): ¿alguna de dos señales distingue las notas de guitarra buenas de MuScriptor (mismo tono y ataque, a 50 ms,
+que una nota de algún arreglo de guitarra oficial de la canción) de las malas? `bp`, la activación de Basic Pitch en ese
+tono de -50 a +100 ms del ataque, sobre la pista de guitarra (`g6s`); y `energy`, el nivel de esa pista en el ataque
+frente a la parte fuerte de la canción. Puerta: AUC medio por canción >= 0,80 (canciones con 10 o más notas buenas y 10 o
+más malas, mínimo 4), en desarrollo y en validación (solo totales, regla 6). Si pasa no se construye ninguna regla: solo
+se anota. JSON `l4` en `datos/results/l4.json`. Todo escrito encima de `L4_AUC` en `banco.py`.
+**Medida el 26-12-2026: no pasa ninguna, cerrada.** Basic Pitch 0,658 en desarrollo (20 canciones, 1 con 0,80 o más) y
+0,695 en validación (46 canciones, 8); energía 0,530 y 0,501, como tirar una moneda.
 
 **J5b, el bajo de MuScriptor como tercera opinión (roadmap J5b, 22-12-2026; escrito antes de los datos; CPU, solo
 cachés).** `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutos; deja `j5b-dev.txt` y `j5b-val.txt`)

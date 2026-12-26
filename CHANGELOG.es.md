@@ -15,6 +15,10 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     Con `yes` la mano se queda donde está mientras los trastes que se tocan caben en cuatro, en lugar de moverse casi con
     cada acorde. En el banco hay un 62 % menos de cambios de mano (52 % en las canciones de validación) con las mismas
     notas, acordes y score. Las canciones que ya llevan esa guitarra la toman al regenerarlas.
+  - Banco (solo desarrollo): `muscriptor --stage l4` (`muscriptor_l4.bat`, unos 10 minutos; MuScriptor no se vuelve a
+    ejecutar) comprueba si Basic Pitch, o el volumen de la pista de guitarra, distingue las notas de guitarra buenas de
+    MuScriptor de las malas, con la puerta escrita antes de los datos. Medido: no (0,66 y 0,53 en desarrollo, 0,70 y 0,50
+    en validación, con la puerta en 0,80), cerrado. No cambia nada en el programa.
   - Banco (solo desarrollo): `muscriptor --stage j4` (`muscriptor_j4.bat`, un par de minutos, con las cachés) mide esa
     opción, con la puerta escrita antes de los datos. Pasa en desarrollo y en validación.
   - Documentación: la guía de uso y las preguntas frecuentes avisan de que la guitarra de MuScriptor funciona mejor en

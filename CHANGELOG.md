@@ -15,6 +15,10 @@ files: code, configuration, README and installers.
     `yes` the hand stays where it is while the frets played fit under four frets, instead of moving with almost every
     chord. On the bench there are 62 % fewer hand moves (52 % on the validation songs) with the same notes, chords and
     score. Songs that already have that guitar take it when they are regenerated.
+  - Bench (development only): `muscriptor --stage l4` (`muscriptor_l4.bat`, about 10 minutes; MuScriptor isn't run again)
+    checks whether Basic Pitch, or the loudness of the guitar stem, tells MuScriptor's right guitar notes from its wrong
+    ones, with the gate written before the data. Measured: neither does (0.66 and 0.53 in development, 0.70 and 0.50 in
+    validation, with a gate of 0.80), closed. Nothing changes in the program.
   - Bench (development only): `muscriptor --stage j4` (`muscriptor_j4.bat`, a couple of minutes, from the caches) measures
     that option, with the gate written before the data. It passes in development and in validation.
   - Documentation: the usage guide and the FAQ now say that the MuScriptor guitar works best on songs with a single
