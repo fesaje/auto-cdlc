@@ -350,6 +350,10 @@ missing and about how long it would take (the `.bat` shows it first and waits fo
 
 JSON `k1` in `datos/results/k1.json`. Everything written above `K1_AUC` in `banco.py`. Nothing changes in the program.
 
+**Measured on 26-12-2026: nothing passes in development, nor in validation.** K1 0.638 (6 songs, 2 of them at 0.80 or more)
+and 0.720 in validation (9 songs, 4); K4 0.677 and 0.685; K5 (data) 0.604 and 0.602. By the stop rule the Lead/Rhythm line
+closes, and G2 with it: K2 (MuScriptor on each track) and K3 (two arrangements) aren't built.
+
 **J5b, MuScriptor's bass as a third opinion (roadmap J5b, 22-12-2026; written before the data; CPU, caches only).**
 `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutes; leaves `j5b-dev.txt` and `j5b-val.txt`)
 rewrites our bass notes with MuScriptor's and scores the result like `evaluate`. Each variant changes the notes in a
@@ -766,6 +770,10 @@ dice qué falta y cuánto tardaría más o menos (el `.bat` lo enseña primero y
   sigue sin respuesta: nunca va en el repositorio ni en las descargas.
 
 JSON `k1` en `datos/results/k1.json`. Todo escrito encima de `K1_AUC` en `banco.py`. No cambia nada en el programa.
+
+**Medida el 26-12-2026: nada pasa en desarrollo, ni en validación.** K1 0,638 (6 canciones, 2 de ellas en 0,80 o más) y
+0,720 en validación (9 canciones, 4); K4 0,677 y 0,685; K5 (dato) 0,604 y 0,602. Por la regla de parada se cierra la línea
+Lead/Rhythm, y G2 con ella: K2 (MuScriptor en cada pista) y K3 (dos arreglos) no se construyen.
 
 **J5b, el bajo de MuScriptor como tercera opinión (roadmap J5b, 22-12-2026; escrito antes de los datos; CPU, solo
 cachés).** `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutos; deja `j5b-dev.txt` y `j5b-val.txt`)

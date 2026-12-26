@@ -14,8 +14,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - Banco (solo desarrollo): `muscriptor --stage k1` (`muscriptor_k1.bat`; MuScriptor no se vuelve a ejecutar) parte la
     pista de guitarra en Lead y Rhythm con Listra92, un separador abierto, en CPU, y comprueba en qué pista suena cada nota
     de guitarra. También mira si los acordes que no caben en una mano son los que mezclan las dos guitarras. Puertas
-    escritas antes de los datos. Listra92 se baja de la página de su autor y se comprueba; no va en las descargas. Sin
-    medir todavía.
+    escritas antes de los datos. Listra92 se baja de la página de su autor y se comprueba; no va en las descargas.
+    Medido: no las distingue (0,64 en desarrollo y 0,72 en validación, con la puerta en 0,80) y esos acordes tampoco;
+    cerrado. No cambia nada en el programa.
   - Banco (solo desarrollo): `muscriptor --stage j6b` (`muscriptor_j6b.bat`, minutos; MuScriptor no se vuelve a ejecutar)
     comprueba si el sitio de una nota de guitarra en el estéreo, o su registro entre las demás notas de guitarra, distingue
     las de Lead de las de Rhythm, con el criterio escrito antes de los datos. Medido: nada separa en desarrollo, cerrado. No

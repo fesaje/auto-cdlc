@@ -13,7 +13,9 @@ files: code, configuration, README and installers.
   - Bench (development only): `muscriptor --stage k1` (`muscriptor_k1.bat`; MuScriptor isn't run again) splits the guitar
     stem in Lead and Rhythm with Listra92, an open separator, on CPU, and checks which track each guitar note sounds in.
     It also checks whether chords that don't fit one hand are the ones that mix both guitars. Gates written before the
-    data. Listra92 is downloaded from its author's page and checked; it isn't in the downloads. Not measured yet.
+    data. Listra92 is downloaded from its author's page and checked; it isn't in the downloads. Measured: it doesn't
+    tell them apart (0.64 in development and 0.72 in validation, with a gate of 0.80), and neither do those chords; closed.
+    Nothing changes in the program.
   - Bench (development only): `muscriptor --stage j6b` (`muscriptor_j6b.bat`, minutes; MuScriptor isn't run again) checks
     whether the place of a guitar note in the stereo image, or its register among the other guitar notes, tells Lead notes
     from Rhythm ones, with the criterion written before the data. Measured: nothing separates in development, closed.
