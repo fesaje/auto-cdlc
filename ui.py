@@ -653,6 +653,14 @@ class Retocar(ModalScreen):
                          + ([] if completo else [(mantener, "")]),
                          value=(f["info"].get("bajo_notas") or "own") if completo else "", id="bajo_notas",
                          allow_blank=False, disabled=not completo)
+            # roadmap L1: the tuning set by hand (seconds: the audio isn't analysed again)
+            auto = next((a[0] for a in c.AFINACIONES if list(a[1]) == list(f["info"].get("cuerdas_auto") or [])), None)
+            yield Label(T("Afinación a mano (recoloca las mismas notas en otras cuerdas y trastes)",
+                          "Tuning by hand (puts the same notes on other strings and frets)") + aviso)
+            yield Select([(T("la del análisis", "the analysis' one") + (f": {c.afin_txt(auto)}" if auto else ""), "auto")]
+                         + [(c.afin_txt(a[0]), a[0]) for a in c.AFINACIONES if a[0] != auto],
+                         value=f["info"].get("afinacion_a_mano") or "auto", id="afinacion", allow_blank=False,
+                         disabled=not completo)
             # roadmap C3: the reliability tag at the end of the title in the game
             niv = f["info"].get("fiabilidad")
             yield Label(T("Marca de fiabilidad en el título del juego", "Reliability tag in the game's title") + "\n[dim]"
@@ -708,6 +716,9 @@ class Retocar(ModalScreen):
         if marca != bool(f["info"].get("marca")):
             cambios["marca"] = marca
         if f["completo"]:
+            afin = self.query_one("#afinacion", Select).value
+            if afin != (f["info"].get("afinacion_a_mano") or "auto"):
+                cambios["afinacion"] = afin
             s = SIMPLE[self.query_one("#simple", Select).value]
             if s != f["simple"]:
                 cambios["simple"] = s

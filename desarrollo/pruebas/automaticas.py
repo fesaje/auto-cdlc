@@ -1752,6 +1752,108 @@ def prueba_crepe_repetible():
     assert ruidos[0] == ruidos[1]
 
 
+def prueba_l1_afinacion():
+    """L1 (--regenerate --tuning): the same notes on other strings and frets; the XMLs, the project, the .gp5 and the guitar
+    follow; notes that had been moved an octave get their own pitch back when it is known, and are counted when it isn't;
+    corrections by hand, techniques and MuScriptor's bass follow too; "auto" gives back exactly what there was, through any
+    number of changes; without the option nothing changes."""
+    c.IDIOMA = "en"                                  # the messages checked below; another test may have changed it
+    assert [c.leer_afinacion(x) for x in ("drop d", "Eb", "E standard", "E estándar", "bead", "B", "AUTO", "Drop C#", "x", "")] \
+        == ["Drop D", "Eb estándar", "E estándar", "E estándar", "BEAD", "BEAD", "auto", "Drop C#", None, None]
+    assert all(c.leer_afinacion(n) for n in c.nombres_afinacion())
+    d = cancion_de_prueba()
+    lee = lambda f="analisis.json": json.loads((d / f).read_text(encoding="utf-8"))
+    guarda = lambda a, f="analisis.json": (d / f).write_text(json.dumps(a), encoding="utf-8")
+    xmls = [f"{NOMBRE}{s}" for s in ("_bass_RS2.xml", "_bass2_RS2.xml", "_guitar_RS2.xml")]
+    foto = lambda: ([lineas_xml(d / x) for x in xmls],
+                    {k: v for k, v in lee(f"{NOMBRE}.rs2dlc").items() if k != "Version"})
+    abiertas = lambda a: {k + 1: o for k, o in enumerate(reversed(a["cuerdas"]))}
+    suena = lambda a: all(p == abiertas(a)[cu] + f and 0 <= f <= c.TRASTE_MAX for _, _, p, cu, f in a["tab"])
+    try:
+        # a song in E whose tab has a note raised an octave (a D1), a slide, a hammer-on, a dead note and a correction
+        an = lee()
+        tab = an["tab"]
+        assert an["cuerdas"] == c.E_ESTANDAR and suena(an)
+        i = next(k for k, n in enumerate(tab) if n[2] - 12 < 28 and n[2] - 12 >= 26 or n[2] == 38) \
+            if any(n[2] == 38 for n in tab) else 0
+        s, _, _, _, _ = tab[i]
+        tab[i][2:] = [38, 2, 0]
+        an["alturas"] = {str(s): 26}
+        j = next(k for k in range(i + 1, len(tab) - 1) if tab[k][4] >= 1)
+        m = next(k for k in range(j + 1, len(tab) - 1))
+        q = len(tab) - 1
+        an["tecnicas"] = {str(tab[j][0]): {"slideUnpitchTo": tab[j][4] + 2}, str(tab[m][0]): {"mute": 1}}
+        an["correcciones"] = {"notas": {str(q): {"p": 40, "c": 3, "f": 7}}, "sin_aplicar": True}
+        guarda(an)
+        regenerar(d, guitarra="test")
+        antes, an0 = foto(), lee()
+        for destino in (["Drop D"], ["BEAD", "Drop D"], ["Eb", "Drop C"]):
+            for nombre_ in destino:
+                hechos = regenerar(d, afinacion=nombre_)
+                assert any("tuning" in h for h in hechos), hechos
+                a = lee()
+                nom = c.leer_afinacion(nombre_)
+                cuerdas = next(list(x[1]) for x in c.AFINACIONES if x[0] == nom)
+                assert a["cuerdas"] == cuerdas and a["afinacion_a_mano"] == nom and suena(a), nombre_
+                assert [n[:2] for n in a["tab"]] == [n[:2] for n in an0["tab"]]
+                for k, (x, y) in enumerate(zip(a["tab"], an0["tab"])):
+                    # the note raised an octave sounds as it was; the others don't change unless they don't fit
+                    real = 26 if k == i else y[2]
+                    assert x[2] == real or not cuerdas[0] <= real <= cuerdas[-1] + c.TRASTE_MAX, (nombre_, k, x, y)
+                e = a["correcciones"]["notas"][str(q)]
+                assert e["p"] == abiertas(a)[e["c"]] + e["f"] == 40
+                assert a["tecnicas"][str(tab[m][0])] == {"mute": 1}
+                t = a["tecnicas"].get(str(tab[j][0]))
+                assert t is None or t["slideUnpitchTo"] == a["tab"][j][4] + 2
+                off = [y - x for x, y in zip(c.E_ESTANDAR, cuerdas)]
+                for x in xmls[:2]:
+                    at = ET.parse(d / x).getroot().find("tuning")
+                    assert [int(at.get(f"string{k}")) for k in range(4)] == off, x
+                pr = lee(f"{NOMBRE}.rs2dlc")
+                assert all(z["Fields"][0]["Tuning"][:4] == off for z in pr["Arrangements"]
+                           if z["Case"] == "Instrumental" and z["Fields"][0]["RouteMask"] == 4)
+                assert c.afinacion_cancion(d)["nombre"] == nom
+                assert regenerar(d, afinacion=nombre_) == [c.texto_sin_cambios()]
+            regenerar(d, afinacion="auto")
+            assert foto() == antes and lee() == an0, destino
+        # MuScriptor's bass added with the tuning set by hand, and ours kept: both go back
+        otra = [[n[0], n[1], 40, 2, 2] for n in an0["tab"][:20]]
+        musc, c.tab_de_muscriptor = c.tab_de_muscriptor, lambda *a: (
+            c._digitar_con(otra, {}, {}, a[3], a[5])[0], {"notas": 20, "movidas": 0, "fuera_de_rejilla": 0})
+        try:
+            regenerar(d, afinacion="Drop D")
+            regenerar(d, bajo="muscriptor")
+            assert lee()["bajo_otro"]["tab_auto"] and suena(lee())
+            regenerar(d, afinacion="Eb")
+            assert suena(lee()) and suena({**lee(), "tab": lee()["bajo_otro"]["tab"]})
+            regenerar(d, afinacion="auto")
+            esperada = c._digitar_con(otra, {}, {}, an0["cuerdas"], "classic")[0]
+            assert [n[:3] for n in lee()["tab"]] == [n[:3] for n in esperada] and suena(lee())
+            regenerar(d, bajo="own")
+            assert foto() == antes and lee()["tab"] == an0["tab"]
+        finally:
+            c.tab_de_muscriptor = musc
+        # an older song doesn't say which notes were moved: they are counted, not invented
+        a = lee()
+        a.pop("alturas"); guarda(a)
+        diag = lee("diagnostico.json") if (d / "diagnostico.json").exists() else {}
+        diag["afinacion"] = {**(diag.get("afinacion") or {}), "elegida": "E estándar",
+                             "candidatas": [{"afinacion": "E estándar", "notas_movidas_de_octava": 1}]}
+        guarda(diag, "diagnostico.json")
+        (d / "muertas.json").unlink(missing_ok=True)
+        assert "1 notes moved an octave when it was processed stay so" in " ".join(regenerar(d, afinacion="Drop D"))
+        assert lee()["tab"][i][2] == 38
+        # ... except the ones muertas.json measured
+        regenerar(d, afinacion="auto")
+        guarda({"candidatas": [{"slot": s, "p": 26, "vivo": True}]}, "muertas.json")
+        assert "stay so" not in " ".join(regenerar(d, afinacion="Drop D")) and lee()["tab"][i][2] == 26
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, error, _ = c.regenerar(d, compilar=False, afinacion="Z")
+        assert "Drop D" in error
+    finally:
+        shutil.rmtree(d.parent, ignore_errors=True)
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""

@@ -7523,6 +7523,104 @@ def cmd_chordrules(a):
     print(f"-> {salida}")
 
 
+# Roadmap L1 (26-12-2026): the tuning set by hand. Gate, fixed before the data: in the songs whose tuning a run got wrong,
+# forcing the official one (--regenerate --tuning) raises string/fret: in every development song, and in the average of the
+# validation ones. And "auto" afterwards gives back the same XMLs.
+def cmd_tuning(a):
+    """L1: the songs of a run whose tuning isn't the official one, with the official one set by hand (no audio; copies in a
+    temporary folder: the run is only read)."""
+    import tempfile
+    c = auto_cdlc()
+    run = Path(a.run) if Path(a.run).is_dir() else DATOS / "outputs" / a.run
+    if not run.is_dir():
+        raise SystemExit(f"No bench run {a.run} (datos/outputs/<run>).")
+    ver = CONJUNTO == "dev" or VER_VALIDACION
+    filas, cuentas = [], {"right tuning": 0, "not in the run": 0, "tuning the program doesn't have": 0, "error": 0}
+    volumen, c.volumen_rocksmith = c.volumen_rocksmith, lambda ruta: 0.0
+    try:
+        for r in sorted(dir_refs().glob("*.json")):
+            ref = json.loads(r.read_text(encoding="utf-8"))
+            carpeta = buscar_carpeta(ref, run)
+            if carpeta is None or not (carpeta / "analisis.json").exists() or not ref.get("notes") or not ref.get("tuning"):
+                cuentas["not in the run"] += 1
+                continue
+            _, xml, _ = carpeta_cancion(carpeta)
+            oficial = [e + int(o) for e, o in zip(ESTANDAR, ref["tuning"])]
+            nuestra = [e + int(o) for e, o in zip(ESTANDAR, afinacion_xml(xml)[0])]
+            if oficial == nuestra:
+                cuentas["right tuning"] += 1
+                continue
+            nombre = next((x[0] for x in c.AFINACIONES if list(x[1]) == oficial), None)
+            if nombre is None:
+                cuentas["tuning the program doesn't have"] += 1
+                continue
+            try:
+                with tempfile.TemporaryDirectory(prefix="auto-cdlc-l1-") as tmp:
+                    d = Path(tmp) / carpeta.name
+                    d.mkdir()
+                    for f in carpeta.iterdir():
+                        if f.is_file() and f.suffix.lower() in (".rs2dlc", ".json", ".xml", ".png", ".jpg", ".jpeg"):
+                            shutil.copy(f, d / f.name)
+                    proyecto, xml, diag = carpeta_cancion(d)
+                    for f in (f"{proyecto.stem}.ogg", f"{proyecto.stem}_preview.ogg"):
+                        (d / f).touch()              # the project's checks only ask whether they are there
+                    pad = silencio_inicial(d, diag)
+                    cents = float(json.loads((d / "analisis.json").read_text(encoding="utf-8")).get("cents") or 0)
+                    lineas = lambda: [l for f in sorted(d.glob("*_bass*_RS2.xml")) for l in
+                                      f.read_text(encoding="utf-8").splitlines() if "lastConversionDateTime" not in l]
+                    dichos = []
+
+                    def cambiar(**k):
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            _, error, hechos = c.regenerar(d, compilar=False, cents=cents, **k)
+                        if error:
+                            raise RuntimeError(error)
+                        dichos.extend(hechos)
+                    cambiar(correcciones={})
+                    antes, escrito = medir_xml_bajo(ref, xml, pad, diag), lineas()
+                    dichos.clear()
+                    cambiar(afinacion=nombre)
+                    despues, frase = medir_xml_bajo(ref, xml, pad, diag), dichos[0]
+                    cambiar(afinacion="auto")
+                    vuelve = lineas() == escrito
+            except Exception as ex:
+                cuentas["error"] += 1
+                print(f"  {ref['song']}: ERROR {type(ex).__name__}: {ex}")
+                continue
+            filas.append({"song": ref["song"], "ours": nombre_afinacion([x - e for x, e in zip(nuestra, ESTANDAR)]),
+                          "official": nombre_afinacion([x - e for x, e in zip(oficial, ESTANDAR)]), "auto_same": vuelve,
+                          "change": frase, **{f"{k}_{m}": x[m] for k, x in (("before", antes), ("after", despues))
+                                              for m in ("string_fret", "notes_f", "score")}})
+            if ver:
+                f = filas[-1]
+                print(f"  {f['song']}: {f['ours']} -> {f['official']}; string/fret {f['before_string_fret']} -> "
+                      f"{f['after_string_fret']}, notes F {f['before_notes_f']} -> {f['after_notes_f']}, score "
+                      f"{f['before_score']} -> {f['after_score']}; auto gives back the same: {'yes' if vuelve else 'NO'}\n"
+                      f"      {frase}")
+    finally:
+        c.volumen_rocksmith = volumen
+    print("  songs: " + ", ".join(f"{k} {v}" for k, v in {"wrong tuning, measured": len(filas), **cuentas}.items()))
+    if not filas:
+        print("  nothing to measure: no song with another tuning")
+        return
+    total = {k: round(float(np.mean([f[k] for f in filas if f[k] is not None])), 4) for k in filas[0]
+             if k.startswith(("before_", "after_"))}
+    suben = sum((f["after_string_fret"] or 0) > (f["before_string_fret"] or 0) for f in filas)
+    iguales = sum(f["auto_same"] for f in filas)
+    pasa = iguales == len(filas) and (suben == len(filas) if CONJUNTO == "dev" else
+                                      total["after_string_fret"] > total["before_string_fret"])
+    print(f"  average: string/fret {total['before_string_fret']} -> {total['after_string_fret']}, notes F "
+          f"{total['before_notes_f']} -> {total['after_notes_f']}, score {total['before_score']} -> {total['after_score']}; "
+          f"string/fret rises in {suben} of {len(filas)}; auto gives back the same in {iguales} of {len(filas)}\n"
+          f"  gate ({'every song rises' if CONJUNTO == 'dev' else 'the average rises'}, and auto gives back the same): "
+          + ("PASSES" if pasa else "does NOT pass"))
+    destino = ruta_resultado(f"tuning-{run.name}")
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(json.dumps({"l1": {"run": run.name, "counts": cuentas, "measured": len(filas), "rise": suben,
+                                          "auto_same": iguales, "total": total, "passes": pasa}, "songs": filas},
+                                  ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def main():
     ap = argparse.ArgumentParser(description="auto-cdlc evaluation bench (roadmap B1)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -7675,13 +7773,16 @@ def main():
     s.add_argument("--sections", choices=["fixed", "named"],
                    help="sections to measure (A12; default: config.txt); with named the label gets -named. Offline, so "
                         "without lyrics: for the lyrics use 'sections' on the run")
+    s = sub.add_parser("tuning", help="L1: the songs whose tuning a run got wrong, with the official one set by hand "
+                                       "(--regenerate --tuning), scored before and after")
+    s.add_argument("--run", required=True, help="the run (datos/outputs/<run>) or a folder; it is only read")
     s = sub.add_parser("same", help="A2: two runs of the same songs (two output folders, or two song folders): stems "
                                      "and notes against each other (the Demucs seed makes them equal)")
     s.add_argument("a"); s.add_argument("b")
     for nombre, sp in sub.choices.items():
         # Banco 2 (roadmap A3): which set a command reads (rule 6: the validation set only in totals)
         if nombre in ("fingering", "techniques", "sections", "dd", "mutes", "durations", "guitar", "chords", "chordrules",
-                      "basicpitch", "splits", "muscriptor",
+                      "basicpitch", "splits", "muscriptor", "tuning",
                       "run", "prepare", "evaluate"):
             defecto = {"prepare": "both", "evaluate": None}.get(nombre, "dev")
             sp.add_argument("--set", choices=["dev", "validation", "both"], default=defecto,
@@ -7695,7 +7796,7 @@ def main():
                             help="also show the validation songs one by one (rule 6: never to choose thresholds)")
     a = ap.parse_args()
     for nombre in ("fingering", "techniques", "sections", "dd", "mutes", "durations", "guitar", "chords", "chordrules",
-                   "basicpitch", "splits", "muscriptor"):
+                   "basicpitch", "splits", "muscriptor", "tuning"):
         if a.cmd == nombre:
             return por_conjuntos(globals()["cmd_" + nombre])(a)
     {"reference": cmd_reference, "same": cmd_same, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,

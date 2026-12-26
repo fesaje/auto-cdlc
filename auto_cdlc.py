@@ -6310,7 +6310,7 @@ def texto_guitarra_muscriptor(c, con_nombre=True):
 # back gives exactly what there was. Named sections belong to the song and stay.
 BAJOS_MUSC = ("acoustic_bass", "electric_bass", "contrabass")     # exact names: "bass" alone also takes bassoon
 BAJO_MUSC_MIN = 8
-BAJO_CLAVES = ("tab", "tecnicas", "tecnicas_modo", "micro", "muertas_modo", "duraciones_modo")
+BAJO_CLAVES = ("tab", "tecnicas", "tecnicas_modo", "micro", "muertas_modo", "duraciones_modo", "alturas", "tab_auto")
 BAJO_CORRECCIONES = ("notas", "mover", "mal")
 
 
@@ -6435,6 +6435,214 @@ def cambiar_bajo(carpeta, nombre, an, quiere, diag):
         texto += T(" [las correcciones hechas a mano se guardan con las notas de antes]",
                    " [the corrections made by hand are kept with the notes there were]")
     return info, texto
+
+
+# ---------------- tuning set by hand (roadmap L1) ----------------
+# --regenerate --tuning <name>: the same notes on the strings and frets of another tuning, without the audio. In
+# analisis.json, "cuerdas", "tab", "tecnicas" and the corrections are always the ones in use; "afinacion_a_mano" is the
+# tuning's name, "cuerdas_auto" the strings the analysis chose and, in each bass (ours and MuScriptor's), "tab_auto" what
+# it had with them, so "auto" gives back exactly that. Every change starts from there, whatever was tried before.
+def leer_afinacion(valor):
+    """The AFINACIONES name of a tuning as people write it ('drop d', 'Eb', 'E standard', 'BEAD'), "auto", or None."""
+    import re
+    limpio = lambda s: re.sub(r"\b(standard|estandar|std)\b|[\s_-]+", "", str(s).lower().replace("á", "a"))
+    v = limpio(valor or "")
+    if v == "auto":
+        return "auto"
+    return {**{limpio(a[0]): a[0] for a in AFINACIONES}, "b": BEAD}.get(v)
+
+
+def nombres_afinacion():
+    """The tunings --tuning takes, as they are typed."""
+    return [AFIN_CORTA.get(a[0], a[0]) for a in AFINACIONES]
+
+
+def alturas_originales(carpeta, nombre, bajo, de_quien, cuerdas, cents, completo, movidas):
+    """({slot: pitch before ajustar_a_rango moved it an octave to fit in `cuerdas`}, how many moved notes aren't known).
+    Songs processed since L1 keep them ("alturas"). For MuScriptor's bass they are in its cache, while it is valid. For
+    ours in older songs only the few that muertas.json measured are known: the rest is lost, and isn't guessed."""
+    import json
+    if bajo.get("alturas") is not None:
+        return {int(k): int(v) for k, v in bajo["alturas"].items()}, 0
+    carpeta, posibles = Path(carpeta), {}
+    completas = False
+    try:
+        if de_quien == "muscriptor":
+            ogg, cache = carpeta / f"{nombre}.ogg", carpeta / SUFIJO_MUSCRIPTOR
+            d = json.loads(cache.read_text(encoding="utf-8"))
+            if d.get("huella") == [ogg.stat().st_size, int(ogg.stat().st_mtime)] and d.get("version") == MUSC_VERSION:
+                q, _ = bajo_en_slots(bajo_de_muscriptor(notas_muscriptor_cancion(ogg, cache)), np.array(completo, float),
+                                     float(cents or 0))
+                posibles, completas = {s0: p for s0, _, p in q}, True
+        else:
+            d = json.loads((carpeta / "muertas.json").read_text(encoding="utf-8"))
+            posibles = {int(x["slot"]): int(x["p"]) for x in d.get("candidatas") or [] if x.get("vivo")}
+    except Exception:
+        pass
+    tec, out = bajo.get("tecnicas") or {}, {}
+    for s0, _, p, _, _ in bajo["tab"]:
+        o = posibles.get(s0)
+        if o is not None and o != p and not (tec.get(str(s0)) or {}).get("mute") \
+                and ajustar_a_rango([[s0, s0 + 1, o]], cuerdas)[0][0][2] == p:
+            out[int(s0)] = o
+    return out, 0 if completas else max(0, int(movidas or 0) - len(out))
+
+
+def _tecnicas_en(tab, antes, tecnicas):
+    """The techniques that can still be played with the new fingering (same checks as asignar_tecnicas); frets of slides
+    move with their note. antes, tab: the same notes with the old and the new strings and frets."""
+    out = {}
+    for k, (v, n) in enumerate(zip(antes, tab)):
+        t = tecnicas.get(str(n[0]))
+        if not t:
+            continue
+        t, f = dict(t), n[4]
+        if t.get("hopo"):
+            a = tab[k - 1] if k else None
+            if a is None or a[3] != n[3] or a[1] != n[0] or a[4] == f or (f > a[4]) != bool(t.get("hammerOn")) \
+                    or abs(f - a[4]) > 7:
+                continue
+        elif not t.get("mute"):
+            if f < 1:
+                continue
+            clave = next((c for c in ("slideTo", "slideUnpitchTo") if c in t), None)
+            if clave:
+                t[clave] = f + int(t[clave]) - v[4]
+                if not 1 <= t[clave] <= TRASTE_MAX:
+                    continue
+            if t.get("linkNext"):
+                s = tab[k + 1] if k + 1 < len(tab) else None
+                if s is None or s[3] != n[3] or s[4] != t["slideTo"] or s[0] != n[1]:
+                    continue
+        out[str(n[0])] = t
+    return out
+
+
+def _digitar_con(tab, tecnicas, alturas, cuerdas, modo):
+    """The notes of tab (with their original pitches where they are known) fingered on `cuerdas`, linked notes kept on
+    one string as when the song was processed. Returns (tab, notes moved an octave to fit)."""
+    q, movidas = ajustar_a_rango([[int(s0), int(s1), int(alturas.get(int(s0), p))] for s0, s1, p, _, _ in tab], cuerdas)
+    ENLACES.clear(); TRASTEADAS.clear()
+    for k, n in enumerate(tab):
+        t = tecnicas.get(str(n[0])) or {}
+        if t.get("hopo"):
+            ENLACES.add(n[0])
+        if any(c in t for c in ("slideTo", "slideUnpitchTo", "bend", "vibrato")):
+            TRASTEADAS.add(n[0])
+        if t.get("linkNext") and k + 1 < len(tab):
+            ENLACES.add(tab[k + 1][0]); TRASTEADAS.add(tab[k + 1][0])
+    try:
+        nueva, _ = digitar(q, list(reversed(cuerdas)), modo)
+    finally:
+        ENLACES.clear(); TRASTEADAS.clear()
+    return [[int(x) for x in n] for n in nueva], movidas
+
+
+def _correccion_en(p, traste, cuerdas):
+    """A pitch corrected by hand on `cuerdas`: the string whose fret is nearest to `traste`."""
+    p = ajustar_a_rango([[0, 1, int(p)]], cuerdas)[0][0][2]
+    f, c = min((abs(p - o - traste), c) for c, o in cuerdas_gp(cuerdas).items() if 0 <= p - o <= TRASTE_MAX)
+    return {"p": p, "c": c, "f": p - cuerdas_gp(cuerdas)[c]}
+
+
+def _afinar_bajo(bajo, corr, cuerdas, a_mano, alturas, modo):
+    """Puts one bass (the dict with tab, tecnicas and tab_auto) and its corrected notes (corr, {index: correction} or
+    None) on `cuerdas`; a_mano False: back to the analysis' tuning. Returns the notes moved an octave to fit."""
+    auto = bajo.get("tab_auto")
+    base = auto or {"tab": bajo["tab"], "tecnicas": bajo.get("tecnicas"),
+                    "notas": {i: dict(e) for i, e in (corr or {}).items()} or None}
+    tec, movidas = {k: v for k, v in (base.get("tecnicas") or {}).items() if not v.get("mute")}, 0
+    # dead notes set or taken away with the other tuning (--mutes) are kept
+    muertas = {k: v for k, v in (bajo.get("tecnicas") or {}).items() if v.get("mute")}
+    if a_mano or auto is None:
+        tab, movidas = _digitar_con(base["tab"], tec, alturas, cuerdas, modo)
+        nuevas = _tecnicas_en(tab, base["tab"], tec)
+    else:
+        tab, nuevas = base["tab"], tec
+    if corr:
+        # a pitch corrected before the change goes back to its own string and fret; the rest, to the nearest ones
+        puestas = bajo.get("tab_auto", {}).get("puestas") if auto else None
+        for i, e in corr.items():
+            if "p" not in e:
+                continue
+            vieja = ((base.get("notas") or {}).get(i) or {}) if auto else e
+            sin_tocar = not auto or (puestas or {}).get(i) == [e["p"], e["c"], e["f"]]
+            de = vieja if sin_tocar and "p" in vieja else e
+            nueva = _correccion_en(de["p"], de["f"], cuerdas) if a_mano or de is e else {k: de[k] for k in "pcf"}
+            corr[i] = {**e, **nueva}
+    if a_mano:
+        bajo["tab_auto"] = {**base, "puestas": {i: [e["p"], e["c"], e["f"]] for i, e in (corr or {}).items() if "p" in e}}
+    else:
+        bajo.pop("tab_auto", None)
+    bajo["tab"] = tab
+    if nuevas or muertas or bajo.get("tecnicas") is not None:
+        bajo["tecnicas"] = {**{k: v for k, v in nuevas.items() if k not in muertas}, **muertas}
+    return movidas
+
+
+def cambiar_afinacion(carpeta, nombre, an, quiere, diag):
+    """--regenerate --tuning: puts the song on the tuning `quiere` (an AFINACIONES name or "auto") in an (analisis.json's
+    contents, not saved here), for the bass in use and the one kept. Returns the text of the change, or None if the song
+    is already on it."""
+    auto = [int(x) for x in an.get("cuerdas_auto") or an["cuerdas"]]
+    cuerdas = auto if quiere == "auto" else next(list(a[1]) for a in AFINACIONES if a[0] == quiere)
+    if cuerdas == [int(x) for x in an["cuerdas"]]:
+        return None
+    a_mano = cuerdas != auto
+    antes = next((a[0] for a in AFINACIONES if list(a[1]) == list(an["cuerdas"])), None)
+    modo = ((diag or {}).get("afinacion") or {}).get("digitacion") or "classic"
+    elegida = ((diag or {}).get("afinacion") or {}).get("elegida")
+    n_propias = next((c.get("notas_movidas_de_octava") for c in ((diag or {}).get("afinacion") or {}).get("candidatas") or []
+                      if c.get("afinacion") == elegida), 0)
+    n_musc = ((diag or {}).get("bajo") or {}).get("movidas")
+    en_uso = an.get("bajo_notas") or "own"
+    otro = an.get("bajo_otro")
+    perdidas = movidas = 0
+    for bajo, de_quien in ((an, en_uso), (otro, "own" if en_uso == "muscriptor" else "muscriptor")):
+        if not bajo or not bajo.get("tab"):
+            continue
+        caja = (an.get("correcciones") if bajo is an else bajo.get("correcciones")) or {}
+        antes_j = (diag or {}).get("jugabilidad") if bajo is an else bajo.get("jugabilidad")
+        n_mov = n_musc if de_quien == "muscriptor" else n_propias
+        originales = lambda desde: alturas_originales(
+            carpeta, nombre, {**bajo, **{k: (bajo.get("tab_auto") or bajo).get(k) for k in ("tab", "tecnicas")}},
+            de_quien, desde, an.get("cents"), an["completo"], n_mov)
+        if an.get("cuerdas_auto") and not bajo.get("tab_auto"):
+            # MuScriptor's bass added with the tuning already set by hand: first to the analysis' tuning
+            _afinar_bajo(bajo, caja.get("notas"), auto, False, originales(an["cuerdas"])[0], modo)
+            antes_j = None
+            if not a_mano:
+                if bajo is not an:
+                    bajo["jugabilidad"] = None
+                continue
+        alturas, faltan = originales(auto)
+        tenia = bajo.get("tab_auto")
+        m = _afinar_bajo(bajo, caja.get("notas"), cuerdas, a_mano, alturas, modo)
+        if a_mano and tenia is None:
+            bajo["tab_auto"]["jugabilidad"] = antes_j
+        if bajo is an:
+            movidas, perdidas = m, faltan if a_mano and cuerdas[0] < auto[0] else 0
+            an["jugabilidad_auto"] = None if a_mano else (tenia or {}).get("jugabilidad")
+        else:
+            bajo["jugabilidad"] = None if a_mano else (tenia or {}).get("jugabilidad")
+    an["cuerdas"] = list(cuerdas)
+    if a_mano:
+        an["afinacion_a_mano"], an["cuerdas_auto"] = quiere, auto
+    else:
+        an.pop("afinacion_a_mano", None); an.pop("cuerdas_auto", None)
+    nueva = next((a[0] for a in AFINACIONES if list(a[1]) == cuerdas), None)
+    txt = lambda n: afin_txt(n) if n else "?"
+    texto = T(f"afinación: {txt(nueva)} ", f"tuning: {txt(nueva)} ") + (T("a mano", "by hand") if a_mano else
+                                                                     T("la del análisis", "the analysis' one")) \
+        + T(f" (antes {txt(antes)})", f" (before {txt(antes)})")
+    if a_mano and movidas:
+        texto += T(f"; {movidas} notas cambiadas de octava para que quepan", f"; {movidas} notes moved an octave to fit")
+    if perdidas:
+        texto += T(f"; {perdidas} notas que se cambiaron de octava al procesarla siguen así: su tono original no está "
+                   "guardado (vuelve a procesarla para guardarlo)",
+                   f"; {perdidas} notes moved an octave when it was processed stay so: their original pitch isn't kept "
+                   "(process it again to keep it)")
+    return texto
 
 
 def _anotar_diag(carpeta, **campos):
@@ -7083,6 +7291,8 @@ def procesar(ruta, salida, forzar):
         resto_graves = graves_del_resto(resto_mezcla)
         notas, q, desfase, ambiguas, afin_nombre, cuerdas, tab, movidas, nota_grave = tab_desde_notas(
             notas, grid, pitches_pyin, contorno, resto_graves)
+        # L1: the pitch of the notes moved an octave to fit, in case the tuning is changed by hand later
+        alturas = {str(x[0]): int(x[2]) for x, n in zip(q, tab) if x[2] != n[2]}
         guardar_muertas(dest / "muertas.json")
         guardar_duraciones(dest / "duraciones.json")
         if TECNICAS_MODO != "off" and contorno is not None:
@@ -7128,7 +7338,7 @@ def procesar(ruta, salida, forzar):
             bajo_otro = {"tab": tab, "tecnicas": {str(k): dict(v) for k, v in TECNICAS.items()},
                          "tecnicas_modo": TECNICAS_MODO,
                          "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None,
-                         "muertas_modo": MUERTAS_MODO, "duraciones_modo": DURACIONES_MODO}
+                         "muertas_modo": MUERTAS_MODO, "duraciones_modo": DURACIONES_MODO, "alturas": alturas}
             tab, movidas = tab_musc, DIAG["bajo"]["movidas"]
             TECNICAS.clear(); MICRO.clear(); DURACIONES.clear()     # they are measures of our notes
             DURACIONES_MODO = "off"                                 # for this song: the batch puts it back
@@ -7270,6 +7480,7 @@ def procesar(ruta, salida, forzar):
             "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None,
             "tecnicas_modo": "off" if bajo_otro else TECNICAS_MODO, "tecnicas": {str(k): v for k, v in TECNICAS.items()},
             "bajo_notas": "muscriptor" if bajo_otro else "own", "bajo_otro": bajo_otro,
+            "alturas": None if bajo_otro else alturas,
             "muertas_modo": "off" if bajo_otro else MUERTAS_MODO, "duraciones_modo": DURACIONES_MODO, "marca_fiabilidad": MARCA_FIABILIDAD,
             "estructura": {"secciones": estructura["secciones"]} if estructura else None})
         marca("escribir_archivos")
@@ -9023,6 +9234,10 @@ def main():
                         "MuScriptor's on songs with the MuScriptor guitar (with_guitar) or always (muscriptor, about 15 "
                         "minutes per song on the CPU without that guitar). With --regenerate it changes them without "
                         "analysing again, and 'own' gives back exactly the notes there were")
+    g.add_argument("--tuning", metavar="NAME",
+                   help="only with --regenerate (roadmap L1): put the song on this tuning, the same notes on other strings and "
+                        "frets, without analysing again: " + ", ".join(nombres_afinacion()) + " (between quotes if it has "
+                        "a space); auto gives back exactly what the analysis chose")
     g.add_argument("--reliability-mark", choices=["yes", "no"],
                    help="tag the songs of medium or low reliability at the end of their title in the game: "
                         "'Title [?]' (medium) or 'Title [??]' (low); the alphabetical order doesn't change (see "
@@ -9172,6 +9387,9 @@ def main():
             CONF_ENVIO = "si" if a.send == "yes" else "no"
         if a.no_bass_version:
             VERSION_SIN_BAJO = a.no_bass_version == "yes"
+        if a.tuning is not None:
+            log(T("--tuning solo vale con --regenerate", "--tuning only works with --regenerate"))
+            sys.exit(2)
         if a.guitar == "test":
             log(T("--guitar test solo vale con --regenerate (la guitarra de prueba de G0)",
                   "--guitar test only works with --regenerate (G0's test part)"))
@@ -9465,6 +9683,11 @@ def canciones_de_salida(salida):
             if d.is_dir() and any(not es_proyecto_sin_bajo(p) for p in d.glob("*.rs2dlc"))]
 
 
+def texto_afinacion_desconocida(valor):
+    return T(f"no conozco la afinación '{valor}'. Vale auto o una de estas: ",
+             f"unknown tuning '{valor}'. It can be auto or one of these: ") + ", ".join(nombres_afinacion())
+
+
 def texto_sin_cambios(vieja=False):
     """What regenerar answers for a song that --bass-notes leaves as it is (not written nor built again)."""
     return T("sin cambios", "no changes") + (T(" (procesada antes de la 0.5.1)", " (processed before 0.5.1)") if vieja else "")
@@ -9483,7 +9706,8 @@ def regenerar_desde_linea(a, e, simple):
                      (DURACIONES_POR_DEFECTO if a.durations == "auto" else a.durations),
                      guitarra="chords" if a.guitar == "accompaniment" else a.guitar,
                      marca=None if a.reliability_mark is None else a.reliability_mark == "yes",
-                     bajo=None if a.bass_notes is None else leer_bajo_notas(a.bass_notes))
+                     bajo=None if a.bass_notes is None else leer_bajo_notas(a.bass_notes),
+                     afinacion=a.tuning)
 
 
 def leer_cancion(carpeta):
@@ -9520,6 +9744,8 @@ def leer_cancion(carpeta):
                                    and (analisis or {}).get("bajo_notas") != "muscriptor"),
             "tono": (analisis or {}).get("origen_tono") or (diag.get("tono") or {}).get("elegido"),
             "completo": analisis is not None,
+            "afinacion_a_mano": (analisis or {}).get("afinacion_a_mano"),       # L1; None: the analysis' one
+            "cuerdas_auto": (analisis or {}).get("cuerdas_auto") or (analisis or {}).get("cuerdas"),
             "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists(),
             "guitarra": (carpeta / f"{pr.stem}{SUFIJO_GUITARRA}").exists(),
             "guitarra_modo": modo_guitarra(carpeta, pr.stem),
@@ -9718,7 +9944,7 @@ def enviar_correcciones(carpeta):
 
 def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True,
               sin_bajo=None, correcciones=None, dd=None, muertas=None, duraciones=None, guitarra=None, cents=None,
-              marca=None, bajo=None):
+              marca=None, bajo=None, afinacion=None):
     """Rewrites a processed song's arrangement and project with other settings and rebuilds its .psarc,
     without analysing the audio again (seconds instead of minutes).
       tono:       bass_tone value (auto, clean, overdrive... or an official tone name)
@@ -9747,6 +9973,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                   "with_guitar" (MuScriptor's if the song has or gets its guitar, ours if not; a song with notes
                   corrected by hand stays as it is). None keeps the song's, except when the MuScriptor guitar is being
                   added and bass_notes says it brings the bass            [needs analisis.json]
+      afinacion:  the tuning set by hand (L1): a name of AFINACIONES (or as leer_afinacion takes it), or "auto" for
+                  the one the analysis chose, exactly as it was. None keeps the song's    [needs analisis.json]
     Returns (psarc_paths, error, changes)."""
     import json, re as _re
     global PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO, DURACIONES_MODO
@@ -9759,6 +9987,15 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                      "simplificado o la dificultad hay que volver a procesarla (--force)",
                      "this song was processed with a version older than 0.5.1: to change the simplified "
                      "arrangement or the difficulty it has to be processed again (--force)"), []
+    if afinacion is not None:
+        pedida, afinacion = afinacion, leer_afinacion(afinacion)
+        if afinacion is None:
+            return [], texto_afinacion_desconocida(pedida), []
+        if an is None:
+            return [], T("esta canción se procesó con una versión anterior a la 0.5.1: para cambiar la afinación hay que "
+                         "volver a procesarla (--force)",
+                         "this song was processed with a version older than 0.5.1: to change the tuning it has to be "
+                         "processed again (--force)"), []
     cambios = []
     DIAG.clear()
     if correcciones is not None:
@@ -9766,8 +10003,9 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         an["correcciones"] = {**corr, "sin_aplicar": True} if corr else None
         cambios.append(T("correcciones: ", "corrections: ") + texto_correcciones(corr))
     nombre = info["proyecto"].stem
-    solo_bajo = bajo is not None and simple == "igual" and all(x is None for x in (
+    solo = simple == "igual" and all(x is None for x in (
         tono, pua, velocidad, dd_inicial, sin_bajo, correcciones, dd, muertas, duraciones, guitarra, cents, marca))
+    solo_bajo = solo and bajo is not None and afinacion is None
     info_bajo, otro_bajo = None, (an or {}).get("bajo_otro")
     if bajo == "with_guitar" and an is None and (guitarra or modo_guitarra(carpeta, nombre)) != "muscriptor":
         bajo = None                     # an old song without that guitar: its bass stays, nothing to say no to
@@ -9804,7 +10042,16 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         # "--regenerate all --bass-notes with_guitar": the songs it doesn't change aren't written or built again
         if solo_bajo and not info_bajo and not (an.get("correcciones") or {}).get("sin_aplicar"):
             return [], None, [texto_sin_cambios()]
-    corregir = an is not None and bool(info_bajo or (an.get("correcciones") or {}).get("sin_aplicar") or correcciones is not None)
+    texto_afin = None
+    if afinacion is not None:
+        texto_afin = cambiar_afinacion(carpeta, nombre, an, afinacion, {
+            **info["diag"], **({"bajo": info_bajo, "jugabilidad": (otro_bajo or {}).get("jugabilidad")}
+                              if info_bajo else {})})
+        if texto_afin:
+            cambios.append(texto_afin)
+        elif solo and bajo is None and not (an.get("correcciones") or {}).get("sin_aplicar"):
+            return [], None, [texto_sin_cambios()]
+    corregir = an is not None and bool(info_bajo or texto_afin or (an.get("correcciones") or {}).get("sin_aplicar") or correcciones is not None)
     if an is not None:
         disco = None
         if cents is None and CENTS_DISCO:
@@ -9890,6 +10137,11 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                 _anotar_diag(carpeta, bajo=info_bajo, tablatura=resumen_tablatura(tab, compases, info_xml),
                              jugabilidad=guardada or jugabilidad(tab, compases, completo, info_xml, set(),
                                                                  float(an.get("pad") or 0)))
+            if texto_afin:                       # L1: the same for the tuning in use
+                _anotar_diag(carpeta, afinacion_a_mano=an.get("afinacion_a_mano"),
+                             tablatura=resumen_tablatura(tab, compases, info_xml),
+                             jugabilidad=an.pop("jugabilidad_auto", None) or jugabilidad(
+                                 tab, compases, completo, info_xml, set(), float(an.get("pad") or 0)))
             if corregir or muertas is not None:
                 tempos = [int(round(60 / np.mean(np.diff(completo[b:b + n + 1])))) for b, n in compases]
                 try:
