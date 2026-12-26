@@ -1118,6 +1118,12 @@ def cmd_run(a):
     c = auto_cdlc()
     T = c.T
     conjuntos = {"dev": ["dev"], "validation": ["validation"], "both": ["dev", "validation"]}[a.set]
+    # J7, the quick bench: the stems another run kept, read instead of separating again
+    stems_de = None
+    if a.stems_from:
+        stems_de = Path(a.stems_from) if Path(a.stems_from).is_dir() else DATOS / "outputs" / a.stems_from
+        if not any(stems_de.glob("*/stems/*.ogg")):
+            raise SystemExit(T(f"{stems_de} no tiene stems guardados.", f"{stems_de} has no saved stems."))
     entradas = [dir_audio(k) for k in conjuntos]
     for k, audio in zip(conjuntos, entradas):
         if not audio.is_dir() or not any(audio.glob("*.ogg")):
@@ -1134,21 +1140,32 @@ def cmd_run(a):
                                    + (["named"] if a.sections == "named" else [])
                                    + (["ddhand"] if a.dd == "hand" else [])
                                    + (["mutes"] if a.mutes == "on" else [])
-                                   + (["durations"] if a.durations == "on" else []))
+                                   + (["durations"] if a.durations == "on" else [])
+                                   + (["stems"] if stems_de else []) + (["some"] if a.songs else []))
     salida = DATOS / "outputs" / etiqueta
-    n = sum(len(list(d.glob("*.ogg"))) for d in entradas)
+    if stems_de is not None and salida.resolve() == stems_de.resolve():
+        raise SystemExit(T("--stems-from y --label son la misma medida: escribiría encima. Usa otro --label.",
+                           "--stems-from and --label are the same run: it would be written over. Use another --label."))
+    if a.songs:
+        partes = [x.strip().lower() for x in a.songs.split(",") if x.strip()]
+        entradas = [f for d in entradas for f in sorted(d.glob("*.ogg")) if any(x in f.stem.lower() for x in partes)]
+        if not entradas:
+            raise SystemExit(T(f"Ninguna canción del banco se llama como {a.songs}.", f"No bench song matches {a.songs}."))
+    n = len(entradas) if a.songs else sum(len(list(d.glob("*.ogg"))) for d in entradas)
+    guardar = not a.no_stems and stems_de is None
     texto_c = {"dev": T("las de desarrollo", "the development ones"), "validation": T("las de validación",
                "the validation ones"), "both": T("desarrollo y validación", "development and validation")}[a.set]
     print(T(f"Procesando {n} canciones ({texto_c}) con auto-cdlc {c.VERSION} en {salida}\n"
             f"(unos 3-4 minutos cada una, 10 con la separación completa; no se crea ningún .psarc ni se envía nada"
-            + ("; se guardan los stems de cada canción" if not a.no_stems else "") + ")",
+            + ("; se guardan los stems de cada canción" if guardar else "") + ")",
             f"Processing {n} songs ({texto_c}) with auto-cdlc {c.VERSION} into {salida}\n"
             f"(about 3-4 minutes each, 10 with the full separation; no .psarc is built and nothing is sent"
-            + ("; each song's stems are kept" if not a.no_stems else "") + ")"), flush=True)
+            + ("; each song's stems are kept" if guardar else "") + ")"), flush=True)
     orden = [sys.executable, str(RAIZ / "auto_cdlc.py"), *map(str, entradas), "--output", str(salida), "--no-psarc",
              "--offline", "--no-questions", "--no-update", "--send", "no",
              "--onset-detector", a.onset_detector] + ([] if a.resume else ["--force"]) \
-        + ([] if a.no_stems else ["--keep-stems"]) \
+        + (["--keep-stems"] if guardar else []) \
+        + (["--stems-from", str(stems_de)] if stems_de is not None else []) \
         + (["--separation", a.separation] if a.separation else []) \
         + (["--fingering", a.fingering] if a.fingering else []) \
         + (["--crepe-octave", a.crepe_octave] if a.crepe_octave else []) \
@@ -4206,6 +4223,9 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "i8":
         a.label = a.label or "g4-i8"
         return cmd_muscriptor_i8(a)
+    if getattr(a, "stage", None) == "j4":
+        a.label = a.label or "j4"
+        return cmd_muscriptor_j4(a)
     if getattr(a, "stage", None) == "f1":
         a.label = a.label or "f1"
         return cmd_muscriptor_f1(a)
@@ -5453,6 +5473,121 @@ def cmd_muscriptor_i8(a):
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps({"variants": {v: {"songs": r["songs"], "total": r["total"]} for v, r in res.items()},
                                   "g4_i8": out}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"-> {salida}")
+
+
+# ---- J4 (26-12-2026, asked for by the user; written before any data of it). The hand moves too often in the MuScriptor
+# guitar (46 anchors per minute in development, 50 in validation, almost one per hand shape). The program can now leave
+# out the anchors the hand doesn't need (auto_cdlc.juntar_anclas, MUSC_TOCABLE's 'juntar_anclas', off): one rule and no
+# variants. This stage writes each song's guitar twice from the caches, as the program does today and with that switch,
+# and compares them. Gate, the user's: anchors per minute (pooled) at least 30 % fewer, score at most 0.5 points lower
+# and ch_f (pooled over the gate songs: official chords on 20 %+ of the beats) at most 0.005 lower, in development; and
+# the same three in validation (totals only, rule 6) to confirm it. The switch stays off even if it passes.
+# Neither score nor ch_f reads anchors, so they only check that joining them touches nothing else. What a bad join would
+# spoil is a note left out of the hand, so it is counted as data: fretted notes outside their anchor's four frets.
+J4_PUERTA = {"menos_anclas": 0.30, "score_baja": 0.5, "ch_f_baja": 0.005}
+
+
+def fuera_de_ancla(ruta):
+    """(fretted notes outside the frets of the anchor in force, fretted notes) of a one-level guitar XML, chords too."""
+    import bisect
+    raiz = ET.parse(ruta).getroot()
+    nivel = _hijos(raiz, "levels")[0]
+    anclas = sorted((float(x.get("time")), int(x.get("fret")), float(x.get("width") or 4)) for x in _hijos(nivel, "anchors"))
+    plantillas = [[int(x.get(f"fret{i}", -1)) for i in range(6)] for x in _hijos(raiz, "chordTemplates")]
+    pisadas = [(float(n.get("time")), int(n.get("fret"))) for n in _hijos(nivel, "notes")]
+    pisadas += [(float(x.get("time")), f) for x in _hijos(nivel, "chords") for f in plantillas[int(x.get("chordId"))]]
+    pisadas = [x for x in pisadas if x[1] > 0]
+    tiempos = [x[0] for x in anclas]
+    fuera = 0
+    for t, f in pisadas:
+        k = bisect.bisect_right(tiempos, t + 1e-4) - 1
+        fuera += k < 0 or not anclas[k][1] <= f < anclas[k][1] + anclas[k][2]
+    return fuera, len(pisadas)
+
+
+def cmd_muscriptor_j4(a):
+    """J4: MuScriptor's guitar as auto-cdlc writes it, with and without joining the anchors the hand doesn't need (see
+    above J4_PUERTA)."""
+    import tempfile
+    c = auto_cdlc()
+    run = Path(a.run) if Path(a.run).is_dir() else DATOS / "outputs" / a.run
+    if not run.is_dir():
+        raise SystemExit(f"No bench run {a.run} (datos/outputs/<run>).")
+    modos = {"program": {**c.MUSC_TOCABLE, "juntar_anclas": False}, "joined": {**c.MUSC_TOCABLE, "juntar_anclas": True}}
+    filas, toca, saltadas = {v: [] for v in modos}, {v: [] for v in modos}, 0
+    print(f"J4: anchors of the MuScriptor {a.model} guitar, as the program writes them and joined; grid and tuning of "
+          f"{run}; caches only", flush=True)
+    tmp = Path(tempfile.mkdtemp(prefix="banco-j4-"))
+    try:
+        for r in sorted(dir_refs().glob("*.json")):
+            ref = json.loads(r.read_text(encoding="utf-8"))
+            rg = referencias_guitarra(ref, a.ref)
+            if rg is None:
+                continue
+            cache = DATOS / "guitar" / f"muscriptor-{a.model}" / nombre_archivo(ref["song"]) / "mix.json"
+            carpeta = buscar_carpeta(ref, run)
+            if carpeta is None or not cache.exists():
+                saltadas += 1
+                print(f"  skipped {ref['song']}: no MuScriptor cache or not in {run.name}", flush=True)
+                continue
+            ga, gn, ta, tn = rg
+            _, xml, diag = carpeta_cancion(carpeta)
+            pad = silencio_inicial(carpeta, diag)
+            notas = [(t0 + pad, t1 + pad, p, i) for t0, t1, p, i in notas_muscriptor(None, cache, a.model)]
+            for v, tocable in modos.items():
+                ruta = tmp / f"{v}.xml"
+                c.escribir_xml_guitarra_muscriptor(xml, ruta, None, None, notas=notas, tocable=tocable)
+                fuera, pisadas = fuera_de_ancla(ruta)
+                toca[v].append({**tocabilidad_xml(ruta), "outside": fuera, "fretted": pisadas})
+                est = leer_guitarra(ruta, pad)
+                est["beats"], est["compases"] = ga["beats"], ga["compases"]
+                filas[v].append({"song": ref["song"], "refs": ta if ta == tn else f"{ta[:3]}+{tn[:3]}", "file": f"j4-{v}",
+                                 **{k: x for k, x in medir_guitarra(ga, gn, est).items() if not k.startswith("_")}})
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    if not filas["program"]:
+        raise SystemExit("No song has the caches: run muscriptor.bat first.")
+    puerta = {f["song"] for f in filas["program"] if f["chord_beats"] and f["chord_beats"] >= 0.2 * f["beats"]}
+    res = {}
+    for v in modos:
+        s = {k: sum(x[k] for x in toca[v]) for k in toca[v][0]}
+        res[v] = {"score": totales_guitarra(filas[v])["score"], "ch_f": resumen_g1(filas[v], puerta)["ch_f"],
+                  "anchors_min": round(s["anchors"] / s["min"], 2), "jumps_min": round(s["jumps"] / s["min"], 2),
+                  "outside": s["outside"], "fretted": s["fretted"]}
+    print("\n" + "-" * 100 + f"\nJ4, written before the data ({len(filas['program'])} songs, {len(puerta)} gate songs, "
+          f"{saltadas} left out)")
+    if CONJUNTO == "dev" or VER_VALIDACION:
+        print(f"{'song':44} {'anchors/min':>17} {'jumps>=5/min':>15}")
+        for f, x, y in zip(filas["program"], toca["program"], toca["joined"]):
+            print(f"{f['song'][:44]:44} {x['anchors'] / x['min']:>8.1f} ->{y['anchors'] / y['min']:>6.1f} "
+                  f"{x['jumps'] / x['min']:>7.1f} ->{y['jumps'] / y['min']:>5.1f}")
+    print(f"{'variant':10} {'score':>6} {'ch_f':>7} {'anchors/min':>12} {'jumps>=5/min':>13}   notes outside their anchor (data)")
+    for v, x in res.items():
+        print(f"{v:10} {x['score']!s:>6} {x['ch_f']:>7.4f} {x['anchors_min']:>12} {x['jumps_min']:>13}   {x['outside']} of "
+              f"{x['fretted']}")
+    p, j = res["program"], res["joined"]
+    menos = round(1 - j["anchors_min"] / p["anchors_min"], 4) if p["anchors_min"] else 0.0
+    d_sc, d_f = round(j["score"] - p["score"], 2), round(j["ch_f"] - p["ch_f"], 4)
+    pasa = bool(menos >= J4_PUERTA["menos_anclas"] - 1e-9 and d_sc >= -J4_PUERTA["score_baja"] - 1e-9
+                and d_f >= -J4_PUERTA["ch_f_baja"] - 1e-9)
+    print(f"  joined - program: anchors per minute {-menos:+.1%}, score {d_sc:+.2f}, ch_f {d_f:+.4f}\n"
+          f"  Gate: {J4_PUERTA['menos_anclas']:.0%} fewer anchors or more, score down {J4_PUERTA['score_baja']} at most, ch_f "
+          f"down {J4_PUERTA['ch_f_baja']} at most -> " + ("PASSES" if pasa else "DOES NOT PASS"))
+    out = {"run": str(run), "model": a.model, "songs_n": len(filas["program"]), "skipped": saltadas, "variants": res,
+           "fewer_anchors": menos, "d_score": d_sc, "d_ch_f": d_f, "passes": pasa}
+    if CONJUNTO != "dev":
+        try:
+            dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["j4"]["passes"]
+        except (OSError, KeyError, ValueError):
+            dev = None
+        out["confirmed"] = None if dev is None else bool(dev and pasa)
+        print("  Development: " + {True: "passes", False: "does not pass", None: "no result yet"}[dev] + " -> "
+              + ("CONFIRMED in validation (the switch stays off: turning it on is the user's decision)"
+                 if out["confirmed"] else "not confirmed"))
+    salida = ruta_resultado(a.label)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({"j4": out}, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"-> {salida}")
 
 
@@ -7290,12 +7425,13 @@ def main():
                    "--stage 2c, g4-2c; i8, g4-i8; f1, f1; j5b, j5b; j6b, j6b; k1, k1)")
     s.add_argument("--hybrid", action="store_true", help="G4 stage 2b: no MuScriptor run; the diagnostic of its ch_compat "
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
-    s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, f1 or j5b: the bench run whose grid 'chords' "
+    s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, j4, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "f1", "j5b", "j6b", "k1"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
-                   "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). f1: roadmap F1, the "
+                   "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). j4: "
+                   "that guitar without the anchors the hand doesn't need, against as it is, caches only (label j4). f1: roadmap F1, the "
                    "diagnostics J5 (MuScriptor's bass as a third opinion, on --run) and J6 (lead or rhythm guitar), "
                    "caches only (label f1). j5b: roadmap J5b, our bass notes rewritten with MuScriptor's bass as a third "
                    "opinion (V1 to V4) and scored, caches only (label j5b). j6b: lead or rhythm guitar by "
@@ -7351,6 +7487,12 @@ def main():
                    help="go on with a run that stopped: songs already processed in its folder are not done again")
     s.add_argument("--no-stems", action="store_true",
                    help="don't keep each song's stems (by default every run keeps them as .ogg in stems/, ~30 MB a song)")
+    s.add_argument("--stems-from", metavar="RUN",
+                   help="J7, the quick bench: read the stems that run kept (0.9.3-b2, or a run folder) instead of separating "
+                        "again; the run is only read, no stems are kept again and the label gets -stems. The stems are "
+                        "Ogg Vorbis: see the README for how close the notes come out")
+    s.add_argument("--songs", metavar="NAMES",
+                   help="only the songs whose name has one of these texts (comma list); the label gets -some")
     s.add_argument("--sections", choices=["fixed", "named"],
                    help="sections to measure (A12; default: config.txt); with named the label gets -named. Offline, so "
                         "without lyrics: for the lyrics use 'sections' on the run")

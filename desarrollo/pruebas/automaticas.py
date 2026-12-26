@@ -51,6 +51,14 @@ def lineas_xml(ruta):
             if "lastConversionDateTime" not in l and not l.strip().startswith("<!-- auto-cdlc ")]
 
 
+def escribir_ogg(ruta, y, sr):
+    """An .ogg written a second at a time: libsndfile overflows the stack on Windows with a long one in a single write."""
+    import soundfile as sf
+    with sf.SoundFile(str(ruta), "w", sr, 1 if y.ndim == 1 else y.shape[1], format="OGG", subtype="VORBIS") as f:
+        for i in range(0, len(y), sr):
+            f.write(y[i:i + sr])
+
+
 def cancion_de_prueba():
     """A copy of the fixture song in a temporary folder, with an .ogg and a preview of the song's length (generated: the
     audio isn't in the repository; only its length matters for the XML)."""
@@ -65,8 +73,8 @@ def cancion_de_prueba():
     sr = 44100
     t = np.arange(int(float(an["duracion_ogg"]) * sr)) / sr
     y = (0.2 * np.sin(2 * np.pi * 55 * t))[:, None].repeat(2, axis=1)
-    sf.write(str(d / f"{NOMBRE}.ogg"), y, sr, format="OGG", subtype="VORBIS")
-    sf.write(str(d / f"{NOMBRE}_preview.ogg"), y[: 30 * sr], sr, format="OGG", subtype="VORBIS")
+    escribir_ogg(str(d / f"{NOMBRE}.ogg"), y, sr)
+    escribir_ogg(str(d / f"{NOMBRE}_preview.ogg"), y[: 30 * sr], sr)
     return d
 
 
@@ -909,7 +917,7 @@ def prueba_j6b_muscriptor():
                     ev.append({"type": "end", "start_event_index": i, "end_time": x + 0.28})
                     i += 2
             y += np.random.default_rng(1).normal(0, 1e-3, y.shape)
-            sf.write(str(audio / f"{b.nombre_archivo(nombre)}.ogg"), y, sr, format="OGG", subtype="VORBIS")
+            escribir_ogg(str(audio / f"{b.nombre_archivo(nombre)}.ogg"), y, sr)
             cache = datos / "guitar" / "muscriptor-small" / b.nombre_archivo(nombre) / "mix.json"
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(json.dumps(ev), encoding="utf-8")
@@ -1012,7 +1020,7 @@ def prueba_k1_muscriptor():
         (cache / "mix.json").write_text(json.dumps(ev), encoding="utf-8")
         yl, yr = suena(lead), suena(rhythm)
         a = audio / f"{b.nombre_archivo(nombre)}.ogg"
-        sf.write(str(a), yl + yr, sr, format="OGG", subtype="VORBIS")
+        escribir_ogg(str(a), yl + yr, sr)
         sf.write(str(stems / f"{a.stem}_guitar-g6s.flac"), yl + yr, sr)
         pistas = {"bien": (yl, yr), "reves": (yr, yl), "igual": ((yl + yr) / 2,) * 2}[modo]
         for ruta, y in zip(b.rutas_listra(a, stems), pistas):
@@ -1424,6 +1432,190 @@ def prueba_guitarra_muscriptor():
     assert cuenta["unidas"] == 1 and [f[1] for f in formas] == [0.0, 0.7], (cuenta, formas)
     assert [(a[0], a[2]) for a in acs] == [(0.0, True), (0.7, True), (0.8, False), (0.9, False)], acs
     assert all(c.dedos_validos(p[2], p[3]) for p in pl)
+
+
+def prueba_j4_anclas():
+    """J4: the anchors the hand doesn't need, joined (off in the program). By hand: what joins and what doesn't; at random:
+    no anchor added or moved in time, no fretted note left out of a hand that held it before. Then 'muscriptor --stage j4'
+    end to end on a bench made here: same score, fewer anchors, validation confirms it and its songs aren't named."""
+    import argparse
+    j = c.juntar_anclas
+    assert c.MUSC_TOCABLE["juntar_anclas"] is False
+    assert j([(0, 5), (1, 6), (2, 7)], [(0, 5), (1, 6), (2, 8)]) == [(0, 5)]                # 5 to 8: one hand
+    assert j([(0, 5), (1, 4)], [(0, 5), (1, 4)]) == [(0, 4)]                                  # it moves the least
+    assert j([(0, 5), (1, 6)], [(0, 5), (1, 9)]) == [(0, 5), (1, 6)]                          # 5 to 9: two hands
+    assert j([(0, 5), (1, 1), (2, 5)], [(0, 6), (2, 7)]) == [(0, 5)]                          # open strings in between
+    assert j([(0, 2), (1, 3)], [(0, 2), (0.5, 7), (1, 3)]) == [(0, 2), (1, 3)]                # a stretch takes nothing in
+    assert j([], []) == []
+    azar = random.Random(4)
+
+    def fuera(anclas, pisadas):
+        return sum(1 for t, f in pisadas if not 0 <= f - [a for a in anclas if a[0] <= t][-1][1] < c.MANO_ANCHO)
+    for _ in range(200):
+        anclas = [(float(t), azar.randint(1, 9)) for t in range(12)]
+        pisadas = [(t + azar.random() * 0.9, min(20, f + azar.choice((0, 0, 1, 2, 3)))) for t, f in anclas]
+        juntas = j(anclas, pisadas)
+        assert {t for t, _ in juntas} <= {t for t, _ in anclas} and juntas[0][0] == 0.0
+        assert fuera(anclas, pisadas) == fuera(juntas, pisadas) == 0, (anclas, pisadas, juntas)
+
+    datos = Path(tempfile.mkdtemp(prefix="auto-cdlc-j4-"))
+    guardado = b.DATOS
+    try:
+        b.DATOS = datos
+        G = "clean_electric_guitar"
+        for raiz, nombre in ((datos, "Band - Tune"), (datos / "validation", "Group - Hidden")):
+            carpeta = datos / "outputs" / "run1" / nombre
+            shutil.copytree(FIXTURE, carpeta)
+            _, xml, diag = b.carpeta_cancion(carpeta)
+            pad = b.silencio_inicial(carpeta, diag)
+            beats = [x for x in b.leer_xml(xml, pad)[2] if x > 1.0]
+            ev = []
+            for k, x in enumerate(beats[:-2]):          # a chord each beat, by turns: E, A (both at the nut) and a riff
+                ps = [(x, p) for p in ((40, 47, 52, 56, 59, 64), (45, 52, 57, 61, 64))[k % 2]] if k % 8 < 4 else \
+                    [(x, 45 + k % 3), (x + 0.2, 57)]
+                for t, p in ps:
+                    ev += [{"type": "start", "index": len(ev), "start_time": t, "pitch": p, "instrument": G},
+                           {"type": "end", "start_event_index": len(ev), "end_time": t + 0.15}]
+            ext, refs = datos / "extracted" / nombre, raiz / "references"
+            cache = datos / "guitar" / "muscriptor-small" / b.nombre_archivo(nombre)
+            for x in (ext, refs, cache):
+                x.mkdir(parents=True, exist_ok=True)
+            (cache / "mix.json").write_text(json.dumps(ev), encoding="utf-8")
+            (refs / f"{nombre}.json").write_text(json.dumps({"song": nombre, "folder": nombre, "dlc_key": nombre}),
+                                                 encoding="utf-8")
+            notas = [(t0 + pad, t1 + pad, p, i) for t0, t1, p, i in b.notas_muscriptor(None, cache / "mix.json", "small")]
+            tmp = datos / "official.xml"
+            c.escribir_xml_guitarra_muscriptor(xml, tmp, None, None, notas=notas)
+            # the official chart is ours, in song time (leer_guitarra takes no lead-in off the official ones)
+            arbol = ET.parse(tmp)
+            for e in arbol.getroot().iter():
+                for k in ("time", "startTime", "endTime"):
+                    if e.get(k) is not None:
+                        e.set(k, f"{float(e.get(k)) - pad:.3f}")
+            arbol.write(ext / "combo_RS2.xml", encoding="utf-8")
+
+        def corre(conjunto):
+            a = argparse.Namespace(run="run1", model="small", label=None, stage="j4", set=conjunto, show_validation=False,
+                                   hybrid=False, source="mix", baseline="g4-e1", ref=None, tables=False, plan=False)
+            texto = io.StringIO()
+            with contextlib.redirect_stdout(texto):
+                b.por_conjuntos(b.cmd_muscriptor)(a)
+            f = datos / "results" / ("j4.json" if conjunto == "dev" else "j4-validation.json")
+            return texto.getvalue(), json.loads(f.read_text(encoding="utf-8"))["j4"]
+        texto, v = corre("validation")
+        assert v["confirmed"] is None and "not confirmed" in texto, texto        # development first
+        texto, d = corre("dev")
+        p, u = d["variants"]["program"], d["variants"]["joined"]
+        assert d["passes"] and d["d_score"] == d["d_ch_f"] == 0.0 and p["score"] > 90, texto
+        assert u["anchors_min"] < 0.7 * p["anchors_min"] and u["outside"] <= p["outside"] and u["fretted"] > 50, texto
+        texto, v = corre("validation")
+        assert v["confirmed"] is True and "CONFIRMED" in texto and "Hidden" not in texto + json.dumps(v), texto
+    finally:
+        b.DATOS = guardado
+        shutil.rmtree(datos, ignore_errors=True)
+
+
+def prueba_j7_stems_guardados():
+    """J7: --stems-from gives separar_bajo the stems an earlier run kept for the same file, MDX's, Demucs' and a channel's,
+    and separates again (saying why) with another song, model, seed or length, or a stem missing. That run is never
+    written: 'banco.py run' refuses the same folder, doesn't keep stems again and passes on only the songs asked for."""
+    import argparse
+    import numpy as np
+    import soundfile as sf
+    base = Path(tempfile.mkdtemp(prefix="auto-cdlc-j7-"))
+    guardado = (c.STEMS_DESDE, c.MODELO_BAJO, c.ffmpeg, b.DATOS, b.subprocess.run, b.cmd_evaluate)
+    diag_antes = dict(c.DIAG)
+
+    def convierte(*x):                                       # ffmpeg's part, without ffmpeg: -i IN ... OUT
+        y, sr = sf.read(str(x[1]), always_2d=True)
+        sf.write(str(x[-1]), y, sr)
+    try:
+        b.DATOS = base
+        run = base / "outputs" / "old"
+        stems = run / "Band - Tune" / "stems"
+        stems.mkdir(parents=True)
+        diag = run / "Band - Tune" / "diagnostico.json"
+        diag.write_text(json.dumps({"huella": "t.ogg|1", "demucs_semilla": c.semilla_demucs()}), encoding="utf-8")
+        sr = 44100
+        tono = lambda hz: 0.2 * np.sin(2 * np.pi * hz * np.arange(sr) / sr)[:, None].repeat(2, axis=1)
+        nombres = ["mdx_bass", "mdx_no_bass", "demucs_bass", "demucs_drums", "demucs_other", "demucs_vocals",
+                   "mdx_canal_izquierdo_bass", "mdx_canal_izquierdo_no_bass"]
+        for k, n in enumerate(nombres):
+            escribir_ogg(str(stems / f"{n}.ogg"), tono(110 * (k + 1)), sr)
+        mezcla = base / "mezcla.wav"
+        sf.write(str(mezcla), tono(300), sr)
+        c.ffmpeg, c.STEMS_DESDE = convierte, run
+        foto = lambda: {str(f): f.read_bytes() for f in run.rglob("*") if f.is_file()}
+        antes = foto()
+
+        def pide(modelo, carpeta="tmp", huella="t.ogg|1"):
+            c.DIAG.clear()
+            c.DIAG["huella"] = huella
+            c.MODELO_BAJO = modelo
+            (base / carpeta).mkdir(exist_ok=True)
+            with contextlib.redirect_stdout(io.StringIO()):
+                r = c.stems_guardados(mezcla, base / carpeta)
+            return r, [v for k, v in c.DIAG["stems_guardados"].items() if k != "tanda"][0]
+
+        def hz(ruta):
+            y, s = sf.read(str(ruta))
+            return int(round(np.argmax(np.abs(np.fft.rfft(y[:, 0]))) * s / len(y)))
+        mdx, demucs = c.MODELOS_SEPARACION["mdx"], c.MODELOS_SEPARACION["demucs"]
+        (bajo, resto), que = pide(mdx)
+        assert que == "saved" and hz(bajo) == 110 and [hz(p) for p in resto] == [220] and "(No Bass)" in resto[0].name
+        (bajo, resto), que = pide(demucs)
+        assert que == "saved" and hz(bajo) == 330 and [hz(p) for p in resto] == [440, 550, 660]
+        assert c.DIAG["demucs_semilla"] == c.semilla_demucs()
+        assert hz(pide(mdx, "canal_izquierdo")[0][0]) == 770
+        c.DIAG.clear(); c.DIAG["huella"], c.MODELO_BAJO = "t.ogg|1", mdx
+        assert hz(c.separar_bajo(mezcla, base / "tmp")[0]) == 110                  # separar_bajo itself, no model loaded
+        for r, motivo in ((pide(mdx, huella="other|2"), "not in that run"), (pide("x.onnx"), "not one of the program's"),
+                          (pide(mdx, "canal_derecho"), "missing")):
+            assert r[0] is None and motivo in r[1], r
+        sf.write(str(mezcla), np.concatenate([tono(300), tono(300)]), sr)
+        r = pide(mdx)
+        assert r[0] is None and "does not last" in r[1], r
+        sf.write(str(mezcla), tono(300), sr)
+        diag.write_text(json.dumps({"huella": "t.ogg|1", "demucs_semilla": 1}), encoding="utf-8")
+        assert "seed" in pide(demucs)[1] and pide(mdx)[1] == "saved"
+        diag.write_bytes(antes[str(diag)])
+        assert foto() == antes
+
+        # banco.py run: what it asks the program for
+        (base / "audio").mkdir()
+        for n in ("Band - Tune", "Band - Other"):
+            (base / "audio" / f"{n}.ogg").write_bytes(b"x")
+        ordenes = []
+
+        def falso(orden, **k):
+            ordenes.append(orden)
+            d = Path(orden[orden.index("--output") + 1]) / "x"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "diagnostico.json").write_text("{}", encoding="utf-8")
+            return argparse.Namespace(returncode=0)
+        b.subprocess.run, b.cmd_evaluate = falso, lambda a: None
+        a = dict(set="dev", separation=None, fingering=None, crepe_octave=None, quantize=None, techniques=None, sections=None,
+                 dd=None, mutes=None, durations=None, onset_detector="mixed", resume=False, no_stems=False,
+                 show_validation=False, label="new", stems_from="old", songs="tune")
+        with contextlib.redirect_stdout(io.StringIO()):
+            b.cmd_run(argparse.Namespace(**a))
+            b.cmd_run(argparse.Namespace(**{**a, "stems_from": None, "songs": None, "label": "plain"}))
+        o = ordenes[0]
+        assert o[o.index("--stems-from") + 1] == str(run) and "--keep-stems" not in o, o
+        assert str(base / "audio" / "Band - Tune.ogg") in o and not any("Other" in x for x in o), o
+        assert "--stems-from" not in ordenes[1] and "--keep-stems" in ordenes[1] and str(base / "audio") in ordenes[1]
+        for cambio in ({"label": "old"}, {"songs": "nothing like it"}, {"stems_from": "new"}):
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    b.cmd_run(argparse.Namespace(**{**a, **cambio}))
+                raise AssertionError(f"accepted {cambio}")
+            except SystemExit:
+                pass
+        assert len(ordenes) == 2 and foto() == antes
+    finally:
+        c.STEMS_DESDE, c.MODELO_BAJO, c.ffmpeg, b.DATOS, b.subprocess.run, b.cmd_evaluate = guardado
+        c.DIAG.clear(); c.DIAG.update(diag_antes)
+        shutil.rmtree(base, ignore_errors=True)
 
 
 def prueba_cdlc_pack_compila():

@@ -392,6 +392,9 @@ DEMUCS_SEMILLA = 2014
 # (stems/<model>_<stem>.ogg), so that commands without audio and the guitar work (G1/G2) can use them later.
 GUARDAR_STEMS = False
 STEMS_CALIDAD = 6          # Ogg Vorbis quality (about 190 kbit/s stereo): plenty for analysis, a fifth of FLAC
+# --stems-from FOLDER (the bench, roadmap J7): an earlier output folder made with --keep-stems whose stems are read
+# instead of separating again (see stems_guardados). Only read, never written to.
+STEMS_DESDE = None
 PYIN_MIN_PROB = 0.3        # confianza mínima de pYIN; por debajo decide la CQT
 ENERGIA_MIN_DB = -40       # notas más flojas que esto (respecto al pico) se ignoran
 DUR_MIN = 0.04             # s
@@ -1077,6 +1080,10 @@ class con_semilla:
 
 def separar_bajo(wav_mezcla, tmp):
     """Returns (bass stem, the other stems): MDX gives one 'No Bass' stem, Demucs one per instrument."""
+    if STEMS_DESDE is not None:
+        guardados = stems_guardados(wav_mezcla, tmp)
+        if guardados is not None:
+            return guardados
     from audio_separator.separator import Separator
     modelos = AQUI / "models"
     modelos.mkdir(exist_ok=True)
@@ -1116,6 +1123,58 @@ def guardar_stems(salidas, extra=""):
                    str(destino / f"{modelo}{'_' + extra if extra else ''}_{nombre}.ogg"))
         except Exception as ex:
             DIAG.setdefault("avisos", []).append(f"guardar stem {p.name}: {ex}"[:200])
+
+
+STEMS_DE_MODELO = {"mdx": ("Bass", "No Bass"), "demucs": ("Bass", "Drums", "Other", "Vocals")}
+STEMS_MARGEN_S = 0.05      # a saved stem must last what the mix does, within this
+
+
+def stems_guardados(wav_mezcla, tmp):
+    """--stems-from: what separar_bajo returns, from the stems an earlier run kept for this same file (guardar_stems),
+    decoded into tmp. None (and the reason in DIAG['stems_guardados']) when they can't stand for this separation: the
+    song isn't there, another model, another Demucs seed, a stem missing or of another length. Then it is separated."""
+    import json
+    import soundfile as sf
+    modelo = next((k for k, m in MODELOS_SEPARACION.items() if m == MODELO_BAJO), None)
+    canal = Path(tmp).name if Path(tmp).name.startswith("canal_") else ""
+    clave = f"{modelo or MODELO_BAJO}{'_' + canal if canal else ''}"
+    nota = DIAG.setdefault("stems_guardados", {"tanda": STEMS_DESDE.name})
+
+    def no(motivo):
+        nota[clave] = f"separated again: {motivo}"
+        log(T(f"  (sin stems guardados de {clave}: {motivo}; separo de nuevo)",
+              f"  (no saved stems of {clave}: {motivo}; separating again)"))
+    if modelo is None:
+        return no("not one of the program's models")
+    carpeta = diag = None
+    for f in sorted(Path(STEMS_DESDE).glob("*/diagnostico.json")):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if d.get("huella") and d["huella"] == DIAG.get("huella"):
+            carpeta, diag = f.parent, d
+            break
+    if carpeta is None:
+        return no("the song is not in that run")
+    if modelo == "demucs" and (diag.get("demucs_semilla") is None or diag["demucs_semilla"] != semilla_demucs()):
+        return no("another Demucs seed")
+    with fase("separacion_demucs" if modelo == "demucs" else "separacion_mdx"):
+        dura = sf.info(str(wav_mezcla)).duration
+        salidas = []
+        for stem in STEMS_DE_MODELO[modelo]:
+            ogg = carpeta / "stems" / f"{clave}_{stem.lower().replace(' ', '_')}.ogg"
+            if not ogg.exists():
+                return no(f"{ogg.name} is missing")
+            wav = Path(tmp) / f"saved-{modelo}_({stem}).wav"
+            ffmpeg("-i", str(ogg), "-ac", "2", "-ar", "44100", str(wav))
+            if abs(sf.info(str(wav)).duration - dura) > STEMS_MARGEN_S:
+                return no(f"{ogg.name} does not last what the song does")
+            salidas.append(wav)
+    if modelo == "demucs":
+        DIAG["demucs_semilla"] = diag["demucs_semilla"]
+    nota[clave] = "saved"
+    return salidas[0], salidas[1:]
 
 
 def equilibrio_graves(wav):
@@ -5656,7 +5715,10 @@ MUSC_SUENA_S = 2.0               # an event with no sustain rings until the next
 #                  shape (the one before; if not, the one after)
 # Also (a fix, not a choice): a barre can't hold strings with a played string at a lower fret between them
 # (dedos_posibles); such a chord gets one finger per fretted note, or no shape if that takes more than four.
-MUSC_TOCABLE = {"dobles_a_nota": True, "unir_s": 0.25}
+# Off (roadmap J4, 26-12-2026; measured with 'muscriptor --stage j4', see J4_PUERTA in banco.py):
+#   juntar_anclas  an anchor whose frets, until the next one, fit with the anchor before it under one hand of four frets
+#                  is not written: the hand stays (juntar_anclas). Notes, chords and fingers don't change.
+MUSC_TOCABLE = {"dobles_a_nota": True, "unir_s": 0.25, "juntar_anclas": False}
 SUFIJO_MUSCRIPTOR = "muscriptor.json"
 MUSC_LICENCIA = f"https://huggingface.co/MuScriptor/muscriptor-{MUSC_MODELO}"
 INTERACTIVO = False              # main: True with a terminal and questions on (never from the interface)
@@ -6075,6 +6137,35 @@ def dedos_posibles(trastes, dedos=None):
     return out
 
 
+def juntar_anclas(anclas, pisadas):
+    """J4: the anchors [(time, fret)] with those the hand doesn't need left out. pisadas: [(time, fret)] of every fretted
+    note, chords' too (open strings ask for no position). Each anchor holds the frets played until the next one; going
+    forward, an anchor joins the one before while all their frets fit in MANO_ANCHO frets. The joined anchor keeps its
+    first fret if that covers them, else it moves the least that does. An anchor whose own frets don't fit in one hand
+    (a stretch) is left as it is and nothing joins it. No anchor is added or changes its time, so none falls inside a
+    hand shape that had none."""
+    import bisect
+    anclas, pisadas = sorted(anclas), sorted(pisadas)
+    tiempos = [t for t, _ in pisadas]
+    out = []                                       # [time, fret, lowest fret held, highest]
+    for k, (t, f) in enumerate(anclas):
+        i = bisect.bisect_left(tiempos, t - 1e-4)
+        j = bisect.bisect_left(tiempos, anclas[k + 1][0] - 1e-4) if k + 1 < len(anclas) else len(pisadas)
+        fs = [x for _, x in pisadas[i:j]]
+        bajo, alto = (min(fs), max(fs)) if fs else (None, None)
+        if out:
+            a = out[-1]
+            lo = min((x for x in (a[2], bajo) if x is not None), default=None)
+            hi = max((x for x in (a[3], alto) if x is not None), default=None)
+            if lo is None or hi - lo < MANO_ANCHO:
+                a[2], a[3] = lo, hi
+                if lo is not None:
+                    a[1] = max(1, min(max(a[1], hi - MANO_ANCHO + 1), lo))
+                continue
+        out.append([t, f, bajo, alto])
+    return [(t, f) for t, f, _, _ in out]
+
+
 def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin, tocable=None):
     """Chord templates, chords, single notes, hand shapes and anchors (rellenar_xml_guitarra's lists) from MuScriptor's
     events between t_ini and t_fin (see above), and the counts. tocable: MUSC_TOCABLE's switches (the bench turns them
@@ -6200,6 +6291,11 @@ def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin, tocable=None):
         if round(t, 3) not in vistas:
             vistas.add(round(t, 3))
             anclas_u.append((t, f))
+    if tocable.get("juntar_anclas"):
+        pisadas = [(t, f) for t, _, f in notas_xml if f > 0]
+        pisadas += [(t, f) for t, cid, _ in acordes for f in plantillas[cid][2] if f > 0]
+        cuenta["anclas_antes"] = len(anclas_u)
+        anclas_u = juntar_anclas(anclas_u, pisadas)
     return plantillas, acordes, notas_xml, formas, anclas_u, cuenta
 
 
@@ -8907,6 +9003,9 @@ def main():
                     help="don't build the .psarc: leave only the .rs2dlc project")
     ap.add_argument("--keep-stems", dest="guardar_stems", action="store_true",
                     help="keep every separated stem (MDX and Demucs) as .ogg in the song's stems folder (the bench uses it)")
+    ap.add_argument("--stems-from", dest="stems_desde", metavar="FOLDER",
+                    help="use the stems an earlier output folder kept (--keep-stems) instead of separating again, for the "
+                         "same files; that folder is only read (the bench uses it)")
     ap.add_argument("--offline", "--sin-internet", dest="sin_internet", action="store_true",
                     help="don't go online (no album art, official tones, lyrics or updates)")
     ap.add_argument("--no-update", "--sin-actualizar", dest="sin_actualizar", action="store_true",
@@ -9140,6 +9239,14 @@ def main():
     COMPILAR = not (a.sin_psarc or not si("build_psarc"))
     global GUARDAR_STEMS
     GUARDAR_STEMS = bool(getattr(a, "guardar_stems", False))
+    global STEMS_DESDE
+    if a.stems_desde:
+        STEMS_DESDE = Path(a.stems_desde)
+        mismo = STEMS_DESDE.resolve() == Path(a.salida).resolve()
+        if mismo or GUARDAR_STEMS or not STEMS_DESDE.is_dir():       # that run must never be written over
+            log(T("--stems-from necesita la carpeta de otra tanda, distinta de --output, y no va con --keep-stems",
+                  "--stems-from needs another run's folder, not the --output one, and doesn't go with --keep-stems"))
+            sys.exit(2)
     SIN_INTERNET = a.sin_internet or not si("online")
     if COMPILAR and not ruta_cdlc_pack().exists():
         log(T(f"Aviso: no encuentro {ruta_cdlc_pack()}; sólo se generarán los proyectos .rs2dlc",
