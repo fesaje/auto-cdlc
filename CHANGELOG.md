@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2, L3 and L4, 23 to 27-12-2026).
+- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4 and M0 to M5, 23 to 27-12-2026).
   - New option `long_lead_in` (`config.txt`, Settings and `--long-lead-in`; `yes` by default): if the first bass note
     comes before second 8, silence is added so that it comes at second 10. The notes stay in time with the music. Only for
     songs processed from then on. With `no` they start as soon as before.
@@ -29,6 +29,11 @@ files: code, configuration, README and installers.
     checks whether Basic Pitch, or the loudness of the guitar stem, tells MuScriptor's right guitar notes from its wrong
     ones, with the gate written before the data. Measured: neither does (0.66 and 0.53 in development, 0.70 and 0.50 in
     validation, with a gate of 0.80), closed. Nothing changes in the program.
+  - Bench (development only): `muscriptor --stage m0`, `m2` and `m5` (`muscriptor_m.bat`, a few minutes, from the caches)
+    measure the MuScriptor guitar as the program writes it: 63 % of the official notes it has are on the same string and
+    fret (38 % on the validation songs), and 13 % of the right notes heard are lost when written (19 %). Tried with the gate
+    written before the data, and none passes: choosing chord shapes by the notes heard, long notes by MuScriptor's lengths,
+    lowering the 6th string alone, and telling palm mutes by the sound of the guitar stem. Nothing changes in the program.
   - Bench (development only): `muscriptor --stage j4` (`muscriptor_j4.bat`, a couple of minutes, from the caches) measures
     that option, with the gate written before the data. It passes in development and in validation.
   - Documentation: the usage guide and the FAQ now say that the MuScriptor guitar works best on songs with a single

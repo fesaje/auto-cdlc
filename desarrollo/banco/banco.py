@@ -4241,6 +4241,9 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "l4":
         a.label = a.label or "l4"
         return cmd_muscriptor_l4(a)
+    if getattr(a, "stage", None) in ("m0", "m2", "m5"):
+        a.label = a.label or a.stage
+        return {"m0": cmd_muscriptor_m0, "m2": cmd_muscriptor_m2, "m5": cmd_muscriptor_m5}[a.stage](a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
         return cmd_muscriptor_j5b(a)
@@ -7058,12 +7061,14 @@ M0_MARGEN = 0.01
 # strums have), are one more candidate. madmom's guitar doesn't change.
 #   Passes, development: position 72 % or more; score down 0.5 at most; ch_f (gate songs) down 0.01 at most; anchor jumps of 5
 #   frets or more per minute up 10 % at most; no impossible barre. Validation: position up 5 points or more, the same limits.
+# Measured on 27-12-2026: position 63.2 -> 61.7 % in development. DOES NOT PASS, closed (code: branch m1-m3-guitarra).
 M1_PUERTA = {"position": 0.72, "position_val": 0.05, "score_baja": 0.5, "ch_f_baja": 0.01, "saltos": 0.10}
 # M2, long notes. Diagnostic first: MuScriptor's length of each guitar note that matches an official one, in beats of our grid
 # at its onset; the class is whether the official note nearest in time is long. AUC inside each song, mean over the songs with
 # M2_MIN or more of each class; with fewer than M2_CANCIONES songs it can't be read. Under M2_AUC in either set: it stops, and
 # nothing is built. If it separates, a note of M2_PULSOS beats or more is written with its sustain, cut before the next stroke
 # of its string, and it passes with M2_PUERTA (M0's strict precision and coverage) in both sets and the same notes.
+# Measured on 27-12-2026: AUC 0.630 and 0.618 in validation. Does not separate: closed.
 M2_AUC = 0.80
 M2_MIN = 10
 M2_CANCIONES = 5
@@ -7073,6 +7078,8 @@ M2_PUERTA = {"precision": 0.60, "coverage": 0.40}
 # semitones under the open 6th string, that string alone goes down 2 semitones in the guitar (the bass keeps its tuning).
 #   Right tuning: the six offsets of the chord reference (REF_ACORDES). Passes: at least one tuning put right in development,
 #   none spoiled in either set, and the score lower in neither.
+# Measured on 27-12-2026: development puts 1 right and spoils none; validation puts 1 right and spoils 1. NOT CONFIRMED
+# (code: branch m1-m3-guitarra).
 M3_NOTAS = 5
 M3_PARTE = 0.01
 # M4, helping MuScriptor (small, 0.4.0; new caches; heavy, development only tonight). Two variants, with --instruments:
@@ -7095,6 +7102,7 @@ M4_PUERTA = {"score": 3.0, "ch_f_baja": 0.01}
 #   brightness  minus the spectral centroid (Hz) of the first 100 ms
 #   Each on its own: AUC inside each song, mean over the songs with M5_MIN or more notes of each class (M5_CANCIONES songs or
 #   more, or it can't be read). It separates with M5_AUC or more in development and in validation.
+# Measured on 27-12-2026: brightness 0.779 and 0.852 in validation, decay 0.476 and 0.540. NOT CONFIRMED: closed.
 M5_AUC = 0.80
 M5_MIN = 20
 M5_CANCIONES = 5
@@ -7153,6 +7161,273 @@ def guardar_m(a, clave, out):
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps({clave: out}, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"-> {salida}")
+
+
+def notas_escritas(ruta, pad):
+    """Every note of a guitar XML's complete arrangement (each phrase's hardest level), sorted: (time in song time, sounding
+    MIDI as leer_guitarra reads it, string, fret, sustain, palm muted?). A chord without its own notes has its template's."""
+    raiz = ET.parse(ruta).getroot()
+    tun = raiz.find("tuning")
+    abiertas = [b + (int(tun.get(f"string{i}", 0)) if tun is not None else 0) for i, b in enumerate(GUITARRA_ESTANDAR)]
+    capo, cents = int(float(raiz.findtext("capo") or 0)), float(raiz.findtext("centOffset") or 0)
+    plantillas = [[int(x.get(f"fret{i}", -1)) for i in range(6)] for x in _hijos(raiz, "chordTemplates")]
+    muda = lambda e: e.get("palmMute") not in (None, "", "0")
+
+    def nota(t, s, f, sus, pm):
+        return (round(t - pad, 4), int(round(abiertas[s] + (capo if capo > 0 and f == 0 else f) + cents / 100.0)), s, f,
+                sus, pm)
+
+    def del_nivel(nivel):
+        out = [nota(float(n.get("time")), int(n.get("string")), int(n.get("fret")), float(n.get("sustain") or 0), muda(n))
+               for n in _hijos(nivel, "notes")]
+        for ch in _hijos(nivel, "chords"):
+            t, hijas = float(ch.get("time")), ch.findall("chordNote")
+            if hijas:
+                out += [nota(t, int(n.get("string")), int(n.get("fret")), float(n.get("sustain") or 0), muda(n) or muda(ch))
+                        for n in hijas]
+            else:
+                out += [nota(t, s, f, 0.0, muda(ch)) for s, f in enumerate(plantillas[int(ch.get("chordId"))]) if f >= 0]
+        return out
+    niveles = {int(lv.get("difficulty", k)): lv for k, lv in enumerate(_hijos(raiz, "levels"))}
+    frases = [int(f.get("maxDifficulty", 0)) for f in _hijos(raiz, "phrases")]
+    iters = [(float(i.get("time")), int(i.get("phraseId"))) for i in _hijos(raiz, "phraseIterations")]
+    leidos, notas = {}, []
+    for (t0, pid), t1 in zip(iters, [t for t, _ in iters[1:]] + [float("inf")]):
+        d = max((k for k in niveles if k <= frases[pid]), default=min(niveles))
+        if d not in leidos:
+            leidos[d] = del_nivel(niveles[d])
+        notas += [n for n in leidos[d] if t0 - 1e-4 <= n[0] + pad < t1 - 1e-4]
+    return sorted(notas)
+
+
+def buscador_notas(notas):
+    """A function (time, MIDI) -> the notes (tuples starting with time and MIDI) with that pitch within TOL_NOTA, in order."""
+    import bisect
+    por_tono = {}
+    for n in sorted(notas):
+        por_tono.setdefault(n[1], []).append(n)
+    tiempos = {p: [n[0] for n in ns] for p, ns in por_tono.items()}
+
+    def buscar(t, p):
+        if p not in por_tono:
+            return []
+        i = bisect.bisect_left(tiempos[p], t - TOL_NOTA - 1e-9)
+        return por_tono[p][i:bisect.bisect_right(tiempos[p], t + TOL_NOTA + 1e-9)]
+    return buscar
+
+
+M0_CUENTAS = ("official", "found", "same_place", "heard_right", "written", "written_right", "long", "long_right",
+              "long_matched", "official_long", "official_long_found")
+
+
+def cuentas_m0(oficiales, nuestras, oidas):
+    """M0's counts of one song: oficiales, the notes_escritas of each official arrangement; nuestras, ours; oidas,
+    MuScriptor's guitar notes (start, end, MIDI, instrument)."""
+    todas = [n for notas in oficiales for n in notas]
+    en_of, en_nu = buscador_notas(todas), buscador_notas(nuestras)
+    largas_of, largas_nu = [n for n in todas if n[4] > 0], [n for n in nuestras if n[4] > 0]
+    en_of_l, en_nu_l = buscador_notas(largas_of), buscador_notas(largas_nu)
+    q = dict.fromkeys(M0_CUENTAS, 0)
+    vistas = set()
+    for n in todas:
+        if (round(n[0], 2), n[1]) in vistas:
+            continue
+        vistas.add((round(n[0], 2), n[1]))
+        q["official"] += 1
+        m = en_nu(n[0], n[1])
+        if m:
+            q["found"] += 1
+            q["same_place"] += m[0][2:4] == n[2:4]
+    q["heard_right"] = sum(bool(en_of(n[0], int(n[2]))) for n in oidas)
+    q["written"], q["written_right"] = len(nuestras), sum(bool(en_of(n[0], n[1])) for n in nuestras)
+    q["long"], q["long_right"] = len(largas_nu), sum(bool(en_of_l(n[0], n[1])) for n in largas_nu)
+    q["long_matched"] = sum(bool(en_of(n[0], n[1])) for n in largas_nu)
+    unicas = {(round(n[0], 2), n[1]): n for n in largas_of}
+    q["official_long"] = len(unicas)
+    q["official_long_found"] = sum(bool(en_nu_l(n[0], n[1])) for n in unicas.values())
+    return q
+
+
+def cifras_m0(cuentas):
+    """M0's figures, pooled over the songs' counts."""
+    s = {k: sum(q[k] for q in cuentas) for k in M0_CUENTAS}
+    parte = lambda a, b: round(s[a] / s[b], 4) if s[b] else None
+    return {**s, "position": parte("same_place", "found"),
+            "lost": round(1 - s["written_right"] / s["heard_right"], 4) if s["heard_right"] else None,
+            "long_precision": parte("long_right", "long"), "long_precision_matched": parte("long_right", "long_matched"),
+            "long_coverage": parte("official_long_found", "official_long")}
+
+
+def medir_modos_m(c, base, modos):
+    """Writes every song's guitar in each mode {name: MUSC_TOCABLE's switches} and measures it: {name: [per song: the guitar
+    score's row ('row'), M0's counts ('m0'), playability ('play'), the notes ('events'), the tuning ('tuning')]}."""
+    import tempfile
+    out = {v: [] for v in modos}
+    with tempfile.TemporaryDirectory(prefix="banco-m-") as tmp:
+        for x in base:
+            oficiales = [notas_escritas(g, 0.0) for g in guitarras_oficiales(x["ref"]).values()]
+            oidas = [n for n in x["notes"] if es_guitarra_musc(n)]
+            for v, tocable in modos.items():
+                ruta = Path(tmp) / f"{v}.xml"
+                fila, _ = guitarra_del_programa(c, x, ruta, tocable=tocable)
+                nuestras = notas_escritas(ruta, x["pad"])
+                out[v].append({"song": x["song"], "row": fila, "m0": cuentas_m0(oficiales, nuestras, oidas),
+                               "play": tocabilidad_xml(ruta), "events": [n[:4] for n in nuestras],
+                               "tuning": leer_guitarra(ruta, x["pad"])["afinacion"]})
+    return out
+
+
+def resumen_modo_m(filas, puerta):
+    play = {k: sum(f["play"][k] for f in filas) for k in filas[0]["play"]}
+    return {**total_m([f["row"] for f in filas], puerta), "m0": cifras_m0([f["m0"] for f in filas]),
+            "jumps_min": round(play["jumps"] / play["min"], 3), "bad_barres": play["bad_barres"]}
+
+
+def puerta_de(filas):
+    return {f["row"]["song"] for f in filas if f["row"]["chord_beats"] and f["row"]["chord_beats"] >= 0.2 * f["row"]["beats"]}
+
+
+def confirmar_m(a, clave, pasa, out):
+    """In validation: does it confirm what development said (its result file)?"""
+    if CONJUNTO == "dev":
+        return
+    try:
+        dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))[clave]["passes"]
+    except (OSError, KeyError, ValueError):
+        dev = None
+    out["confirmed"] = None if dev is None else bool(dev and pasa)
+    print("  Development: " + {True: "passes", False: "does not pass", None: "no result yet"}[dev] + " -> "
+          + ("CONFIRMED in validation" if out["confirmed"] else "not confirmed"))
+
+
+def cmd_muscriptor_m0(a):
+    """M0: string and fret, notes lost when written and long notes of the guitar the program writes (see M0_PARTIDA)."""
+    c = auto_cdlc()
+    base, faltan = canciones_m(a)
+    filas = medir_modos_m(c, base, {"program": None})["program"]
+    t = resumen_modo_m(filas, puerta_de(filas))
+    m = t["m0"]
+    print("\n" + "-" * 100 + f"\nM0, the MuScriptor {a.model} guitar as the program writes it ({len(filas)} songs, {faltan} left out)")
+    pc = lambda x: "    -" if x is None else f"{x:5.1%}"
+    if CONJUNTO == "dev" or VER_VALIDACION:
+        print(f"{'song':44} {'position':>8} {'lost':>6}  long notes: ours, official")
+        for f in filas:
+            y = cifras_m0([f["m0"]])
+            print(f"{f['song'][:44]:44} {pc(y['position']):>8} {pc(y['lost']):>6}  {y['long']}, {y['official_long']}")
+    print(f"  position: {pc(m['position'])} of the {m['found']} official notes we have ({m['official']} official) are on the same "
+          f"string and fret\n  lost when written: {pc(m['lost'])} of the right notes MuScriptor heard ({m['heard_right']} -> "
+          f"{m['written_right']})\n  long notes: ours {m['long']}, official {m['official_long']}; precision "
+          f"{pc(m['long_precision'])}, coverage {pc(m['long_coverage'])} (data: precision over the matched ones "
+          f"{pc(m['long_precision_matched'])})\n  score {t['score']}, ch_f {t['ch_f']}")
+    out = {"songs_n": len(filas), "skipped": faltan, **t}
+    if CONJUNTO == "dev":
+        out["reproduces"] = all(abs(m[k] - v) <= M0_MARGEN + 1e-9 for k, v in M0_PARTIDA.items())
+        print(f"  Against the loose analysis ({M0_PARTIDA}, within {M0_MARGEN}): "
+              + ("REPRODUCED" if out["reproduces"] else "NOT reproduced: find out why first"))
+    guardar_m(a, "m0", out)
+
+
+def auc_por_cancion(canciones, minimo, canciones_min, puerta):
+    """[(positive values, negative values)] per song -> the mean AUC inside each song with enough of each class."""
+    aucs = [auc_de(list(p), list(q)) for p, q in canciones if min(len(p), len(q)) >= minimo]
+    media = float(np.mean(aucs)) if len(aucs) >= canciones_min else None
+    return {"auc": None if media is None else round(media, 4), "songs_read": len(aucs),
+            "songs_over_gate": sum(x >= puerta for x in aucs), "positives": sum(len(p) for p, _ in canciones),
+            "negatives": sum(len(q) for _, q in canciones),
+            "separates": media is not None and media >= puerta - 1e-9}
+
+
+def con_su_oficial(x):
+    """[(MuScriptor's guitar note, the official note it matches: the nearest in time)] of a canciones_m song."""
+    buscar = buscador_notas([n for g in guitarras_oficiales(x["ref"]).values() for n in notas_escritas(g, 0.0)])
+    out = []
+    for n in x["notes"]:
+        m = buscar(n[0], int(n[2])) if es_guitarra_musc(n) else []
+        if m:
+            out.append((n, min(m, key=lambda o: abs(o[0] - n[0]))))
+    return out
+
+
+def en_pulsos(t0, t1, beats):
+    """A length in beats of the grid at its start (outside the grid, those of the nearest beat)."""
+    import bisect
+    i = min(max(bisect.bisect_right(beats, t0) - 1, 0), len(beats) - 2)
+    return (t1 - t0) / max(beats[i + 1] - beats[i], 1e-3)
+
+
+def texto_auc(d):
+    return (f"AUC {'-' if d['auc'] is None else format(d['auc'], '.3f')} over {d['songs_read']} songs ({d['songs_over_gate']} at the "
+            f"gate or over); {d['positives']} notes against {d['negatives']}")
+
+
+def cmd_muscriptor_m2(a):
+    """M2, the diagnostic: does MuScriptor's length tell the long official notes from the rest? (see M2_AUC)"""
+    base, faltan = canciones_m(a)
+    canciones = []
+    for x in base:
+        v = [(en_pulsos(n[0], n[1], x["beats"]), o[4] > 0) for n, o in con_su_oficial(x)]
+        canciones.append(([y for y, larga in v if larga], [y for y, larga in v if not larga]))
+    d = auc_por_cancion(canciones, M2_MIN, M2_CANCIONES, M2_AUC)
+    print("\n" + "-" * 100 + f"\nM2, diagnostic, written before the data ({len(base)} songs, {faltan} left out): MuScriptor's length "
+          f"in beats, long official notes against the rest\n  {texto_auc(d)}\n  Gate: {M2_AUC} or more over {M2_CANCIONES}+ songs with "
+          f"{M2_MIN}+ notes of each -> " + ("SEPARATES" if d["separates"] else "CAN'T BE READ: it stops" if d["auc"] is None
+                                           else "does not separate: it stops"))
+    out = {"songs_n": len(base), "skipped": faltan, **d, "passes": d["separates"]}
+    confirmar_m(a, "m2", d["separates"], out)
+    guardar_m(a, "m2", out)
+
+
+def senales_m5(y, sr, tiempos):
+    """M5's two signals (see M5_AUC) of a mono signal at each time: (decay in dB, minus the centroid in Hz)."""
+    db = lambda v: 10 * np.log10(np.mean(np.square(v)) + 1e-12) if len(v) else -120.0
+    n50, out = int(0.05 * sr), []
+    ventana, hz = np.hanning(2 * n50), np.fft.rfftfreq(2 * n50, 1 / sr)
+    for t in tiempos:
+        i = max(int(round(t * sr)), 0)
+        v = y[i:i + 3 * n50]
+        if len(v) < 3 * n50:
+            out.append((np.nan, np.nan))
+            continue
+        mag = np.abs(np.fft.rfft(v[:2 * n50] * ventana))
+        out.append((db(v[:n50]) - db(v[n50:]), -float((mag * hz).sum() / (mag.sum() + 1e-12))))
+    return np.array(out, float).reshape(-1, 2)
+
+
+def cmd_muscriptor_m5(a):
+    """M5, diagnostic: do the decay or the brightness of the g6s guitar stem tell the palm-muted notes? (see M5_AUC)"""
+    import soundfile as sf
+    base, faltan = canciones_m(a)
+    senales, sin_pista = {"decay": [], "brightness": []}, 0
+    for x in base:
+        stem = DATOS / "stems" / f"{x['name']}_guitar-g6s.flac"
+        if not stem.exists():
+            sin_pista += 1
+            print(f"  skipped {x['song']}: no g6s stem", flush=True)
+            continue
+        pares = con_su_oficial(x)
+        y, sr = sf.read(str(stem), dtype="float32", always_2d=True)
+        s = senales_m5(y.mean(axis=1), sr, [n[0] for n, _ in pares])
+        muda = np.array([o[5] for _, o in pares], bool)
+        for k, nombre in enumerate(senales):
+            vale = np.isfinite(s[:, k])
+            senales[nombre].append((s[vale & muda, k], s[vale & ~muda, k]))
+    print("\n" + "-" * 100 + f"\nM5, diagnostic, written before the data ({len(base) - sin_pista} songs, {faltan + sin_pista} left out): "
+          f"palm-muted official notes against the rest, on the g6s guitar stem")
+    d = {k: auc_por_cancion(v, M5_MIN, M5_CANCIONES, M5_AUC) for k, v in senales.items()}
+    for k, x in d.items():
+        print(f"  {k:10} {texto_auc(x)} -> " + ("SEPARATES" if x["separates"] else "can't be read" if x["auc"] is None
+                                               else "does not separate"))
+    print(f"  Gate: {M5_AUC} or more over {M5_CANCIONES}+ songs with {M5_MIN}+ notes of each. Nothing is built either way.")
+    pasa = any(x["separates"] for x in d.values())
+    out = {"songs_n": len(base) - sin_pista, "skipped": faltan + sin_pista, "signals": d, "passes": pasa}
+    if CONJUNTO != "dev":
+        try:
+            dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["m5"]["signals"]
+        except (OSError, KeyError, ValueError):
+            dev = {}
+        out["confirmed"] = {k: bool(dev.get(k, {}).get("separates") and x["separates"]) for k, x in d.items()}
+        print(f"  Confirmed (the same signal in both sets): {[k for k, v in out['confirmed'].items() if v] or 'none'}")
+    guardar_m(a, "m5", out)
 
 
 def cmd_chords(a):
@@ -7728,7 +8003,7 @@ def main():
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, j4, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). j4: "
@@ -7738,7 +8013,10 @@ def main():
                    "opinion (V1 to V4) and scored, caches only (label j5b). j6b: lead or rhythm guitar by "
                    "stereo image and register, from the caches and the bench audio (label j6b). k1: the guitar stem split in Lead and "
                    "Rhythm by Listra92: which track each note sounds in (label k1); it always uses the g6s stem. l4: do Basic Pitch or the energy of "
-                   "the g6s guitar stem tell MuScriptor's right guitar notes from its wrong ones? (label l4)")
+                   "the g6s guitar stem tell MuScriptor's right guitar notes from its wrong ones? (label l4). m0, m2, m5: guitar roadmap of 27-12-2026, "
+                   "from the caches, each its own label: string and fret, notes lost and long notes of the guitar as written; do "
+                   "MuScriptor's lengths tell the long notes?; do the decay or the brightness of the g6s stem tell the palm-muted "
+                   "notes?")
     s.add_argument("--plan", action="store_true", help="with --stage k1: only say what is missing and about how long it "
                    "would take; nothing is downloaded or separated")
     s.add_argument("--tables", action="store_true", help="with --stage 2c or i8: also the per-song tables of MuScriptor "
