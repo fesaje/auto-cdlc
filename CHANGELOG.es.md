@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (roadmap K0, K1, G2, J4, J7, L2 y L4, 23 y 26-12-2026).
+- **Sin publicar** (roadmap K0, K1, G2, J4, J7, L2, L3 y L4, 23 a 27-12-2026).
   - Opción nueva `long_lead_in` (`config.txt`, Ajustes y `--long-lead-in`; `no` por defecto): si la primera nota del bajo
     cae antes del segundo 8, se añade silencio para que caiga en el 10. Las notas siguen a tiempo con la música. Solo en
     las canciones que se procesen desde entonces.
@@ -15,6 +15,11 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     Con `yes` la mano se queda donde está mientras los trastes que se tocan caben en cuatro, en lugar de moverse casi con
     cada acorde. En el banco hay un 62 % menos de cambios de mano (52 % en las canciones de validación) con las mismas
     notas, acordes y score. Las canciones que ya llevan esa guitarra la toman al regenerarlas.
+  - Corregido: la misma canción podía salir con alguna nota distinta según lo que se hubiera procesado antes (el ruido
+    aleatorio que añade CREPE no tenía semilla propia). Ahora da siempre las mismas notas.
+  - Banco (solo desarrollo): `run --songs` mide solo algunas canciones. También se midió volver a procesar con los stems
+    guardados, sin separar: la mitad de tiempo, pero no las mismas notas (F de 0,93 a 0,98, con la puerta en 0,99), así
+    que no está en el programa.
   - Banco (solo desarrollo): `muscriptor --stage l4` (`muscriptor_l4.bat`, unos 10 minutos; MuScriptor no se vuelve a
     ejecutar) comprueba si Basic Pitch, o el volumen de la pista de guitarra, distingue las notas de guitarra buenas de
     MuScriptor de las malas, con la puerta escrita antes de los datos. Medido: no (0,66 y 0,53 en desarrollo, 0,70 y 0,50

@@ -1627,73 +1627,14 @@ def prueba_j4_anclas():
         shutil.rmtree(datos, ignore_errors=True)
 
 
-def prueba_j7_stems_guardados():
-    """J7: --stems-from gives separar_bajo the stems an earlier run kept for the same file, MDX's, Demucs' and a channel's,
-    and separates again (saying why) with another song, model, seed or length, or a stem missing. That run is never
-    written: 'banco.py run' refuses the same folder, doesn't keep stems again and passes on only the songs asked for."""
+def prueba_banco_run_canciones():
+    """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
+    and refuses a text that matches no song."""
     import argparse
-    import numpy as np
-    import soundfile as sf
-    base = Path(tempfile.mkdtemp(prefix="auto-cdlc-j7-"))
-    guardado = (c.STEMS_DESDE, c.MODELO_BAJO, c.ffmpeg, b.DATOS, b.subprocess.run, b.cmd_evaluate)
-    diag_antes = dict(c.DIAG)
-
-    def convierte(*x):                                       # ffmpeg's part, without ffmpeg: -i IN ... OUT
-        y, sr = sf.read(str(x[1]), always_2d=True)
-        sf.write(str(x[-1]), y, sr)
+    base = Path(tempfile.mkdtemp(prefix="auto-cdlc-run-"))
+    guardado = (b.DATOS, b.subprocess.run, b.cmd_evaluate)
     try:
         b.DATOS = base
-        run = base / "outputs" / "old"
-        stems = run / "Band - Tune" / "stems"
-        stems.mkdir(parents=True)
-        diag = run / "Band - Tune" / "diagnostico.json"
-        diag.write_text(json.dumps({"huella": "t.ogg|1", "demucs_semilla": c.semilla_demucs()}), encoding="utf-8")
-        sr = 44100
-        tono = lambda hz: 0.2 * np.sin(2 * np.pi * hz * np.arange(sr) / sr)[:, None].repeat(2, axis=1)
-        nombres = ["mdx_bass", "mdx_no_bass", "demucs_bass", "demucs_drums", "demucs_other", "demucs_vocals",
-                   "mdx_canal_izquierdo_bass", "mdx_canal_izquierdo_no_bass"]
-        for k, n in enumerate(nombres):
-            escribir_ogg(str(stems / f"{n}.ogg"), tono(110 * (k + 1)), sr)
-        mezcla = base / "mezcla.wav"
-        sf.write(str(mezcla), tono(300), sr)
-        c.ffmpeg, c.STEMS_DESDE = convierte, run
-        foto = lambda: {str(f): f.read_bytes() for f in run.rglob("*") if f.is_file()}
-        antes = foto()
-
-        def pide(modelo, carpeta="tmp", huella="t.ogg|1"):
-            c.DIAG.clear()
-            c.DIAG["huella"] = huella
-            c.MODELO_BAJO = modelo
-            (base / carpeta).mkdir(exist_ok=True)
-            with contextlib.redirect_stdout(io.StringIO()):
-                r = c.stems_guardados(mezcla, base / carpeta)
-            return r, [v for k, v in c.DIAG["stems_guardados"].items() if k != "tanda"][0]
-
-        def hz(ruta):
-            y, s = sf.read(str(ruta))
-            return int(round(np.argmax(np.abs(np.fft.rfft(y[:, 0]))) * s / len(y)))
-        mdx, demucs = c.MODELOS_SEPARACION["mdx"], c.MODELOS_SEPARACION["demucs"]
-        (bajo, resto), que = pide(mdx)
-        assert que == "saved" and hz(bajo) == 110 and [hz(p) for p in resto] == [220] and "(No Bass)" in resto[0].name
-        (bajo, resto), que = pide(demucs)
-        assert que == "saved" and hz(bajo) == 330 and [hz(p) for p in resto] == [440, 550, 660]
-        assert c.DIAG["demucs_semilla"] == c.semilla_demucs()
-        assert hz(pide(mdx, "canal_izquierdo")[0][0]) == 770
-        c.DIAG.clear(); c.DIAG["huella"], c.MODELO_BAJO = "t.ogg|1", mdx
-        assert hz(c.separar_bajo(mezcla, base / "tmp")[0]) == 110                  # separar_bajo itself, no model loaded
-        for r, motivo in ((pide(mdx, huella="other|2"), "not in that run"), (pide("x.onnx"), "not one of the program's"),
-                          (pide(mdx, "canal_derecho"), "missing")):
-            assert r[0] is None and motivo in r[1], r
-        sf.write(str(mezcla), np.concatenate([tono(300), tono(300)]), sr)
-        r = pide(mdx)
-        assert r[0] is None and "does not last" in r[1], r
-        sf.write(str(mezcla), tono(300), sr)
-        diag.write_text(json.dumps({"huella": "t.ogg|1", "demucs_semilla": 1}), encoding="utf-8")
-        assert "seed" in pide(demucs)[1] and pide(mdx)[1] == "saved"
-        diag.write_bytes(antes[str(diag)])
-        assert foto() == antes
-
-        # banco.py run: what it asks the program for
         (base / "audio").mkdir()
         for n in ("Band - Tune", "Band - Other"):
             (base / "audio" / f"{n}.ogg").write_bytes(b"x")
@@ -1708,25 +1649,22 @@ def prueba_j7_stems_guardados():
         b.subprocess.run, b.cmd_evaluate = falso, lambda a: None
         a = dict(set="dev", separation=None, fingering=None, crepe_octave=None, quantize=None, techniques=None, sections=None,
                  dd=None, mutes=None, durations=None, onset_detector="mixed", resume=False, no_stems=False,
-                 show_validation=False, label="new", stems_from="old", songs="tune")
+                 long_lead_in=None, show_validation=False, label="new", songs="tune")
         with contextlib.redirect_stdout(io.StringIO()):
             b.cmd_run(argparse.Namespace(**a))
-            b.cmd_run(argparse.Namespace(**{**a, "stems_from": None, "songs": None, "label": "plain"}))
+            b.cmd_run(argparse.Namespace(**{**a, "songs": None, "label": "plain"}))
         o = ordenes[0]
-        assert o[o.index("--stems-from") + 1] == str(run) and "--keep-stems" not in o, o
         assert str(base / "audio" / "Band - Tune.ogg") in o and not any("Other" in x for x in o), o
-        assert "--stems-from" not in ordenes[1] and "--keep-stems" in ordenes[1] and str(base / "audio") in ordenes[1]
-        for cambio in ({"label": "old"}, {"songs": "nothing like it"}, {"stems_from": "new"}):
-            try:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    b.cmd_run(argparse.Namespace(**{**a, **cambio}))
-                raise AssertionError(f"accepted {cambio}")
-            except SystemExit:
-                pass
-        assert len(ordenes) == 2 and foto() == antes
+        assert "--keep-stems" in o and "--keep-stems" in ordenes[1] and str(base / "audio") in ordenes[1]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                b.cmd_run(argparse.Namespace(**{**a, "songs": "nothing like it"}))
+            raise AssertionError("accepted")
+        except SystemExit:
+            pass
+        assert len(ordenes) == 2
     finally:
-        c.STEMS_DESDE, c.MODELO_BAJO, c.ffmpeg, b.DATOS, b.subprocess.run, b.cmd_evaluate = guardado
-        c.DIAG.clear(); c.DIAG.update(diag_antes)
+        b.DATOS, b.subprocess.run, b.cmd_evaluate = guardado
         shutil.rmtree(base, ignore_errors=True)
 
 

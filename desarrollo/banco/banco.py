@@ -1118,12 +1118,6 @@ def cmd_run(a):
     c = auto_cdlc()
     T = c.T
     conjuntos = {"dev": ["dev"], "validation": ["validation"], "both": ["dev", "validation"]}[a.set]
-    # J7, the quick bench: the stems another run kept, read instead of separating again
-    stems_de = None
-    if a.stems_from:
-        stems_de = Path(a.stems_from) if Path(a.stems_from).is_dir() else DATOS / "outputs" / a.stems_from
-        if not any(stems_de.glob("*/stems/*.ogg")):
-            raise SystemExit(T(f"{stems_de} no tiene stems guardados.", f"{stems_de} has no saved stems."))
     entradas = [dir_audio(k) for k in conjuntos]
     for k, audio in zip(conjuntos, entradas):
         if not audio.is_dir() or not any(audio.glob("*.ogg")):
@@ -1141,19 +1135,16 @@ def cmd_run(a):
                                    + (["ddhand"] if a.dd == "hand" else [])
                                    + (["mutes"] if a.mutes == "on" else [])
                                    + (["durations"] if a.durations == "on" else [])
-                                   + (["stems"] if stems_de else []) + (["some"] if a.songs else [])
+                                   + (["some"] if a.songs else [])
                                    + (["leadin"] if a.long_lead_in == "yes" else []))
     salida = DATOS / "outputs" / etiqueta
-    if stems_de is not None and salida.resolve() == stems_de.resolve():
-        raise SystemExit(T("--stems-from y --label son la misma medida: escribiría encima. Usa otro --label.",
-                           "--stems-from and --label are the same run: it would be written over. Use another --label."))
     if a.songs:
         partes = [x.strip().lower() for x in a.songs.split(",") if x.strip()]
         entradas = [f for d in entradas for f in sorted(d.glob("*.ogg")) if any(x in f.stem.lower() for x in partes)]
         if not entradas:
             raise SystemExit(T(f"Ninguna canción del banco se llama como {a.songs}.", f"No bench song matches {a.songs}."))
     n = len(entradas) if a.songs else sum(len(list(d.glob("*.ogg"))) for d in entradas)
-    guardar = not a.no_stems and stems_de is None
+    guardar = not a.no_stems
     texto_c = {"dev": T("las de desarrollo", "the development ones"), "validation": T("las de validación",
                "the validation ones"), "both": T("desarrollo y validación", "development and validation")}[a.set]
     print(T(f"Procesando {n} canciones ({texto_c}) con auto-cdlc {c.VERSION} en {salida}\n"
@@ -1166,7 +1157,6 @@ def cmd_run(a):
              "--offline", "--no-questions", "--no-update", "--send", "no",
              "--onset-detector", a.onset_detector] + ([] if a.resume else ["--force"]) \
         + (["--keep-stems"] if guardar else []) \
-        + (["--stems-from", str(stems_de)] if stems_de is not None else []) \
         + (["--separation", a.separation] if a.separation else []) \
         + (["--fingering", a.fingering] if a.fingering else []) \
         + (["--crepe-octave", a.crepe_octave] if a.crepe_octave else []) \
@@ -7677,10 +7667,6 @@ def main():
                    help="go on with a run that stopped: songs already processed in its folder are not done again")
     s.add_argument("--no-stems", action="store_true",
                    help="don't keep each song's stems (by default every run keeps them as .ogg in stems/, ~30 MB a song)")
-    s.add_argument("--stems-from", metavar="RUN",
-                   help="J7, the quick bench: read the stems that run kept (0.9.3-b2, or a run folder) instead of separating "
-                        "again; the run is only read, no stems are kept again and the label gets -stems. The stems are "
-                        "Ogg Vorbis: see the README for how close the notes come out")
     s.add_argument("--songs", metavar="NAMES",
                    help="only the songs whose name has one of these texts (comma list); the label gets -some")
     s.add_argument("--long-lead-in", choices=["yes", "no"],

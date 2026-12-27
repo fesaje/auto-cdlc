@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 and L4, 23 and 26-12-2026).
+- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2, L3 and L4, 23 to 27-12-2026).
   - New option `long_lead_in` (`config.txt`, Settings and `--long-lead-in`; `no` by default): if the first bass note
     comes before second 8, silence is added so that it comes at second 10. The notes stay in time with the music. Only for
     songs processed from then on.
@@ -15,6 +15,11 @@ files: code, configuration, README and installers.
     `yes` the hand stays where it is while the frets played fit under four frets, instead of moving with almost every
     chord. On the bench there are 62 % fewer hand moves (52 % on the validation songs) with the same notes, chords and
     score. Songs that already have that guitar take it when they are regenerated.
+  - Fixed: the same song could come out with a few different notes depending on what had been processed before it (the
+    random noise CREPE adds had no seed of its own). Now it always gives the same notes.
+  - Bench (development only): `run --songs` measures only some songs. Processing again from the kept stems, without
+    separating, was measured too: half the time, but not the same notes (F 0.93 to 0.98, with a gate of 0.99), so it
+    isn't in the program.
   - Bench (development only): `muscriptor --stage l4` (`muscriptor_l4.bat`, about 10 minutes; MuScriptor isn't run again)
     checks whether Basic Pitch, or the loudness of the guitar stem, tells MuScriptor's right guitar notes from its wrong
     ones, with the gate written before the data. Measured: neither does (0.66 and 0.53 in development, 0.70 and 0.50 in

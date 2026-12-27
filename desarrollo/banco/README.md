@@ -101,6 +101,8 @@ set and **confirmed** on the validation set, which is never looked at to choose 
 | Command | What it does |
 |---|---|
 | `prepare [--set dev\|validation\|both]` | Takes out the development set, the validation set or both (default) |
+| `run --songs "a,b"` | Only the songs whose name has one of those texts; the label gets `-some` |
+| `run --long-lead-in yes` | The same with more silence in front of an early first note (L2); the label gets `-leadin`. `same` compares it with another run, that silence aside |
 | `run --set dev\|validation\|both [--resume] [--no-stems]` | Processes one set or both into the same run folder; keeps the stems; `--resume` goes on with a run that stopped |
 | `evaluate [OUTPUT] [--set …] [--show-validation]` | Development song by song; validation total and its difference with development |
 | `same A B` | Two runs of the same songs: separation, seed, stems and notes against each other |
@@ -377,6 +379,17 @@ and in validation (totals only, rule 6). If it passes, no rule is built: it is o
 **Measured on 26-12-2026: neither passes, closed.** Basic Pitch 0.658 in development (20 songs, 1 of them at 0.80 or
 more) and 0.695 in validation (46 songs, 8); energy 0.530 and 0.501, no better than chance.
 
+**L2, more time before the first note (26-12-2026).** Gate: the same notes and the same timing as without the option,
+the added silence aside. **Passes** on R.E.M. (the only development song that starts before second 8): its first note
+goes from 2.900 to 10.000 s, F 1.000, same strings, frets and techniques, times within 1.0 ms and bars within 0.0 ms.
+
+**J7 and L3, processing again from the kept stems (26 and 27-12-2026).** Gate, written before the data: the same notes
+as separating again (L3: F >= 0.99 on at least 5 development songs). **Measured: doesn't pass, not in the program.** F
+0.979, 0.969, 0.960, 0.979 and 0.929 (Queen, R.E.M., Ramones, Hypnotize, Kinks), with 229 s a song instead of 451. The
+stems are kept as Ogg Vorbis, which loses quality; two runs from the same stems, or separating twice, do give identical
+notes. The code is in the branch `j7-l3-stems-guardados`. Measuring it uncovered that CREPE's noise depended on what
+had run before it; it now has its own seed (`CREPE_SEMILLA`).
+
 **J5b, MuScriptor's bass as a third opinion (roadmap J5b, 22-12-2026; written before the data; CPU, caches only).**
 `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutes; leaves `j5b-dev.txt` and `j5b-val.txt`)
 rewrites our bass notes with MuScriptor's and scores the result like `evaluate`. Each variant changes the notes in a
@@ -532,6 +545,8 @@ Así:
 | Orden | Qué hace |
 |---|---|
 | `prepare [--set dev\|validation\|both]` | Saca el conjunto de desarrollo, el de validación o los dos (por defecto) |
+| `run --songs "a,b"` | Solo las canciones cuyo nombre lleva uno de esos textos; la etiqueta gana `-some` |
+| `run --long-lead-in yes` | Lo mismo con más silencio si la primera nota llega pronto (L2); la etiqueta gana `-leadin`. `same` la compara con otra medida quitando ese silencio |
 | `run --set dev\|validation\|both [--resume] [--no-stems]` | Procesa un conjunto o los dos en la misma carpeta de medida; guarda los stems; `--resume` sigue una medida que se cortó |
 | `evaluate [SALIDA] [--set …] [--show-validation]` | Desarrollo canción a canción; total de validación y su diferencia con desarrollo |
 | `same A B` | Dos pasadas de las mismas canciones: separación, semilla, stems y notas frente a frente |
@@ -821,6 +836,18 @@ más malas, mínimo 4), en desarrollo y en validación (solo totales, regla 6). 
 se anota. JSON `l4` en `datos/results/l4.json`. Todo escrito encima de `L4_AUC` en `banco.py`.
 **Medida el 26-12-2026: no pasa ninguna, cerrada.** Basic Pitch 0,658 en desarrollo (20 canciones, 1 con 0,80 o más) y
 0,695 en validación (46 canciones, 8); energía 0,530 y 0,501, como tirar una moneda.
+
+**L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
+opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo
+8): su primera nota pasa de 2,900 a 10,000 s, F 1,000, mismas cuerdas, trastes y técnicas, tiempos a 1,0 ms como mucho y
+compases a 0,0 ms.
+
+**J7 y L3, volver a procesar con los stems guardados (26 y 27-12-2026).** Puerta, escrita antes de los datos: las mismas
+notas que separando de nuevo (L3: F >= 0,99 en al menos 5 canciones de desarrollo). **Medido: no pasa, no está en el
+programa.** F 0,979, 0,969, 0,960, 0,979 y 0,929 (Queen, R.E.M., Ramones, Hypnotize, Kinks), con 229 s por canción en
+lugar de 451. Los stems se guardan en Ogg Vorbis, que pierde calidad; dos medidas con los mismos stems, o separando dos
+veces, sí dan notas idénticas. El código está en la rama `j7-l3-stems-guardados`. Al medirlo salió que el ruido de CREPE
+dependía de lo que se hubiera ejecutado antes; ahora tiene su propia semilla (`CREPE_SEMILLA`).
 
 **J5b, el bajo de MuScriptor como tercera opinión (roadmap J5b, 22-12-2026; escrito antes de los datos; CPU, solo
 cachés).** `muscriptor --stage j5b [--run 0.9.3-b2]` (`muscriptor_j5b.bat`, minutos; deja `j5b-dev.txt` y `j5b-val.txt`)
