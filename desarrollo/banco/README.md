@@ -380,6 +380,22 @@ and in validation (totals only, rule 6). If it passes, no rule is built: it is o
 **Measured on 26-12-2026: neither passes, closed.** Basic Pitch 0.658 in development (20 songs, 1 of them at 0.80 or
 more) and 0.695 in validation (46 songs, 8); energy 0.530 and 0.501, no better than chance.
 
+**M0 to M5, the guitar roadmap of 27-12-2026 (written before the data; from the caches).** `muscriptor --stage m0`, `m2` and
+`m5` (`muscriptor_m.bat`, a few minutes; leaves `m0-dev.txt`, `m0-val.txt` and so on): the guitar the program writes from
+MuScriptor small, against every official guitar arrangement of the song. Criteria and definitions, above `M0_PARTIDA` in
+`banco.py`; JSON `m0`, `m2`, `m5` in `datos/results`. **Measured on 27-12-2026** (20 development songs, 46 of validation):
+- **M0, measure.** Of the official notes we have, on the same string and fret: 63.2 % (validation 37.9 %). Right notes
+  MuScriptor heard and lost when written: 13.0 % (19.4 %). Long notes: none written, 1762 official ones (4811). It
+  reproduces the loose analysis it comes from (63 % and 13 %).
+- **M1, chord shapes by the notes heard: doesn't pass, closed.** Position 63.2 -> 61.7 % in development, with a gate of 72 %;
+  notes lost 13.0 -> 11.8 %, score 50.88 -> 51.10. The shapes do get closer to what was heard, but that doesn't say where
+  on the neck it is played. Not measured in validation. Code in the branch `m1-m3-guitarra`.
+- **M2, long notes: doesn't separate, closed.** MuScriptor's length in beats: AUC 0.630 and 0.618, with a gate of 0.80.
+- **M3, lowered 6th string: not confirmed.** In development it puts Everlong right and spoils none (score +0.28); in
+  validation it puts one right and spoils one (score +0.49), and the gate was none spoiled. Code in the same branch.
+- **M5, palm mute: not confirmed.** Brightness 0.779 in development and 0.852 in validation, with a gate of 0.80 in both;
+  decay 0.476 and 0.540. Nothing is built.
+
 **L2, more time before the first note (26-12-2026).** Gate: the same notes and the same timing as without the option,
 the added silence aside. **Passes** on R.E.M. (the only development song that starts before second 8): its first note
 goes from 2.900 to 10.000 s, F 1.000, same strings, frets and techniques, times within 1.0 ms and bars within 0.0 ms. **Correction (27-12-2026):** that first note
@@ -842,6 +858,23 @@ más malas, mínimo 4), en desarrollo y en validación (solo totales, regla 6). 
 se anota. JSON `l4` en `datos/results/l4.json`. Todo escrito encima de `L4_AUC` en `banco.py`.
 **Medida el 26-12-2026: no pasa ninguna, cerrada.** Basic Pitch 0,658 en desarrollo (20 canciones, 1 con 0,80 o más) y
 0,695 en validación (46 canciones, 8); energía 0,530 y 0,501, como tirar una moneda.
+
+**M0 a M5, el roadmap de guitarra del 27-12-2026 (escrito antes de los datos; con las cachés).** `muscriptor --stage m0`,
+`m2` y `m5` (`muscriptor_m.bat`, unos minutos; deja `m0-dev.txt`, `m0-val.txt` y así): la guitarra que el programa escribe
+con MuScriptor small, frente a todos los arreglos de guitarra oficiales de la canción. Criterios y definiciones, encima de
+`M0_PARTIDA` en `banco.py`; JSON `m0`, `m2`, `m5` en `datos/results`. **Medidas el 27-12-2026** (20 canciones de
+desarrollo, 46 de validación):
+- **M0, medir.** De las notas oficiales que tenemos, en la misma cuerda y traste: 63,2 % (validación 37,9 %). Notas buenas
+  que MuScriptor oyó y se pierden al escribir: 13,0 % (19,4 %). Notas largas: no se escribe ninguna y hay 1762 oficiales
+  (4811). Reproduce el análisis suelto del que sale (63 % y 13 %).
+- **M1, formas de acorde según las notas oídas: no pasa, cerrada.** Posición de 63,2 a 61,7 % en desarrollo, con la puerta
+  en 72 %; notas perdidas de 13,0 a 11,8 %, score de 50,88 a 51,10. Las formas sí se acercan a lo que se oyó, pero eso no
+  dice en qué parte del mástil se toca. Sin medir en validación. Código en la rama `m1-m3-guitarra`.
+- **M2, notas largas: no separa, cerrada.** Duración de MuScriptor en tiempos: AUC 0,630 y 0,618, con la puerta en 0,80.
+- **M3, sexta cuerda bajada: no se confirma.** En desarrollo arregla Everlong y no estropea ninguna (score +0,28); en
+  validación arregla una y estropea otra (score +0,49), y la puerta era no estropear ninguna. Código en la misma rama.
+- **M5, palm mute: no se confirma.** Brillo 0,779 en desarrollo y 0,852 en validación, con la puerta en 0,80 en los dos;
+  caída 0,476 y 0,540. No se construye nada.
 
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo

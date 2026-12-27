@@ -1632,6 +1632,199 @@ def prueba_j4_anclas():
         shutil.rmtree(datos, ignore_errors=True)
 
 
+def banco_guitarra_m(datos, oficial=None, notas_de=None):
+    """A bench made in datos for the guitar stages M0 to M5: a development song and a validation one ("Hidden") on the
+    fixture, whose official chart is what the program writes from their MuScriptor cache. A beat is a chord (E, A) or two
+    single notes, by turns of four; the single notes on the beat last a beat and a half, the rest 0.1 s. notas_de(beats):
+    other notes [(start, length, MIDI)]. oficial(root): a last change to the official XML, in song time."""
+    for raiz, nombre in ((datos, "Band - Tune"), (datos / "validation", "Group - Hidden")):
+        carpeta = datos / "outputs" / "run1" / nombre
+        shutil.copytree(FIXTURE, carpeta)
+        _, xml, diag = b.carpeta_cancion(carpeta)
+        pad = b.silencio_inicial(carpeta, diag)
+        beats = [x for x in b.leer_xml(xml, pad)[2] if x > 1.0]
+        notas = notas_de(beats) if notas_de else []
+        if not notas_de:
+            for k, (x, z) in enumerate(zip(beats[:-2], beats[1:])):
+                if k % 8 < 4:
+                    notas += [(x, 0.1, p) for p in ((40, 47, 52, 56, 59, 64), (45, 52, 57, 61, 64))[k % 2]]
+                else:
+                    notas += [(x, 1.5 * (z - x), 45 + k % 3), (x + (z - x) / 2, 0.1, 57)]
+        ev = []
+        for t, dura, p in notas:
+            ev += [{"type": "start", "index": len(ev), "start_time": t, "pitch": p, "instrument": "clean_electric_guitar"},
+                   {"type": "end", "start_event_index": len(ev), "end_time": t + dura}]
+        ext, refs = datos / "extracted" / nombre, raiz / "references"
+        cache = datos / "guitar" / "muscriptor-small" / b.nombre_archivo(nombre)
+        for x in (ext, refs, cache):
+            x.mkdir(parents=True, exist_ok=True)
+        (cache / "mix.json").write_text(json.dumps(ev), encoding="utf-8")
+        (refs / f"{nombre}.json").write_text(json.dumps({"song": nombre, "folder": nombre, "dlc_key": nombre}), encoding="utf-8")
+        crudas = [(t0 + pad, t1 + pad, p, i) for t0, t1, p, i in b.notas_muscriptor(None, cache / "mix.json", "small")]
+        c.escribir_xml_guitarra_muscriptor(xml, ext / "combo_RS2.xml", None, None, notas=crudas)
+        arbol = ET.parse(ext / "combo_RS2.xml")
+        for e in arbol.getroot().iter():
+            for k in ("time", "startTime", "endTime"):
+                if e.get(k) is not None:
+                    e.set(k, f"{float(e.get(k)) - pad:.3f}")
+        if oficial:
+            oficial(arbol.getroot())
+        arbol.write(ext / "combo_RS2.xml", encoding="utf-8")
+
+
+def etapa_m(datos, etapa, conjunto, **otros):
+    """Runs 'muscriptor --stage <etapa>' on that bench: (what it prints, its result)."""
+    import argparse
+    a = argparse.Namespace(**{"run": "run1", "model": "small", "label": None, "stage": etapa, "set": conjunto, "plan": False,
+                              "show_validation": False, "hybrid": False, "source": "mix", "baseline": "g4-e1", "ref": None,
+                              "tables": False, **otros})
+    texto = io.StringIO()
+    with contextlib.redirect_stdout(texto):
+        b.por_conjuntos(b.cmd_muscriptor)(a)
+    f = datos / "results" / (f"{etapa}.json" if conjunto == "dev" else f"{etapa}-validation.json")
+    return texto.getvalue(), json.loads(f.read_text(encoding="utf-8"))[etapa]
+
+
+@contextlib.contextmanager
+def banco_temporal(**constantes):
+    """An empty bench folder as banco.DATOS, and some of its constants changed, while it lasts."""
+    datos = Path(tempfile.mkdtemp(prefix="auto-cdlc-m-"))
+    antes = {k: getattr(b, k) for k in ("DATOS", *constantes)}
+    try:
+        for k, v in {"DATOS": datos, **constantes}.items():
+            setattr(b, k, v)
+        yield datos
+    finally:
+        for k, v in antes.items():
+            setattr(b, k, v)
+        shutil.rmtree(datos, ignore_errors=True)
+
+
+def prueba_m0_medidas_guitarra():
+    """M0: string and fret, notes lost and long notes of the MuScriptor guitar. By hand, then the stage end to end."""
+    of = [(1.0, 45, 1, 0, 0.0, False), (2.0, 45, 0, 5, 1.0, False), (3.0, 50, 2, 0, 0.5, False), (4.0, 52, 2, 2, 0.0, False)]
+    otra = [(1.001, 45, 0, 5, 0.0, False)]                  # the same note in a second arrangement: it counts once
+    nu = [(1.03, 45, 1, 0, 0.4, False), (2.0, 45, 1, 0, 1.0, False), (3.2, 50, 2, 0, 1.0, False)]
+    oidas = [(1.0, 1.1, 45, "g"), (2.0, 2.1, 45, "g"), (3.0, 3.1, 50, "g"), (9.0, 9.1, 50, "g")]
+    q = b.cuentas_m0([of, otra], nu, oidas)
+    assert (q["official"], q["found"], q["same_place"]) == (4, 2, 1), q
+    assert (q["heard_right"], q["written_right"]) == (3, 2), q
+    assert (q["long"], q["long_right"], q["long_matched"], q["official_long"], q["official_long_found"]) == (3, 1, 2, 2, 1), q
+    m = b.cifras_m0([q, q])
+    assert (m["position"], m["lost"], m["long_precision"], m["long_coverage"]) == (0.5, 0.3333, 0.3333, 0.5), m
+    with banco_temporal() as datos:
+        banco_guitarra_m(datos)
+        texto, d = etapa_m(datos, "m0", "dev")
+        assert d["m0"]["position"] == 1.0 and d["m0"]["long"] == 0 and d["score"] > 90 and "Band - Tune" in texto, texto
+        assert d["reproduces"] is False                       # those figures are the real bench's
+        texto, v = etapa_m(datos, "m0", "validation")
+        assert v["m0"]["position"] == 1.0 and "Hidden" not in texto + json.dumps(v), texto
+
+
+def prueba_m2_notas_largas():
+    """M2: MuScriptor's length in beats against the official sustains, end to end where it separates and where it can't."""
+    assert b.en_pulsos(1.25, 2.25, [0.0, 1.0, 1.5, 2.0]) == 2.0 and b.en_pulsos(9.0, 9.5, [0.0, 1.0, 1.5]) == 1.0
+    d = b.auc_por_cancion([([2, 3], [0, 1]), ([1], [5, 6])], 2, 1, 0.8)
+    assert d["auc"] == 1.0 and d["songs_read"] == 1 and d["separates"], d
+    assert b.auc_por_cancion([([2, 3], [0, 1])], 2, 2, 0.8)["auc"] is None
+
+    def largas(raiz):                                         # the single notes on the 5th string's low frets: long ones
+        for n in raiz.iter("note"):
+            if int(n.get("fret")) + [40, 45, 50, 55, 59, 64][int(n.get("string"))] < 50:
+                n.set("sustain", "0.700")
+    with banco_temporal(M2_CANCIONES=1) as datos:
+        banco_guitarra_m(datos, largas)
+        texto, d = etapa_m(datos, "m2", "dev")
+        assert d["passes"] and d["auc"] == 1.0 and "SEPARATES" in texto, texto
+        texto, v = etapa_m(datos, "m2", "validation")
+        assert v["confirmed"] is True and "Hidden" not in texto + json.dumps(v), texto
+        b.M2_CANCIONES = 5
+        texto, d = etapa_m(datos, "m2", "dev")
+        assert d["auc"] is None and not d["passes"] and "CAN'T BE READ" in texto, texto
+
+
+def prueba_m5_palm_mute():
+    """M5: the decay and the brightness of the stem, on a made one where the muted notes die sooner and sound duller."""
+    import numpy as np
+    import soundfile as sf
+    sr = 22050
+    t = np.arange(int(0.15 * sr)) / sr
+    abierta = 0.2 * (np.sin(2 * np.pi * 110 * t) + np.sin(2 * np.pi * 3000 * t))
+    muda = 0.4 * np.sin(2 * np.pi * 110 * t) * np.exp(-t / 0.015)
+    s = b.senales_m5(np.concatenate([muda, abierta]), sr, [0.0, 0.15, 0.29])
+    assert s[0, 0] > s[1, 0] + 6 and s[0, 1] > s[1, 1] + 500 and np.isnan(s[2]).all(), s
+
+    def mudas(raiz):
+        for n in raiz.iter("note"):
+            if int(n.get("fret")) + [40, 45, 50, 55, 59, 64][int(n.get("string"))] < 50:
+                n.set("palmMute", "1")
+    with banco_temporal(M5_CANCIONES=1, M5_MIN=5) as datos:
+        banco_guitarra_m(datos, mudas)
+        (datos / "stems").mkdir()
+        for nombre in ("Band - Tune", "Group - Hidden"):
+            notas = b.notas_escritas(datos / "extracted" / nombre / "combo_RS2.xml", 0.0)
+            y = np.zeros(int((notas[-1][0] + 1) * sr))
+            for x, pm in {round(n[0], 3): n[5] for n in notas}.items():
+                y[int(x * sr):int(x * sr) + len(t)] = muda if pm else abierta
+            sf.write(str(datos / "stems" / f"{b.nombre_archivo(nombre)}_guitar-g6s.flac"), y, sr, format="FLAC")
+        texto, d = etapa_m(datos, "m5", "dev")
+        assert d["passes"] and all(x["separates"] for x in d["signals"].values()), texto
+        texto, v = etapa_m(datos, "m5", "validation")
+        assert v["confirmed"] == {"decay": True, "brightness": True} and "Hidden" not in texto + json.dumps(v), texto
+
+
+def prueba_m4_instrumentos():
+    """M4: MuScriptor told the instruments (A) or given the guitar stem (B): the order it runs, the pilot's rule and the two
+    steps end to end from hand-made caches (MuScriptor doesn't run)."""
+    import subprocess as sp
+    assert b.elegir_m4(50, {"A": 52, "B": 52}) == ("A", True) and b.elegir_m4(50, {"A": 50, "B": 50.9}) == ("B", False)
+    assert b.pasa_m4({"score": 50, "ch_f": 0.5}, {"score": 53, "ch_f": 0.49})
+    assert not b.pasa_m4({"score": 50, "ch_f": 0.5}, {"score": 52.9, "ch_f": 0.6})
+    assert not b.pasa_m4({"score": 50, "ch_f": 0.5}, {"score": 60, "ch_f": 0.48})
+    ordenes, correr = [], sp.run
+
+    def falso(orden, **k):
+        ordenes.append(orden)
+        Path(orden[orden.index("--output") + 1]).write_text("[]", encoding="utf-8")
+        return sp.CompletedProcess(orden, 0, "", "")
+
+    def corre(datos, canciones, **otros):
+        try:
+            return etapa_m(datos, "m4", "dev", songs=canciones, **otros)[0]
+        except FileNotFoundError:                             # its result has another name: m4-pilot, m4-all
+            return json.loads((datos / "results" / f"m4-{canciones}.json").read_text(encoding="utf-8"))["m4"]
+    with banco_temporal(M4_CANCIONES=("Band - Tune",)) as datos:
+        try:
+            sp.run = falso
+            for v, dice in (("A", "electric_bass,drums,voice"), ("B", "distorted_electric_guitar")):
+                b.notas_muscriptor("x.ogg", b.cache_m4(v, "small", "x"), "small", b.M4_VARIANTES[v][1])
+                assert ordenes[-1][-2] == "--instruments" and ordenes[-1][-1].endswith(dice), ordenes[-1]
+            b.notas_muscriptor("x.ogg", datos / "guitar" / "x" / "mix.json", "small")
+            assert "--instruments" not in ordenes[-1]
+        finally:
+            sp.run = correr
+        banco_guitarra_m(datos)
+        mezcla = datos / "guitar" / "muscriptor-small" / "Band - Tune" / "mix.json"
+        buena = mezcla.read_text(encoding="utf-8")
+        for v in "AB":
+            f = b.cache_m4(v, "small", "Band - Tune")
+            f.parent.mkdir(parents=True)
+            f.write_text(buena, encoding="utf-8")
+        d = corre(datos, "pilot")                             # the same notes: nothing gained, it stops
+        assert d["best"] == "A" and d["goes_on"] is False, d
+        try:
+            corre(datos, "all")
+            raise AssertionError("it went on after a pilot that didn't win")
+        except SystemExit as ex:
+            assert "stops" in str(ex)
+        ev = json.loads(buena)                                # the plain mix loses a third of its notes: A wins
+        mezcla.write_text(json.dumps([e for e in ev if e.get("index", e.get("start_event_index")) % 6 < 4]), encoding="utf-8")
+        d = corre(datos, "pilot")
+        assert d["goes_on"] and d["totals"]["A"]["score"] > 90, d
+        d = corre(datos, "all")
+        assert d["variant"] == "A" and d["passes"] and d["bass"] is None, d
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""
