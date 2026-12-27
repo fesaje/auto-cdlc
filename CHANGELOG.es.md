@@ -17,6 +17,10 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     notas, acordes y score. Las canciones que ya llevan esa guitarra la toman al regenerarlas.
   - Corregido: la misma canción podía salir con alguna nota distinta según lo que se hubiera procesado antes (el ruido
     aleatorio que añade CREPE no tenía semilla propia). Ahora da siempre las mismas notas.
+  - Corregido: donde el bajo está en silencio (sobre todo en canciones que empiezan en silencio) podía haber una nota
+    larga que nadie toca. El detector oía un ataque en el ruido mínimo que deja la separación, y el silencio hasta la
+    siguiente nota real pasaba por una nota. En el banco, 124 notas menos en 67 canciones, 11 de ellas a la vez que una
+    oficial; el score queda igual. Solo en las canciones que se procesen desde entonces.
   - Banco (solo desarrollo): `run --songs` mide solo algunas canciones. También se midió volver a procesar con los stems
     guardados, sin separar: la mitad de tiempo, pero no las mismas notas (F de 0,93 a 0,98, con la puerta en 0,99), así
     que no está en el programa.

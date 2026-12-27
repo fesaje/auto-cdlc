@@ -17,6 +17,10 @@ files: code, configuration, README and installers.
     score. Songs that already have that guitar take it when they are regenerated.
   - Fixed: the same song could come out with a few different notes depending on what had been processed before it (the
     random noise CREPE adds had no seed of its own). Now it always gives the same notes.
+  - Fixed: where the bass is silent (above all in songs that start with silence) there could be a long note that nobody
+    plays. The attack detector heard an attack in the faint noise the separation leaves, and the silence up to the next
+    real note passed as one note. On the bench, 124 notes fewer in 67 songs, 11 of them at the time of an official one;
+    the score stays the same. Only for songs processed from then on.
   - Bench (development only): `run --songs` measures only some songs. Processing again from the kept stems, without
     separating, was measured too: half the time, but not the same notes (F 0.93 to 0.98, with a gate of 0.99), so it
     isn't in the program.

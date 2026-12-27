@@ -399,6 +399,7 @@ STEMS_CALIDAD = 6          # Ogg Vorbis quality (about 190 kbit/s stereo): plent
 PYIN_MIN_PROB = 0.3        # confianza mínima de pYIN; por debajo decide la CQT
 ENERGIA_MIN_DB = -40       # notas más flojas que esto (respecto al pico) se ignoran
 DUR_MIN = 0.04             # s
+ATAQUE_MUDO_S = 0.25       # an attack with this much silence after it isn't one (see empieza_a_sonar)
 TRASTE_MAX = 20
 # Fingering (roadmap B6). classic: string/fret jumps (up to 0.8.5). hand: Viterbi over (string, fret, hand
 # position), like a bassist with one finger per fret. auto = DIGITACION_POR_DEFECTO. Bench 02-12-2026
@@ -1740,6 +1741,21 @@ def ataques_neurales(bajo_wav):
         return None
 
 
+def empieza_a_sonar(seg, tiempos, ataque, umbral_db):
+    """When the note of an attack starts to sound: `ataque`, unless there is silence at it and in the ATAQUE_MUDO_S after
+    it. Then, the first moment that sounds, or None (no note) if that is just the next attack starting. seg: the loudness
+    (dB) of the frames up to the next attack, at `tiempos`; under umbral_db it is silence. The separated bass keeps a very
+    faint noise where the recording is silent, and the attack detector can hear an attack there: by its loudest frame
+    alone, the whole silence up to the next note passed as one long note."""
+    suena = np.where((seg >= umbral_db) & (tiempos >= ataque))[0]
+    if not len(suena):
+        return None
+    inicio = float(tiempos[suena[0]])
+    if inicio - ataque < ATAQUE_MUDO_S:
+        return ataque
+    return inicio if tiempos[-1] - inicio >= ATAQUE_MUDO_S else None
+
+
 def transcribir(bajo_wav, semicorchea=None):
     import librosa
     y, _ = librosa.load(str(bajo_wav), sr=SR, mono=True)
@@ -1794,13 +1810,19 @@ def transcribir(bajo_wav, semicorchea=None):
 
     limites = list(ataques) + [len(y) / SR]
     notas, n_cqt, pitches_pyin, cortes = [], 0, [], []
-    descartes = {"segmento_vacio": 0, "silencio": 0, "demasiado_corta": 0, "fuera_de_rango": 0}
+    descartes = {"segmento_vacio": 0, "silencio": 0, "ataque_mudo": 0, "demasiado_corta": 0, "fuera_de_rango": 0}
     for i in range(len(ataques)):
         t0, t1 = limites[i], limites[i + 1]
         idx = np.where((tiempos >= t0) & (tiempos < t1))[0]
         if len(idx) < 2: descartes["segmento_vacio"] += 1; continue
         seg = rms_db[idx]
         if seg.max() - pico < ENERGIA_MIN_DB: descartes["silencio"] += 1; continue
+        inicio = empieza_a_sonar(seg, tiempos[idx], t_ritmo[i], pico + ENERGIA_MIN_DB)
+        if inicio is None: descartes["ataque_mudo"] += 1; continue
+        if inicio != t_ritmo[i]:
+            t0 = t_ritmo[i] = inicio
+            suena = tiempos[idx] >= inicio
+            seg, idx = seg[suena], idx[suena]
         bajo = np.where(seg < seg.max() - 30)[0]
         if len(bajo) and bajo[0] > 1:
             idx = idx[:bajo[0]]; t1 = tiempos[idx[-1]]

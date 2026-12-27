@@ -1752,6 +1752,23 @@ def prueba_crepe_repetible():
     assert ruidos[0] == ruidos[1]
 
 
+def prueba_nota_en_silencio():
+    """An attack heard in the faint noise of a silent intro gives no note, though the next note is already starting in its
+    last frames; if something does sound later on, the note starts there. Real notes stay as they were, also with their
+    start taken back before the attack or fading out into silence."""
+    import numpy as np
+    t = np.arange(0, 3, 0.0116)
+
+    def inicio(suena, ataque):
+        return c.empieza_a_sonar(np.where(suena, -25.0, -76.0), t, ataque, -62.0)
+    assert inicio(t > 2.9, 0.05) is None
+    assert inicio(t < 0, 0.05) is None
+    assert abs(inicio(t > 2.0, 0.05) - 2.0) < 0.02
+    assert inicio(t < 0.8, 0.0) == 0.0
+    assert inicio((t > 1.0) & (t < 2.0), 1.0) == 1.0
+    assert inicio(t > 0.1, 0.0) == 0.0
+
+
 def prueba_cdlc_pack_compila():
     """cdlc-pack compiles the fixture song (bass, Alt. Bass and the G0 test guitar) into a .psarc without Wwise (the audio
     is given as .wem already), with no ERROR line."""
