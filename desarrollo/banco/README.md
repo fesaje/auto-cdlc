@@ -382,7 +382,11 @@ more) and 0.695 in validation (46 songs, 8); energy 0.530 and 0.501, no better t
 
 **L2, more time before the first note (26-12-2026).** Gate: the same notes and the same timing as without the option,
 the added silence aside. **Passes** on R.E.M. (the only development song that starts before second 8): its first note
-goes from 2.900 to 10.000 s, F 1.000, same strings, frets and techniques, times within 1.0 ms and bars within 0.0 ms.
+goes from 2.900 to 10.000 s, F 1.000, same strings, frets and techniques, times within 1.0 ms and bars within 0.0 ms. **Correction (27-12-2026):** that first note
+was a false one, in the silence the recording starts with (fixed since), so R.E.M. didn't need the option. Checked again
+on a song whose bass does start at once (354 notes, first one from 3.058 to 10.001 s, same strings and frets, times
+within 1.0 ms, beats and audio within 0.0 ms) and tried in the game: on by default since then. The scores don't change
+with it: every time is compared with the lead-in silence taken off.
 
 **J7 and L3, processing again from the kept stems (26 and 27-12-2026).** Gate, written before the data: the same notes
 as separating again (L3: F >= 0.99 on at least 5 development songs). **Measured: doesn't pass, not in the program.** F
@@ -842,7 +846,11 @@ se anota. JSON `l4` en `datos/results/l4.json`. Todo escrito encima de `L4_AUC` 
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo
 8): su primera nota pasa de 2,900 a 10,000 s, F 1,000, mismas cuerdas, trastes y técnicas, tiempos a 1,0 ms como mucho y
-compases a 0,0 ms.
+compases a 0,0 ms. **Corrección (27-12-2026):** esa primera nota era falsa, en el silencio con que empieza la grabación
+(ya corregido), así que R.E.M. no necesitaba la opción. Comprobada otra vez en una canción en la que el bajo sí entra al
+momento (354 notas, la primera de 3,058 a 10,001 s, mismas cuerdas y trastes, tiempos a 1,0 ms como mucho, pulsos y
+audio a 0,0 ms) y probada en el juego: encendida por defecto desde entonces. La puntuación no cambia con ella: todos los
+tiempos se comparan quitando el silencio inicial.
 
 **J7 y L3, volver a procesar con los stems guardados (26 y 27-12-2026).** Puerta, escrita antes de los datos: las mismas
 notas que separando de nuevo (L3: F >= 0,99 en al menos 5 canciones de desarrollo). **Medido: no pasa, no está en el

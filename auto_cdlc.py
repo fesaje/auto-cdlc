@@ -455,10 +455,10 @@ PUA_FORZADA = None         # None = detectar; True/False = fijado para el disco 
 PUA_MARGEN_DB = 1.0       # a menos de 1 dB del umbral se avisa de que conviene comprobarlo de oído
 SPM = 16                   # semicorcheas por compás (4/4)
 MARGEN_INICIAL = 0.5       # s de silencio antes del compás COUNT
-# Roadmap L2 (26-12-2026), off by default: with long_lead_in = yes, a song whose first bass note would come before
+# Roadmap L2 (26-12-2026), on since 27-12-2026 (tried in the game): with long_lead_in = yes, a song whose first bass note would come before
 # ENTRADA_MIN_S gets more silence in front, so that it comes at ENTRADA_S or just after (in whole milliseconds: every
 # time of the song moves by exactly the same). Only when a song is processed. config.txt: long_lead_in
-ENTRADA_LARGA = False
+ENTRADA_LARGA = True
 ENTRADA_MIN_S, ENTRADA_S = 8.0, 10.0
 BPM_MIN, BPM_MAX = 60, 180
 
@@ -9115,7 +9115,7 @@ def main():
     global MARCA_FIABILIDAD
     MARCA_FIABILIDAD = conf.get("reliability_mark", "no").strip().lower() not in no
     global ENTRADA_LARGA
-    ENTRADA_LARGA = conf.get("long_lead_in", "no").strip().lower() not in no
+    ENTRADA_LARGA = conf.get("long_lead_in", "yes").strip().lower() not in no
     global DIGITACION
     DIGITACION = conf.get("fingering", "auto").strip().lower()
     if DIGITACION not in ("classic", "hand"):

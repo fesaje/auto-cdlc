@@ -8,9 +8,9 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 files: code, configuration, README and installers.
 
 - **Unreleased** (roadmap K0, K1, G2, J4, J7, L2, L3 and L4, 23 to 27-12-2026).
-  - New option `long_lead_in` (`config.txt`, Settings and `--long-lead-in`; `no` by default): if the first bass note
+  - New option `long_lead_in` (`config.txt`, Settings and `--long-lead-in`; `yes` by default): if the first bass note
     comes before second 8, silence is added so that it comes at second 10. The notes stay in time with the music. Only for
-    songs processed from then on.
+    songs processed from then on. With `no` they start as soon as before.
   - MuScriptor guitar: new option `guitar_join_anchors` (`config.txt` and Settings; experimental, `yes` by default). With
     `yes` the hand stays where it is while the frets played fit under four frets, instead of moving with almost every
     chord. On the bench there are 62 % fewer hand moves (52 % on the validation songs) with the same notes, chords and

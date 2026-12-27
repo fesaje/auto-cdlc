@@ -17,6 +17,7 @@ import io
 import json
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -1673,14 +1674,16 @@ def prueba_banco_run_canciones():
 
 
 def prueba_l2_entrada_larga():
-    """L2 (long_lead_in): off, nothing is added; on, a first note before second 8 goes to second 10 (never earlier) and
+    """L2 (long_lead_in, on in the program): off, nothing is added; on, a first note before second 8 goes to second 10 (never earlier) and
     one at 8 or later stays. With that silence every time of the XMLs, the lyrics and the report's bars move by exactly the
     same, and nothing else changes; 'same' in the bench reads both songs as the same one."""
     import argparse
     import numpy as np
-    assert not c.ENTRADA_LARGA and c.silencio_extra(2.0) == 0
+    assert c.ENTRADA_LARGA is True
     d1, d2 = cancion_de_prueba(), cancion_de_prueba()
     try:
+        c.ENTRADA_LARGA = False
+        assert c.silencio_extra(2.0) == 0
         c.ENTRADA_LARGA = True
         for t in (0.0, 2.0, 2.2224, 7.9999, 3.14159):
             x = c.silencio_extra(t)
@@ -1722,7 +1725,7 @@ def prueba_l2_entrada_larga():
         t = texto.getvalue()
         assert "techniques identical" in t and "F 1.000" in t and "not the same number" not in t, t
     finally:
-        c.ENTRADA_LARGA = False
+        c.ENTRADA_LARGA = True
         for d in (d1, d2):
             shutil.rmtree(d.parent, ignore_errors=True)
 
@@ -1754,6 +1757,20 @@ def prueba_crepe_repetible():
             np.random.seed(s)
             assert despues == np.random.rand()
     assert ruidos[0] == ruidos[1]
+
+
+def prueba_plantillas_de_configuracion():
+    """Every line of the config.txt templates is empty, a comment or 'key = value', both languages have the same keys, and
+    the options that are on in the program are on there."""
+    claves = []
+    for i in ("en", "es"):
+        lineas = (Path(c.__file__).parent / "templates" / f"config.{i}.txt").read_text(encoding="utf-8-sig").splitlines()
+        utiles = [l for l in lineas if l.strip() and not l.lstrip().startswith("#")]
+        assert all(re.match(r"[a-z_0-9]+ *=", l) for l in utiles), [l for l in utiles if "=" not in l]
+        conf = {l.split("=")[0].strip(): l.split("=", 1)[1].strip() for l in utiles}
+        assert conf["guitar_join_anchors"] == conf["long_lead_in"] == "yes"
+        claves.append(sorted(conf))
+    assert claves[0] == claves[1]
 
 
 def prueba_nota_en_silencio():

@@ -8,9 +8,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
 - **Sin publicar** (roadmap K0, K1, G2, J4, J7, L2, L3 y L4, 23 a 27-12-2026).
-  - Opción nueva `long_lead_in` (`config.txt`, Ajustes y `--long-lead-in`; `no` por defecto): si la primera nota del bajo
+  - Opción nueva `long_lead_in` (`config.txt`, Ajustes y `--long-lead-in`; `yes` por defecto): si la primera nota del bajo
     cae antes del segundo 8, se añade silencio para que caiga en el 10. Las notas siguen a tiempo con la música. Solo en
-    las canciones que se procesen desde entonces.
+    las canciones que se procesen desde entonces. Con `no` empiezan tan pronto como antes.
   - Guitarra de MuScriptor: opción nueva `guitar_join_anchors` (`config.txt` y Ajustes; experimental, `yes` por defecto).
     Con `yes` la mano se queda donde está mientras los trastes que se tocan caben en cuatro, en lugar de moverse casi con
     cada acorde. En el banco hay un 62 % menos de cambios de mano (52 % en las canciones de validación) con las mismas

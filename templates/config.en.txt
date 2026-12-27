@@ -180,13 +180,13 @@ bass_notes = auto
 # MuScriptor guitar: fewer hand moves (experimental, roadmap J4). yes = the hand stays where it is while the frets
 # played fit under four frets, instead of moving with almost every chord: on the bench half the moves or fewer, with
 # exactly the same notes and chords. Songs that already have that guitar take it when they are regenerated. no = as
-before.
+# before.
 guitar_join_anchors = yes
 
 # More time before the first note (roadmap L2). yes = if the first bass note comes before second 8, silence is added so
 # that it comes at second 10. The notes stay in time with the music. Only for songs processed from now on (to change one
-# you already have, process it again).
-long_lead_in = no
+# you already have, process it again). no = the song starts as soon as before.
+long_lead_in = yes
 
 # Tag in the game's title the songs whose tab may be unreliable (the same reliability as in the report and
 # in auto-cdlc.bat): "Title [?]" medium, "Title [??]" low; high reliability gets no tag. The songs keep
