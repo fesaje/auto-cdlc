@@ -1708,7 +1708,7 @@ def prueba_j7_stems_guardados():
         b.subprocess.run, b.cmd_evaluate = falso, lambda a: None
         a = dict(set="dev", separation=None, fingering=None, crepe_octave=None, quantize=None, techniques=None, sections=None,
                  dd=None, mutes=None, durations=None, onset_detector="mixed", resume=False, no_stems=False,
-                 show_validation=False, label="new", stems_from="old", songs="tune")
+                 show_validation=False, label="new", long_lead_in=None, stems_from="old", songs="tune")
         with contextlib.redirect_stdout(io.StringIO()):
             b.cmd_run(argparse.Namespace(**a))
             b.cmd_run(argparse.Namespace(**{**a, "stems_from": None, "songs": None, "label": "plain"}))
