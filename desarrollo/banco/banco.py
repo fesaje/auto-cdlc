@@ -4168,15 +4168,16 @@ MUSC_JUNTAS_S = 0.04
 PUERTA_G4_2 = {"score": 10.0, "mono_f": 0.30, "compat_baja": 0.01}
 
 
-def notas_muscriptor(audio, cache, modelo):
+def notas_muscriptor(audio, cache, modelo, instrumentos=None):
     """MuScriptor's notes of an audio file [(start, end, MIDI pitch, instrument)], run once with uvx (its own pinned
-    environment) and kept as its JSON event stream (cache)."""
+    environment) and kept as its JSON event stream (cache). instrumentos: the only ones it may write (M4)."""
     if not cache.exists():
         import subprocess
         cache.parent.mkdir(parents=True, exist_ok=True)
         tmp = cache.with_suffix(".part.json")
         orden = ["uvx", "--from", f"muscriptor=={MUSC_VERSION}", "muscriptor", "transcribe", str(audio),
                  "--model", modelo, "--device", "cpu", "--format", "json", "--output", str(tmp)]
+        orden += ["--instruments", ",".join(instrumentos)] if instrumentos else []
         r = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode != 0 or not tmp.exists():
             txt = (r.stderr or "") + (r.stdout or "")
@@ -4241,6 +4242,9 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "l4":
         a.label = a.label or "l4"
         return cmd_muscriptor_l4(a)
+    if getattr(a, "stage", None) == "m4":
+        a.label = a.label or "m4"
+        return cmd_muscriptor_m4(a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
         return cmd_muscriptor_j5b(a)
@@ -7155,6 +7159,119 @@ def guardar_m(a, clave, out):
     print(f"-> {salida}")
 
 
+def cache_m4(variante, modelo, nombre):
+    """Where a song's MuScriptor notes of an M4 variant are kept (new folders: the plain caches stay as they are)."""
+    return DATOS / "guitar" / f"muscriptor-{modelo}-m4{variante.lower()}" / nombre / f"{M4_VARIANTES[variante][0]}.json"
+
+
+def elegir_m4(ahora, variantes):
+    """(the variant with the higher mean score, a tie: A; does it win M4_PILOTO points?) from the score now and {A, B}."""
+    mejor = max(sorted(variantes), key=lambda v: (variantes[v], v == "A"))
+    return mejor, variantes[mejor] - ahora >= M4_PILOTO - 1e-9
+
+
+def pasa_m4(ahora, nueva):
+    return (nueva["score"] - ahora["score"] >= M4_PUERTA["score"] - 1e-9
+            and nueva["ch_f"] - ahora["ch_f"] >= -M4_PUERTA["ch_f_baja"] - 1e-9)
+
+
+def cmd_muscriptor_m4(a):
+    """M4: MuScriptor told which instruments there are (A), or given only the guitar stem (B). --songs pilot: the six pilot
+    songs with both; --songs all: every song of the set with the pilot's variant. What is missing is run (heavy)."""
+    import tempfile
+    c = auto_cdlc()
+    base, faltan = canciones_m(a)
+    fichero = lambda parte: DATOS / "results" / f"{a.label}-{parte}.json"
+    if a.songs == "pilot":
+        base = [x for x in base if x["song"] in M4_CANCIONES]
+        if len(base) != len(M4_CANCIONES):
+            raise SystemExit(f"The pilot needs its {len(M4_CANCIONES)} songs; found: {[x['song'] for x in base]}")
+        letras = list(M4_VARIANTES)
+    else:
+        try:
+            piloto = json.loads(fichero("pilot").read_text(encoding="utf-8"))["m4"]
+        except (OSError, KeyError, ValueError):
+            raise SystemExit("No pilot result yet: run it with --songs pilot first.")
+        if not piloto["goes_on"]:
+            raise SystemExit("The pilot didn't win: M4 stops there.")
+        letras = [piloto["best"]]
+    pendientes = [(x, v) for x in base for v in letras if not cache_m4(v, a.model, x["name"]).exists()]
+    minutos = sum(x["beats"][-1] for x, _ in pendientes) / 60
+    print(f"M4, {a.songs}: {len(base)} songs, variants {letras}; {len(pendientes)} transcriptions missing, {minutos:.0f} minutes "
+          f"of music, about {minutos * 200 / 3600:.1f} h (at 200 s a minute)", flush=True)
+    if a.plan:
+        return
+    fallos = 0
+    for x, v in pendientes:
+        fuente, instrumentos = M4_VARIANTES[v]
+        t0 = time.time()
+        try:
+            audio = dir_audio() / f"{x['name']}.ogg"
+            wav = audio if fuente == "mix" else stem_guitarra(c, audio, DATOS / "stems", fuente)
+            n = len(notas_muscriptor(wav, cache_m4(v, a.model, x["name"]), a.model, instrumentos))
+            print(f"  {time.strftime('%H:%M')} {x['song']}: {v} {time.time() - t0:.0f} s, {n} notes", flush=True)
+        except Exception as ex:
+            fallos += 1
+            print(f"  {time.strftime('%H:%M')} {x['song']}: {v} FAILED: {type(ex).__name__}: {ex}", flush=True)
+    if fallos:
+        raise SystemExit(f"{fallos} transcriptions failed: nothing is decided. The same command goes on where it stopped.")
+    filas = {"now": [], **{v: [] for v in letras}}
+    with tempfile.TemporaryDirectory(prefix="banco-m4-") as tmp:
+        for x in base:
+            for v in filas:
+                y = x if v == "now" else {**x, "notes": notas_muscriptor(None, cache_m4(v, a.model, x["name"]), a.model)}
+                filas[v].append(guitarra_del_programa(c, y, Path(tmp) / f"{v}.xml")[0])
+    puerta = {f["song"] for f in filas["now"] if f["chord_beats"] and f["chord_beats"] >= 0.2 * f["beats"]}
+    tot = {v: total_m(fs, puerta) for v, fs in filas.items()}
+    print("\n" + "-" * 100 + f"\nM4, written before the data (see M4_VARIANTES): {a.songs}, {len(base)} songs, {len(puerta)} gate "
+          f"songs, {faltan} left out")
+    if CONJUNTO == "dev" or VER_VALIDACION:
+        print(f"{'song':44} " + " ".join(f"{v:>6}" for v in filas))
+        for k, x in enumerate(base):
+            print(f"{x['song'][:44]:44} " + " ".join(f"{filas[v][k]['score']:6.1f}" for v in filas))
+    for v, t in tot.items():
+        print(f"  {v:4} score {t['score']:6.2f} ({t['score'] - tot['now']['score']:+.2f})  ch_f {t['ch_f']:.4f} "
+              f"({t['ch_f'] - tot['now']['ch_f']:+.4f})")
+    out = {"songs_n": len(base), "skipped": faltan, "totals": tot, "songs": filas}
+    if a.songs == "pilot":
+        mejor, gana = elegir_m4(tot["now"]["score"], {v: tot[v]["score"] for v in letras})
+        out.update(best=mejor, goes_on=gana)
+        print(f"  Pilot: best {mejor}; it has to win {M4_PILOTO} point or more -> "
+              + ("GOES ON with the other songs (--songs all)" if gana else "DOES NOT win: M4 stops here"))
+    else:
+        v = letras[0]
+        out.update(variant=v, passes=pasa_m4(tot["now"], tot[v]))
+        print(f"  Gate: score +{M4_PUERTA['score']} or more, ch_f down {M4_PUERTA['ch_f_baja']} at most -> "
+              + ("PASSES (not turned on: validation has to confirm it)" if out["passes"] else "DOES NOT PASS"))
+        if v == "A":
+            out["bass"] = bajo_m4(c, base, a)
+    a.label = f"{a.label}-{a.songs}"
+    guardar_m(a, "m4", out)
+
+
+def bajo_m4(c, base, a):
+    """Data: the bass score of MuScriptor's bass on our grid (J5b's V4) with the plain caches and with variant A's."""
+    import tempfile
+    notas = {"now": [], "A": []}
+    for x in base:
+        if not x["ref"].get("notes") or not (x["folder"] / "analisis.json").exists():
+            continue
+        an = json.loads((x["folder"] / "analisis.json").read_text(encoding="utf-8"))
+        _, _, diag = carpeta_cancion(x["folder"])
+        rejilla, cents = np.array(an["completo"], float) - x["pad"], float(an.get("cents") or 0)
+        for v in notas:
+            crudas = x["notes"] if v == "now" else notas_muscriptor(None, cache_m4("A", a.model, x["name"]), a.model)
+            q, _ = c.bajo_en_slots(c.bajo_de_muscriptor(crudas), rejilla, cents)
+            if len(q) < J5B_MIN_NOTAS:
+                q = [[int(n[0]), int(n[1]), int(n[2])] for n in an["tab"]]
+            with tempfile.TemporaryDirectory(prefix="banco-m4-", ignore_cleanup_errors=True) as tmp:
+                xml, _, _ = reescribir_bajo(c, x["folder"], Path(tmp) / x["folder"].name, q)
+                notas[v].append(medir_xml_bajo(x["ref"], xml, x["pad"], diag)["score"])
+    out = {v: round(float(np.mean(s)), 2) for v, s in notas.items()}
+    print(f"  Data, MuScriptor's bass (V4), mean bass score of {len(notas['now'])} songs: {out['now']} -> {out['A']}")
+    return out
+
+
 def cmd_chords(a):
     """The chord baseline before G1 (no new transcription code): madmom's chord recognizer on the mix and on Demucs'
     'other' stem of each bench song, placed on the beat grid of a bench run (its bass XML: the beats auto-cdlc found),
@@ -7728,7 +7845,7 @@ def main():
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, j4, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m4"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). j4: "
@@ -7741,6 +7858,8 @@ def main():
                    "the g6s guitar stem tell MuScriptor's right guitar notes from its wrong ones? (label l4)")
     s.add_argument("--plan", action="store_true", help="with --stage k1: only say what is missing and about how long it "
                    "would take; nothing is downloaded or separated")
+    s.add_argument("--songs", choices=["pilot", "all"], default="pilot", help="with --stage m4 (MuScriptor told the "
+                   "instruments, or given the guitar stem): the pilot's six songs, or all with the pilot's variant")
     s.add_argument("--tables", action="store_true", help="with --stage 2c or i8: also the per-song tables of MuScriptor "
                    "and madmom as they are")
     s = sub.add_parser("basicpitch", help="B5 (phase B1): rule 5's diagnostic of Basic Pitch on the bass stems a run kept: "
