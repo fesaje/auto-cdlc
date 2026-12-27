@@ -4932,10 +4932,12 @@ def poner_guitarra(proyecto_path, quitar=False, modo="test"):
             cuenta = escribir_xml_guitarra_prueba(carpeta / bajo["XML"], xml_g)
         if modo in ("chords", "muscriptor") or (carpeta / SUFIJO_ACORDES).exists():
             _anotar_modo_guitarra(carpeta, modo)
+        import xml.etree.ElementTree as ET
+        tun = ET.parse(xml_g).getroot().find("tuning")       # the XML's own: M3 may lower its 6th string
         s = zlib.crc32((pr["DLCKey"] + "guitarra").encode())
         _, pid = _ids(pr["DLCKey"] + "guitarra")
         guitarra = {**bajo, "XML": xml_g.name, "Name": 1, "RouteMask": 2, "Priority": 0, "BassPicked": False,
-                    "Tuning": afinacion_guitarra(bajo["Tuning"]), "BaseTone": TONO_GUITARRA["Key"], "Tones": [],
+                    "Tuning": [int(tun.get(f"string{i}", 0)) for i in range(6)], "BaseTone": TONO_GUITARRA["Key"], "Tones": [],
                     "MasterID": int(s % 2_000_000_000) + 1, "PersistentID": pid}
         # after the bass arrangements, before the lyrics
         i = max(k for k, a in enumerate(pr["Arrangements"]) if a["Case"] == "Instrumental") + 1
@@ -5453,13 +5455,39 @@ def coste_forma(forma):
     return 0.08 * base + {"abierta": 0.0, "quinta6": 0.1, "quinta5": 0.1}.get(nombre, 0.4)
 
 
-def elegir_formas(tramos, offsets):
+def desacuerdo_forma(forma, golpes, abiertas):
+    """M1: how far a shape is from the notes heard in a run of strums (golpes: the MIDI pitches of each one): (heard notes it
+    lacks + notes it adds that were not heard) / heard notes."""
+    suena = {abiertas[s] + f for s, f in enumerate(forma[0]) if f >= 0}
+    return sum(len(suena ^ set(g)) for g in golpes) / max(sum(len(set(g)) for g in golpes), 1)
+
+
+def formas_oidas(raiz, tipo, offsets, golpes):
+    """M1: formas_posibles a hand can hold, and the run's own notes (the pitches most of its strums have) as they fall under
+    the fingers (digitar_acorde), as one more shape ("otro")."""
+    from collections import Counter
+    formas = [f for f in formas_posibles(raiz, tipo, offsets) if dedos_posibles(f[0], f[1]) is not None]
+    propias = Counter(tuple(sorted(set(g))) for g in golpes).most_common(1)[0][0]
+    trastes = digitar_acorde(propias, [b + o for b, o in zip(GUITARRA_ABIERTAS, offsets)])
+    if trastes is not None and not any(list(f[0]) == trastes for f in formas):
+        formas.append((trastes, dedos_posibles(trastes), "otro", min((f for f in trastes if f > 0), default=0)))
+    return formas
+
+
+def elegir_formas(tramos, offsets, oidas=None, peso=1.0):
     """One shape for each run of the same chord [(root, kind)], with a Viterbi over the runs: the shape's own cost
-    (higher frets and barres cost more, open shapes nothing) and moving the hand between runs (0.15 per fret)."""
-    cands = [formas_posibles(r, q, offsets) or [None] for r, q in tramos]
+    (higher frets and barres cost more, open shapes nothing) and moving the hand between runs (0.15 per fret). With oidas
+    (M1: the pitches of every strum of each run), also peso times its disagreement with what was heard."""
     if not tramos:
         return []
-    costes = [[0.0 if f is None else coste_forma(f) for f in cands[0]]]
+    if oidas is None:
+        cands = [formas_posibles(r, q, offsets) or [None] for r, q in tramos]
+        propio = lambda k, f: 0.0 if f is None else coste_forma(f)
+    else:
+        abiertas = [b + o for b, o in zip(GUITARRA_ABIERTAS, offsets)]
+        cands = [formas_oidas(r, q, offsets, g) or [None] for (r, q), g in zip(tramos, oidas)]
+        propio = lambda k, f: 0.0 if f is None else coste_forma(f) + peso * desacuerdo_forma(f, oidas[k], abiertas)
+    costes = [[propio(0, f) for f in cands[0]]]
     atras = [[None] * len(cands[0])]
     for k in range(1, len(tramos)):
         fila, at = [], []
@@ -5469,7 +5497,7 @@ def elegir_formas(tramos, offsets):
                 base - (0 if cands[k - 1][j] is None else cands[k - 1][j][3])))
             prev = cands[k - 1][mejor]
             fila.append(costes[-1][mejor] + 0.15 * abs(base - (0 if prev is None else prev[3]))
-                        + (0.0 if f is None else coste_forma(f)))
+                        + propio(k, f))
             at.append(mejor)
         costes.append(fila)
         atras.append(at)
@@ -5704,7 +5732,13 @@ MUSC_SUENA_S = 2.0               # an event with no sustain rings until the next
 #                  is not written: the hand stays (juntar_anclas). Notes, chords and fingers don't change. Measured the
 #                  same day: 62 % fewer anchors per minute (52 % in validation), same score and ch_f; it passes, and the
 #                  user saw fewer moves in the game. config.txt: guitar_join_anchors
-MUSC_TOCABLE = {"dobles_a_nota": True, "unir_s": 0.25, "juntar_anclas": True}
+# Guitar roadmap of 27-12-2026 (measured with 'muscriptor --stage m1' and 'm3'; the criteria, above M0_PARTIDA in banco.py):
+#   acordes_oidos  the weight of the notes heard when a chord's shape is chosen (elegir_formas; 0: by its name only, as until
+#                  then), with the run's own notes as one more shape
+#   sexta_bajada   the 6th string alone goes down two semitones when the guitar goes under it (bajar_sexta)
+MUSC_PESO_OIDO = 1.0
+MUSC_SEXTA = {"notas": 5, "parte": 0.01}
+MUSC_TOCABLE = {"dobles_a_nota": True, "unir_s": 0.25, "juntar_anclas": True, "acordes_oidos": 0.0, "sexta_bajada": False}
 SUFIJO_MUSCRIPTOR = "muscriptor.json"
 MUSC_LICENCIA = f"https://huggingface.co/MuScriptor/muscriptor-{MUSC_MODELO}"
 INTERACTIVO = False              # main: True with a terminal and questions on (never from the interface)
@@ -6152,6 +6186,17 @@ def juntar_anclas(anclas, pisadas):
     return [(t, f) for t, f, _, _ in out]
 
 
+def bajar_sexta(notas, offsets):
+    """M3: the six tuning offsets, with the 6th string alone two semitones down when MUSC_SEXTA's number and share of
+    MuScriptor's guitar notes are one or two semitones under it open."""
+    alturas = [n[2] for n in notas if "guitar" in n[3].lower() and "bass" not in n[3].lower()]
+    sexta = GUITARRA_ABIERTAS[0] + offsets[0]
+    bajas = sum(sexta - 2 <= p < sexta for p in alturas)
+    if bajas < MUSC_SEXTA["notas"] or bajas < MUSC_SEXTA["parte"] * len(alturas):
+        return list(offsets)
+    return [offsets[0] - 2] + list(offsets[1:])
+
+
 def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin, tocable=None):
     """Chord templates, chords, single notes, hand shapes and anchors (rellenar_xml_guitarra's lists) from MuScriptor's
     events between t_ini and t_fin (see above), and the counts. tocable: MUSC_TOCABLE's switches (the bench turns them
@@ -6213,7 +6258,9 @@ def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin, tocable=None):
             else:
                 juntos.append([c, ks])
         tramos = juntos
-    elegidas = elegir_formas([c if c[1] in ("maj", "min", "5") else (c[0], "other") for c, _ in tramos], offsets)
+    peso = tocable.get("acordes_oidos")
+    elegidas = elegir_formas([c if c[1] in ("maj", "min", "5") else (c[0], "other") for c, _ in tramos], offsets,
+                             [[ev[k][1] for k in ks] for _, ks in tramos] if peso else None, peso or 0.0)
     plantillas, ids = [], {}
     acordes, formas, anclas, notas_sueltas = [], [], [], []
     cuenta = {"tramos": len(tramos), "sin_forma": 0, "abiertas": 0, "cejillas": 0, "quintas": 0, "otros": 0,
@@ -6291,6 +6338,10 @@ def escribir_xml_guitarra_muscriptor(xml_bajo, ruta, carpeta, nombre, notas=None
     arbol, raiz, compases_t, dentro, offsets = base_xml_guitarra(xml_bajo)
     if notas is None:
         notas = notas_muscriptor_cancion(carpeta / f"{nombre}.ogg", carpeta / SUFIJO_MUSCRIPTOR)
+    if (MUSC_TOCABLE if tocable is None else tocable).get("sexta_bajada"):
+        offsets = bajar_sexta(notas, offsets)
+        raiz.find("tuning").set("string0", str(offsets[0]))
+        raiz.find("arrangementProperties").set("standardTuning", str(int(not any(offsets))))
     t_ini = dentro[0][0] if dentro else 0.0
     t_fin = dentro[-1][0] if dentro else float(raiz.findtext("songLength"))
     plantillas, acordes, notas_xml, formas, anclas, cuenta = eventos_guitarra_muscriptor(

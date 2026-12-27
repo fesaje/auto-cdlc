@@ -1773,6 +1773,63 @@ def prueba_m5_palm_mute():
         assert v["confirmed"] == {"decay": True, "brightness": True} and "Hidden" not in texto + json.dumps(v), texto
 
 
+def prueba_m1_acordes_oidos():
+    """M1 (off in the program): the shape by the notes heard. By hand, then the stage end to end; madmom's guitar the same."""
+    assert not c.MUSC_TOCABLE["acordes_oidos"]
+    E, ab = [0] * 6, list(c.GUITARRA_ABIERTAS)
+    A, Mi = (9, "maj"), (4, "maj")
+    abierta, cejilla = [-1, 0, 2, 2, 2, 0], [-1, 7, 9, 9, 9, 7]
+    suena = lambda tr: [x + f for x, f in zip(ab, tr) if f >= 0]
+    assert c.elegir_formas([A], E)[0][0] == abierta                                    # by its name: always the open one
+    assert c.elegir_formas([Mi], E)[0][0] == [0, 2, 2, 1, 0, 0]
+    assert c.elegir_formas([Mi], E, [[suena(cejilla)] * 3], 1.0)[0][0] == cejilla      # by what was heard: the barre
+    # why it didn't raise the position: an A barre at the 5th fret and the open A differ in one note of six, less than
+    # what the higher frets cost, so the open one still wins
+    assert c.elegir_formas([A], E, [[suena([5, 7, 7, 6, 5, 5])]], 1.0)[0][0] == abierta
+    assert c.elegir_formas([A], E, [[suena(abierta)] * 3], 1.0)[0][0] == abierta
+    assert c.desacuerdo_forma((abierta,), [suena(abierta)], ab) == 0.0
+    assert c.desacuerdo_forma((abierta,), [suena(abierta)[1:] + [70]], ab) == 0.4      # lacks 1, adds 1, of 5 heard
+    propia = c.elegir_formas([(9, "min")], E, [[[57, 60, 64]]], 1.0)[0]                # three notes heard: three written
+    assert sorted(suena(propia[0])) == [57, 60, 64] and propia[2] == "otro", propia
+    assert c.elegir_formas([], E, [], 1.0) == [] == c.elegir_formas([], E)
+    with banco_temporal() as datos:
+        banco_guitarra_m(datos, notas_de=lambda beats: [(x, 0.2, p) for x in beats[:-2] for p in suena(cejilla)])
+        ok = {"m0": {"position": 0.72}, "score": 50.0, "ch_f": 0.5, "jumps_min": 3.0, "bad_barres": 0}
+        assert all(b.pasa_m1({**ok, "m0": {"position": 0.63}}, ok, "dev").values())
+        for k, v in (("score", 49.4), ("ch_f", 0.48), ("jumps_min", 3.4), ("bad_barres", 1), ("m0", {"position": 0.71})):
+            assert not all(b.pasa_m1(ok, {**ok, k: v}, "dev").values()), k
+        assert not b.pasa_m1({**ok, "m0": {"position": 0.68}}, ok, "validation")["position"]
+        texto, d = etapa_m(datos, "m1", "dev")
+        assert set(d["variants"]) == {"name only", "as heard"} and d["gate"]["barres"], texto
+        texto, v = etapa_m(datos, "m1", "validation")
+        assert "Hidden" not in texto + json.dumps(v), texto
+
+
+def prueba_m3_sexta_bajada():
+    """M3 (off in the program): the 6th string alone down two semitones; the project's tuning goes with the XML's."""
+    assert c.MUSC_TOCABLE["sexta_bajada"] is False
+    G, E = "clean_electric_guitar", [0] * 6
+    n = lambda k, p, i=G: [(0.0, 0.1, p, i)] * k
+    assert c.bajar_sexta(n(5, 38) + n(495, 50), E) == [-2, 0, 0, 0, 0, 0]
+    assert c.bajar_sexta(n(5, 38) + n(496, 50), E) == E and c.bajar_sexta(n(4, 38), E) == E      # under 1 %; under 5
+    assert c.bajar_sexta(n(50, 37) + n(50, 40), E) == E                                          # three under: not that
+    assert c.bajar_sexta(n(50, 38, "electric_bass") + n(50, 45), E) == E
+    assert c.bajar_sexta(n(9, 37), [-1] * 6) == [-3, -1, -1, -1, -1, -1]
+
+    def caida(raiz):
+        raiz.find("tuning").set("string0", "-2")
+    with banco_temporal() as datos:
+        banco_guitarra_m(datos, caida, lambda beats: [(x, 0.2, p) for x in beats[:-2] for p in (38, 45, 50)])
+        texto, d = etapa_m(datos, "m3", "dev")
+        assert (d["fixed"], d["spoiled"], d["changed"]) == (1, 0, 1) and d["passes"], texto
+        texto, v = etapa_m(datos, "m3", "validation")
+        assert v["confirmed"] is True and "Hidden" not in texto + json.dumps(v), texto
+    with banco_temporal() as datos:                           # a tuning that was right, spoiled
+        banco_guitarra_m(datos, None, lambda beats: [(x, 0.2, p) for x in beats[:-2] for p in (38, 45, 50)])
+        texto, d = etapa_m(datos, "m3", "dev")
+        assert d["spoiled"] == 1 and not d["passes"], texto
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""

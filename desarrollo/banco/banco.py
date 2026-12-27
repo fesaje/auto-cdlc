@@ -4241,9 +4241,9 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "l4":
         a.label = a.label or "l4"
         return cmd_muscriptor_l4(a)
-    if getattr(a, "stage", None) in ("m0", "m2", "m5"):
+    if getattr(a, "stage", None) in ("m0", "m1", "m2", "m3", "m5"):
         a.label = a.label or a.stage
-        return {"m0": cmd_muscriptor_m0, "m2": cmd_muscriptor_m2, "m5": cmd_muscriptor_m5}[a.stage](a)
+        return {"m0": cmd_muscriptor_m0, "m1": cmd_muscriptor_m1, "m3": cmd_muscriptor_m3, "m2": cmd_muscriptor_m2, "m5": cmd_muscriptor_m5}[a.stage](a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
         return cmd_muscriptor_j5b(a)
@@ -7327,6 +7327,75 @@ def cmd_muscriptor_m0(a):
     guardar_m(a, "m0", out)
 
 
+def pasa_m1(antes, ahora, conjunto):
+    """M1's gate (M1_PUERTA): {condition: does it hold?}."""
+    pos, pos0 = ahora["m0"]["position"], antes["m0"]["position"]
+    return {"position": (pos >= M1_PUERTA["position"] - 1e-9) if conjunto == "dev"
+            else pos - pos0 >= M1_PUERTA["position_val"] - 1e-9,
+            "score": ahora["score"] - antes["score"] >= -M1_PUERTA["score_baja"] - 1e-9,
+            "ch_f": ahora["ch_f"] - antes["ch_f"] >= -M1_PUERTA["ch_f_baja"] - 1e-9,
+            "jumps": ahora["jumps_min"] <= antes["jumps_min"] * (1 + M1_PUERTA["saltos"]) + 1e-9,
+            "barres": ahora["bad_barres"] == 0}
+
+
+def cmd_muscriptor_m1(a):
+    """M1: chord shapes by the notes heard, against by their name only (see M1_PUERTA)."""
+    c = auto_cdlc()
+    base, faltan = canciones_m(a)
+    modos = {"name only": {**c.MUSC_TOCABLE, "acordes_oidos": 0.0}, "as heard": {**c.MUSC_TOCABLE, "acordes_oidos": c.MUSC_PESO_OIDO}}
+    filas = medir_modos_m(c, base, modos)
+    puerta = puerta_de(filas["name only"])
+    t = {v: resumen_modo_m(fs, puerta) for v, fs in filas.items()}
+    print("\n" + "-" * 100 + f"\nM1, written before the data ({len(base)} songs, {len(puerta)} gate songs, {faltan} left out)")
+    if CONJUNTO == "dev" or VER_VALIDACION:
+        print(f"{'song':44} {'position':>16} {'score':>15}")
+        for x, y in zip(filas["name only"], filas["as heard"]):
+            p, q = cifras_m0([x["m0"]])["position"] or 0, cifras_m0([y["m0"]])["position"] or 0
+            print(f"{x['song'][:44]:44} {p:>7.1%} ->{q:>6.1%} {x['row']['score']:>6.1f} ->{y['row']['score']:>6.1f}")
+    print(f"{'variant':10} {'position':>8} {'lost':>6} {'score':>6} {'ch_f':>7} {'jumps/min':>9} {'bad barres':>10}")
+    for v, x in t.items():
+        print(f"{v:10} {x['m0']['position']:>8.1%} {x['m0']['lost']:>6.1%} {x['score']:>6.2f} {x['ch_f']:>7.4f} {x['jumps_min']:>9.2f} "
+              f"{x['bad_barres']:>10}")
+    ok = pasa_m1(t["name only"], t["as heard"], CONJUNTO)
+    pasa = all(ok.values())
+    print("  Gate: " + ", ".join(f"{k} {'ok' if v else 'NO'}" for k, v in ok.items()) + " -> "
+          + ("PASSES" if pasa else "DOES NOT PASS"))
+    out = {"songs_n": len(base), "skipped": faltan, "variants": t, "gate": ok, "passes": pasa}
+    confirmar_m(a, "m1", pasa, out)
+    guardar_m(a, "m1", out)
+
+
+def cmd_muscriptor_m3(a):
+    """M3: the 6th string alone two semitones down when MuScriptor's guitar goes under it (see M3_NOTAS)."""
+    c = auto_cdlc()
+    base, faltan = canciones_m(a)
+    modos = {"as the bass": {**c.MUSC_TOCABLE, "sexta_bajada": False}, "6th lowered": {**c.MUSC_TOCABLE, "sexta_bajada": True}}
+    filas = medir_modos_m(c, base, modos)
+    puerta = puerta_de(filas["as the bass"])
+    t = {v: resumen_modo_m(fs, puerta) for v, fs in filas.items()}
+    bien = {v: [f["tuning"] == x["rg"][0]["afinacion"] for f, x in zip(fs, base)] for v, fs in filas.items()}
+    arregla = sum(y and not x for x, y in zip(*bien.values()))
+    estropea = sum(x and not y for x, y in zip(*bien.values()))
+    cambia = sum(x["tuning"] != y["tuning"] for x, y in zip(*filas.values()))
+    print("\n" + "-" * 100 + f"\nM3, written before the data ({len(base)} songs, {faltan} left out)")
+    if CONJUNTO == "dev" or VER_VALIDACION:
+        for x, y, z in zip(*filas.values(), base):
+            if x["tuning"] != y["tuning"] or x["tuning"] != z["rg"][0]["afinacion"]:
+                print(f"  {x['song'][:44]:44} {x['tuning']} -> {y['tuning']}, official {z['rg'][0]['afinacion']}; score "
+                      f"{x['row']['score']} -> {y['row']['score']}")
+    for v, x in t.items():
+        print(f"  {v:12} right tunings {sum(bien[v])} of {len(base)}, score {x['score']}, ch_f {x['ch_f']}, position "
+              f"{x['m0']['position']:.1%}, lost {x['m0']['lost']:.1%}")
+    d_sc = round(t["6th lowered"]["score"] - t["as the bass"]["score"], 2)
+    pasa = (arregla >= 1 or CONJUNTO != "dev") and estropea == 0 and d_sc >= 0
+    print(f"  Tunings changed {cambia}: put right {arregla}, spoiled {estropea}; score {d_sc:+.2f} -> "
+          + ("PASSES" if pasa else "DOES NOT PASS"))
+    out = {"songs_n": len(base), "skipped": faltan, "variants": t, "changed": cambia, "fixed": arregla, "spoiled": estropea,
+           "d_score": d_sc, "passes": bool(pasa)}
+    confirmar_m(a, "m3", pasa, out)
+    guardar_m(a, "m3", out)
+
+
 def auc_por_cancion(canciones, minimo, canciones_min, puerta):
     """[(positive values, negative values)] per song -> the mean AUC inside each song with enough of each class."""
     aucs = [auc_de(list(p), list(q)) for p, q in canciones if min(len(p), len(q)) >= minimo]
@@ -8003,7 +8072,7 @@ def main():
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, j4, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m1", "m2", "m3", "m5"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). j4: "
