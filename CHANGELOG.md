@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4 and M0 to M5, 23 to 27-12-2026).
+- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4 and M0 to M5, 23 to 28-12-2026).
   - New option `long_lead_in` (`config.txt`, Settings and `--long-lead-in`; `yes` by default): if the first bass note
     comes before second 8, silence is added so that it comes at second 10. The notes stay in time with the music. Only for
     songs processed from then on. With `no` they start as soon as before.
@@ -33,7 +33,8 @@ files: code, configuration, README and installers.
     measure the MuScriptor guitar as the program writes it: 63 % of the official notes it has are on the same string and
     fret (38 % on the validation songs), and 13 % of the right notes heard are lost when written (19 %). Tried with the gate
     written before the data, and none passes: choosing chord shapes by the notes heard, long notes by MuScriptor's lengths,
-    lowering the 6th string alone, and telling palm mutes by the sound of the guitar stem. Nothing changes in the program.
+    lowering the 6th string alone, and telling palm mutes by the sound of the guitar stem. Neither does telling MuScriptor
+    which instruments there are, or giving it only the guitar stem (six songs). Nothing changes in the program.
   - Bench (development only): `muscriptor --stage j4` (`muscriptor_j4.bat`, a couple of minutes, from the caches) measures
     that option, with the gate written before the data. It passes in development and in validation.
   - Documentation: the usage guide and the FAQ now say that the MuScriptor guitar works best on songs with a single

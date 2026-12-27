@@ -7089,6 +7089,8 @@ M3_PARTE = 0.01
 # mean score goes on (a tie: A), and only if it wins M4_PILOTO points or more; then the other 14 songs.
 #   Passes, on the 20: score up 3 or more and ch_f (gate songs) down 0.01 at most. As data, in A, the bass score of
 #   MuScriptor's bass (J5b's V4) before and after. If it passes it is NOT turned on: validation is for another night.
+# Measured on 27 and 28-12-2026, pilot: now 58.45, A 57.63 (-0.82), B 49.35 (-9.10). DOES NOT WIN, closed; the other 14
+# songs weren't run (code: branch m4-instrumentos).
 M4_GUITARRAS = ("acoustic_guitar", "clean_electric_guitar", "distorted_electric_guitar")
 M4_VARIANTES = {"A": ("mix", M4_GUITARRAS + ("electric_bass", "drums", "voice")), "B": ("g6s", M4_GUITARRAS)}
 M4_CANCIONES = ("Foo Fighters - Everlong", "Muse - Knights of Cydonia", "Nirvana - Heart Shaped Box",

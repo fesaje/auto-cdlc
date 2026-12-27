@@ -393,6 +393,9 @@ MuScriptor small, against every official guitar arrangement of the song. Criteri
 - **M2, long notes: doesn't separate, closed.** MuScriptor's length in beats: AUC 0.630 and 0.618, with a gate of 0.80.
 - **M3, lowered 6th string: not confirmed.** In development it puts Everlong right and spoils none (score +0.28); in
   validation it puts one right and spoils one (score +0.49), and the gate was none spoiled. Code in the same branch.
+- **M4, helping MuScriptor: the pilot doesn't win, closed.** Six development songs, with a gate of 1 point or more: 58.45
+  now; 57.63 with the mix and the list of instruments (A); 49.35 with the kept guitar stem (B). The other 14 songs
+  weren't run. Code (`--stage m4`) in the branch `m4-instrumentos`.
 - **M5, palm mute: not confirmed.** Brightness 0.779 in development and 0.852 in validation, with a gate of 0.80 in both;
   decay 0.476 and 0.540. Nothing is built.
 
@@ -873,6 +876,9 @@ desarrollo, 46 de validación):
 - **M2, notas largas: no separa, cerrada.** Duración de MuScriptor en tiempos: AUC 0,630 y 0,618, con la puerta en 0,80.
 - **M3, sexta cuerda bajada: no se confirma.** En desarrollo arregla Everlong y no estropea ninguna (score +0,28); en
   validación arregla una y estropea otra (score +0,49), y la puerta era no estropear ninguna. Código en la misma rama.
+- **M4, ayudar a MuScriptor: el piloto no gana, cerrada.** Seis canciones de desarrollo, con la puerta en 1 punto o más:
+  58,45 ahora; 57,63 con la mezcla y la lista de instrumentos (A); 49,35 con la pista de guitarra guardada (B). Las otras
+  14 canciones no se han hecho. Código (`--stage m4`) en la rama `m4-instrumentos`.
 - **M5, palm mute: no se confirma.** Brillo 0,779 en desarrollo y 0,852 en validación, con la puerta en 0,80 en los dos;
   caída 0,476 y 0,540. No se construye nada.
 
