@@ -7034,6 +7034,127 @@ def cmd_muscriptor_j5b(a):
     print(f"-> {salida}")
 
 
+# ---- M0 to M5 (27-12-2026, "Roadmap de guitarra"; all of this written before any data of these lines). The guitar the
+# program writes from MuScriptor small's cached notes, on the grid and tuning of the bench run 0.9.3-b2. One variant and one
+# value for each line, no other threshold is tried. Development decides, validation confirms, in totals only (rule 6).
+#
+# An official note is any note of any official guitar arrangement of the song (lead, rhythm, combo), at its hardest level.
+# Two notes match with the same sounding pitch and onsets within TOL_NOTA (50 ms).
+#
+# M0, measure (it changes no score):
+#   position   of the official notes our guitar has (the same time and pitch in two arrangements count once, as the first one
+#              writes it), the share that ours has on the same string and fret
+#   lost       of MuScriptor's guitar notes that match an official one, the share missing from what is written: 1 - matching
+#              notes written / matching notes heard
+#   long notes a note is long with a sustain over 0. Precision: of our long notes, those that match a long official one (a
+#              wrong note counts against it). Coverage: of the long official notes, those that match a long one of ours.
+#              As data, the same precision over our long notes that match some official note only.
+#   It must give, in development, the figures of the loose analysis of 27-12-2026 within M0_MARGEN; if not, why, first.
+M0_PARTIDA = {"position": 0.63, "lost": 0.13}
+M0_MARGEN = 0.01
+# M1, chords by what was heard. elegir_formas adds to the cost of each shape its disagreement with the notes MuScriptor
+# heard in that run of chords, times MUSC_PESO_OIDO (1.0): (heard notes the shape lacks + notes it adds that were not heard) /
+# heard notes, counted strum by strum over the run. The run's own notes, fingered (digitar_acorde, the pitches most of its
+# strums have), are one more candidate. madmom's guitar doesn't change.
+#   Passes, development: position 72 % or more; score down 0.5 at most; ch_f (gate songs) down 0.01 at most; anchor jumps of 5
+#   frets or more per minute up 10 % at most; no impossible barre. Validation: position up 5 points or more, the same limits.
+M1_PUERTA = {"position": 0.72, "position_val": 0.05, "score_baja": 0.5, "ch_f_baja": 0.01, "saltos": 0.10}
+# M2, long notes. Diagnostic first: MuScriptor's length of each guitar note that matches an official one, in beats of our grid
+# at its onset; the class is whether the official note nearest in time is long. AUC inside each song, mean over the songs with
+# M2_MIN or more of each class; with fewer than M2_CANCIONES songs it can't be read. Under M2_AUC in either set: it stops, and
+# nothing is built. If it separates, a note of M2_PULSOS beats or more is written with its sustain, cut before the next stroke
+# of its string, and it passes with M2_PUERTA (M0's strict precision and coverage) in both sets and the same notes.
+M2_AUC = 0.80
+M2_MIN = 10
+M2_CANCIONES = 5
+M2_PULSOS = 1.0
+M2_PUERTA = {"precision": 0.60, "coverage": 0.40}
+# M3, lowered 6th string. When M3_NOTAS or more of MuScriptor's guitar notes, and M3_PARTE or more of them, are 1 or 2
+# semitones under the open 6th string, that string alone goes down 2 semitones in the guitar (the bass keeps its tuning).
+#   Right tuning: the six offsets of the chord reference (REF_ACORDES). Passes: at least one tuning put right in development,
+#   none spoiled in either set, and the score lower in neither.
+M3_NOTAS = 5
+M3_PARTE = 0.01
+# M4, helping MuScriptor (small, 0.4.0; new caches; heavy, development only tonight). Two variants, with --instruments:
+#   A  the mix; every guitar, electric bass, drums and voice
+#   B  the kept guitar stem (g6s); every guitar
+# Pilot on six fixed songs against the guitar as it is now, both written by the same program: only the variant with the higher
+# mean score goes on (a tie: A), and only if it wins M4_PILOTO points or more; then the other 14 songs.
+#   Passes, on the 20: score up 3 or more and ch_f (gate songs) down 0.01 at most. As data, in A, the bass score of
+#   MuScriptor's bass (J5b's V4) before and after. If it passes it is NOT turned on: validation is for another night.
+M4_GUITARRAS = ("acoustic_guitar", "clean_electric_guitar", "distorted_electric_guitar")
+M4_VARIANTES = {"A": ("mix", M4_GUITARRAS + ("electric_bass", "drums", "voice")), "B": ("g6s", M4_GUITARRAS)}
+M4_CANCIONES = ("Foo Fighters - Everlong", "Muse - Knights of Cydonia", "Nirvana - Heart Shaped Box",
+                "The Rolling Stones - Paint It, Black", "Bob Dylan - Knockin' on Heaven's Door",
+                "Joe Satriani - Satch Boogie")
+M4_PILOTO = 1.0
+M4_PUERTA = {"score": 3.0, "ch_f_baja": 0.01}
+# M5, palm mute, diagnostic only: nothing is built. On the g6s guitar stem, at MuScriptor's onset of each guitar note that
+# matches an official one; muted or not as the official note nearest in time. Both signals read "higher = muted":
+#   decay       level (RMS, dB) of 0-50 ms from the onset minus that of 50-150 ms
+#   brightness  minus the spectral centroid (Hz) of the first 100 ms
+#   Each on its own: AUC inside each song, mean over the songs with M5_MIN or more notes of each class (M5_CANCIONES songs or
+#   more, or it can't be read). It separates with M5_AUC or more in development and in validation.
+M5_AUC = 0.80
+M5_MIN = 20
+M5_CANCIONES = 5
+
+
+def canciones_m(a, cache=None):
+    """The songs of the set for M0 to M5: a dict per song with its reference, official guitars, bass XML of the run, lead-in
+    silence, beats (song time) and MuScriptor's notes (song time), from the caches only. cache: another cache file for a
+    song's name (M4). Songs without a guitar are left out; the others that can't be read are said and counted."""
+    run = Path(a.run) if Path(a.run).is_dir() else DATOS / "outputs" / a.run
+    if not run.is_dir():
+        raise SystemExit(f"No bench run {a.run} (datos/outputs/<run>).")
+    out, faltan = [], 0
+    for r in sorted(dir_refs().glob("*.json")):
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        rg = referencias_guitarra(ref, a.ref)
+        if rg is None:
+            continue
+        nombre = nombre_archivo(ref["song"])
+        ruta = cache(nombre) if cache else DATOS / "guitar" / f"muscriptor-{a.model}" / nombre / "mix.json"
+        carpeta = buscar_carpeta(ref, run)
+        if carpeta is None or not ruta.exists():
+            faltan += 1
+            print(f"  skipped {ref['song']}: no MuScriptor cache or not in {run.name}", flush=True)
+            continue
+        _, xml, diag = carpeta_cancion(carpeta)
+        pad = silencio_inicial(carpeta, diag)
+        out.append({"song": ref["song"], "name": nombre, "ref": ref, "rg": rg, "folder": carpeta, "xml": xml, "pad": pad,
+                    "beats": leer_xml(xml, pad)[2], "notes": notas_muscriptor(None, ruta, a.model)})
+    if not out:
+        raise SystemExit("No song has the caches: run muscriptor.bat first.")
+    return out, faltan
+
+
+def guitarra_del_programa(c, x, ruta, **opciones):
+    """Writes a canciones_m song's guitar as the program does; returns (its row for the guitar score, the program's counts)."""
+    notas = [(t0 + x["pad"], t1 + x["pad"], p, i) for t0, t1, p, i in x["notes"]]
+    cuenta = c.escribir_xml_guitarra_muscriptor(x["xml"], ruta, None, None, notas=notas, **opciones)
+    ga, gn, ta, tn = x["rg"]
+    est = leer_guitarra(ruta, x["pad"])
+    est["beats"], est["compases"] = ga["beats"], ga["compases"]
+    return {"song": x["song"], "refs": ta if ta == tn else f"{ta[:3]}+{tn[:3]}", "file": Path(ruta).name,
+            **{k: v for k, v in medir_guitarra(ga, gn, est).items() if not k.startswith("_")}}, cuenta
+
+
+def total_m(filas, puerta=None):
+    """{'score': mean guitar score, 'ch_f': pooled over the gate songs} of some rows; puerta: the gate songs (default: the
+    rows' own, official chords on 20 %+ of the beats)."""
+    if puerta is None:
+        puerta = {f["song"] for f in filas if f["chord_beats"] and f["chord_beats"] >= 0.2 * f["beats"]}
+    return {"score": totales_guitarra(filas)["score"], "ch_f": resumen_g1(filas, puerta)["ch_f"], "gate_n": len(puerta)}
+
+
+def guardar_m(a, clave, out):
+    salida = ruta_resultado(a.label)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({clave: out}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"-> {salida}")
+
+
 def cmd_chords(a):
     """The chord baseline before G1 (no new transcription code): madmom's chord recognizer on the mix and on Demucs'
     'other' stem of each bench song, placed on the beat grid of a bench run (its bass XML: the beats auto-cdlc found),
