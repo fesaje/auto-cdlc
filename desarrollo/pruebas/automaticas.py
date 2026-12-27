@@ -1502,13 +1502,14 @@ def prueba_guitarra_muscriptor():
     assert [x[:2] if b._es_acorde(x) else x for x in lab][:6] == [(0, "maj")] * 4 + [(7, "maj")] * 2, lab
     assert lab[7] == "mono"
     normal, suelto = xml.read_text(encoding="utf-8"), dict(c.MUSC_TOCABLE)
-    try:                                       # J4's option (guitar_join_anchors): only the anchors change
-        c.MUSC_TOCABLE = {**suelto, "juntar_anclas": True}
+    try:                                       # J4 turned off (guitar_join_anchors = no): only the anchors change
+        c.MUSC_TOCABLE = {**suelto, "juntar_anclas": False}
         regenerar(d)
         assert c.comprobar_guitarra(proyecto) == []
-        junto = xml.read_text(encoding="utf-8")
+        sin_juntar = xml.read_text(encoding="utf-8")
         sin_anclas = lambda x: [l for l in x.splitlines() if "anchor" not in l and "lastConversionDateTime" not in l]
-        assert sin_anclas(junto) == sin_anclas(normal) and junto.count("<anchor ") <= normal.count("<anchor ")
+        assert sin_anclas(sin_juntar) == sin_anclas(normal)
+        assert normal.count("<anchor ") <= sin_juntar.count("<anchor ")
     finally:
         c.MUSC_TOCABLE = suelto
     regenerar(d)                               # a regeneration keeps it, from the cache
@@ -1547,12 +1548,15 @@ def prueba_guitarra_muscriptor():
 
 
 def prueba_j4_anclas():
-    """J4: the anchors the hand doesn't need, joined (off in the program). By hand: what joins and what doesn't; at random:
+    """J4: the anchors the hand doesn't need, joined (on in the program). By hand: what joins and what doesn't; at random:
     no anchor added or moved in time, no fretted note left out of a hand that held it before. Then 'muscriptor --stage j4'
     end to end on a bench made here: same score, fewer anchors, validation confirms it and its songs aren't named."""
     import argparse
     j = c.juntar_anclas
-    assert c.MUSC_TOCABLE["juntar_anclas"] is False
+    assert c.MUSC_TOCABLE["juntar_anclas"] is True
+    for i in ("en", "es"):
+        plantilla = (Path(c.__file__).parent / "templates" / f"config.{i}.txt").read_text(encoding="utf-8")
+        assert "\nguitar_join_anchors = yes\n" in plantilla
     assert j([(0, 5), (1, 6), (2, 7)], [(0, 5), (1, 6), (2, 8)]) == [(0, 5)]                # 5 to 8: one hand
     assert j([(0, 5), (1, 4)], [(0, 5), (1, 4)]) == [(0, 4)]                                  # it moves the least
     assert j([(0, 5), (1, 6)], [(0, 5), (1, 9)]) == [(0, 5), (1, 6)]                          # 5 to 9: two hands

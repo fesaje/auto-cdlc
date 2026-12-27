@@ -366,7 +366,8 @@ anchors, so they only check that nothing else moves; the fretted notes outside t
 in `datos/results/j4.json`. Everything written above `J4_PUERTA` in `banco.py`.
 **Measured on 26-12-2026: it passes and is confirmed.** Anchors per minute 46.0 -> 17.3 in development (-62 %) and 50.2 ->
 24.3 in validation (-52 %); score and `ch_f` identical in both; notes outside their anchor 2087 -> 1488 and 3777 -> 2999.
-It stays off: `guitar_join_anchors = yes` in `config.txt` turns it on. Whether it feels better has to be tried in the game.
+On in the program since 27-12-2026 (the user saw fewer moves in the game); `guitar_join_anchors = no` in `config.txt` turns
+it off. Whether it feels better to play is for guitarists to say.
 
 **L4, right and wrong guitar notes of MuScriptor (roadmap L4, 26-12-2026; written before the data; MuScriptor isn't run
 again).** `muscriptor --stage l4` (`muscriptor_l4.bat`, about 10 minutes, no pauses; leaves `l4-dev.txt` and
@@ -824,7 +825,8 @@ pisadas fuera de su ancla se cuentan como dato. JSON `j4` en `datos/results/j4.j
 en `banco.py`.
 **Medida el 26-12-2026: pasa y queda confirmada.** Anclas por minuto, de 46,0 a 17,3 en desarrollo (-62 %) y de 50,2 a
 24,3 en validación (-52 %); score y `ch_f` idénticos en los dos; notas fuera de su ancla, de 2087 a 1488 y de 3777 a 2999.
-Sigue apagada: se enciende con `guitar_join_anchors = yes` en `config.txt`. Si se toca mejor hay que probarlo en el juego.
+Encendida en el programa desde el 27-12-2026 (el usuario vio menos saltos en el juego); se apaga con
+`guitar_join_anchors = no` en `config.txt`. Si se toca mejor lo tienen que decir los guitarristas.
 
 **L4, notas de guitarra de MuScriptor buenas y malas (roadmap L4, 26-12-2026; escrito antes de los datos; MuScriptor no se
 vuelve a ejecutar).** `muscriptor --stage l4` (`muscriptor_l4.bat`, unos 10 minutos, sin pausas; deja `l4-dev.txt` y

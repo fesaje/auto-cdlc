@@ -5488,7 +5488,8 @@ def cmd_muscriptor_i8(a):
 # variants. This stage writes each song's guitar twice from the caches, as the program does today and with that switch,
 # and compares them. Gate, the user's: anchors per minute (pooled) at least 30 % fewer, score at most 0.5 points lower
 # and ch_f (pooled over the gate songs: official chords on 20 %+ of the beats) at most 0.005 lower, in development; and
-# the same three in validation (totals only, rule 6) to confirm it. The switch stays off even if it passes.
+# the same three in validation (totals only, rule 6) to confirm it. The switch stays off even if it passes
+# (turned on by the user on 27-12-2026, after seeing it in the game).
 # Neither score nor ch_f reads anchors, so they only check that joining them touches nothing else. What a bad join would
 # spoil is a note left out of the hand, so it is counted as data: fretted notes outside their anchor's four frets.
 J4_PUERTA = {"menos_anclas": 0.30, "score_baja": 0.5, "ch_f_baja": 0.005}

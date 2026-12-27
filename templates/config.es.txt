@@ -184,9 +184,9 @@ bass_notes = auto
 
 # Guitarra de MuScriptor: menos cambios de mano (experimental, roadmap J4). yes = la mano se queda donde está mientras
 # los trastes que se tocan caben en cuatro, en lugar de moverse casi con cada acorde: en el banco, la mitad de cambios o
-# menos, con exactamente las mismas notas y acordes. Para las canciones que ya llevan esa guitarra: cámbialo aquí y
-# regenéralas.
-guitar_join_anchors = no
+# menos, con exactamente las mismas notas y acordes. Las canciones que ya llevan esa guitarra lo toman al
+# regenerarlas. no = como antes.
+guitar_join_anchors = yes
 
 # Más tiempo antes de la primera nota (roadmap L2). yes = si la primera nota del bajo cae antes del segundo 8, se añade
 # silencio para que caiga en el 10. Las notas siguen a tiempo con la música. Solo en las canciones que proceses desde

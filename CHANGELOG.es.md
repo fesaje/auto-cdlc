@@ -11,10 +11,11 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - Opción nueva `long_lead_in` (`config.txt`, Ajustes y `--long-lead-in`; `no` por defecto): si la primera nota del bajo
     cae antes del segundo 8, se añade silencio para que caiga en el 10. Las notas siguen a tiempo con la música. Solo en
     las canciones que se procesen desde entonces.
-  - Guitarra de MuScriptor: opción nueva `guitar_join_anchors` (`config.txt` y Ajustes; experimental, `no` por defecto).
+  - Guitarra de MuScriptor: opción nueva `guitar_join_anchors` (`config.txt` y Ajustes; experimental, `yes` por defecto).
     Con `yes` la mano se queda donde está mientras los trastes que se tocan caben en cuatro, en lugar de moverse casi con
     cada acorde. En el banco hay un 62 % menos de cambios de mano (52 % en las canciones de validación) con las mismas
-    notas, acordes y score. Las canciones que ya llevan esa guitarra la toman al regenerarlas.
+    notas, acordes y score. Las canciones que ya llevan esa guitarra la toman al regenerarlas. Si tocas la
+    guitarra, dinos si se toca mejor; con `no` queda como antes.
   - Corregido: la misma canción podía salir con alguna nota distinta según lo que se hubiera procesado antes (el ruido
     aleatorio que añade CREPE no tenía semilla propia). Ahora da siempre las mismas notas.
   - Corregido: donde el bajo está en silencio (sobre todo en canciones que empiezan en silencio) podía haber una nota

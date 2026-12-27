@@ -11,10 +11,11 @@ files: code, configuration, README and installers.
   - New option `long_lead_in` (`config.txt`, Settings and `--long-lead-in`; `no` by default): if the first bass note
     comes before second 8, silence is added so that it comes at second 10. The notes stay in time with the music. Only for
     songs processed from then on.
-  - MuScriptor guitar: new option `guitar_join_anchors` (`config.txt` and Settings; experimental, `no` by default). With
+  - MuScriptor guitar: new option `guitar_join_anchors` (`config.txt` and Settings; experimental, `yes` by default). With
     `yes` the hand stays where it is while the frets played fit under four frets, instead of moving with almost every
     chord. On the bench there are 62 % fewer hand moves (52 % on the validation songs) with the same notes, chords and
-    score. Songs that already have that guitar take it when they are regenerated.
+    score. Songs that already have that guitar take it when they are regenerated. If you play guitar, tell
+    us whether it feels better; `no` leaves it as before.
   - Fixed: the same song could come out with a few different notes depending on what had been processed before it (the
     random noise CREPE adds had no seed of its own). Now it always gives the same notes.
   - Fixed: where the bass is silent (above all in songs that start with silence) there could be a long note that nobody
