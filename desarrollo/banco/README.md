@@ -398,6 +398,40 @@ MuScriptor small, against every official guitar arrangement of the song. Criteri
   weren't run. Code (`--stage m4`) in the branch `m4-instrumentos`.
 - **M5, palm mute: not confirmed.** Brightness 0.779 in development and 0.852 in validation, with a gate of 0.80 in both;
   decay 0.476 and 0.540. Nothing is built.
+- **How sure M3 and M5 are (28-12-2026; 95 % intervals over the songs).** M3 changed 6 tunings in both sets: 2 ended right and
+  1 was spoiled. M5's brightness: 0.779 [0.678, 0.862] over 7 songs and 0.852 [0.795, 0.905] over 19, so the gate falls inside
+  both. M1 to M5 stay closed: no gate is changed with the songs that gave the result.
+
+**N1 to N4, where the MuScriptor guitar goes wrong (28-12-2026; written before the data; from the caches).** `muscriptor --stage
+n1` and `n3` (`muscriptor_n.bat`, about a minute). Criteria above `N1_CAUSAS` in `banco.py`. Intervals: 95 %, over the songs.
+- **N1, why the position differs: the chords.** Share of the notes in another place, and what the position would gain with all
+  of them right:
+
+  | Cause | Development | Validation |
+  | --- | --- | --- |
+  | Chord | 53.0 %, +19.5 [8.5, 35.7] | 46.7 %, +29.0 [19.0, 39.1] |
+  | Tuning that isn't the official one | 25.8 %, +9.5 [0.0, 25.9] | 44.0 %, +27.3 [14.6, 41.5] |
+  | Single note | 19.1 %, +7.0 [2.6, 14.6] | 8.0 %, +5.0 [2.8, 7.8] |
+  | Another official arrangement (the measure's fault) | 2.1 %, +0.8 | 1.3 %, +0.8 |
+
+  In the chords, the official one is on a higher fret 91 % of the times (97 % in validation).
+- **N2, barres for the electric guitar: doesn't pass, closed.** Major and minor chords heard mostly from an electric guitar take
+  no open shape. Development: position 63.2 -> 70.1 % [53.5, 82.0] with a gate of 72 %, jumps per minute 3.44 -> 4.14 with a
+  limit of 10 % more; score, chords and barres the same or fine. 8 songs better and 2 worse; Ramones, 2.8 -> 71.6 %, weighs a
+  lot. Not measured in validation. Code (`--stage n2`), off, in the branch `n2-cejilla-electrica`.
+- **N3, where the notes heard get lost: no candidate.** Right notes lost and false ones removed, by step:
+
+  | Step | Development | Validation |
+  | --- | --- | --- |
+  | Chord heard changed for a shape | 2854 / 5070 | 6597 / 12220 |
+  | Chord with no shape | 670 / 1348 | 2512 / 4974 |
+  | Stroke of two notes left as one | 344 / 738 | 844 / 1139 |
+  | Short chord joined to its neighbour | 297 / 409 | 904 / 1255 |
+  | Moved by octaves | 26 / 66 | 370 / 130 |
+  | Other | 22 / 177 | 62 / 1044 |
+
+  As data: the shapes add notes that weren't heard, 1274 right and 8668 false (1700 and 22219 in validation).
+- **N4, new songs to measure palm mute again: none** outside both sets, with a need of 20. M5 stays closed.
 
 **L2, more time before the first note (26-12-2026).** Gate: the same notes and the same timing as without the option,
 the added silence aside. **Passes** on R.E.M. (the only development song that starts before second 8): its first note
@@ -881,6 +915,43 @@ desarrollo, 46 de validación):
   14 canciones no se han hecho. Código (`--stage m4`) en la rama `m4-instrumentos`.
 - **M5, palm mute: no se confirma.** Brillo 0,779 en desarrollo y 0,852 en validación, con la puerta en 0,80 en los dos;
   caída 0,476 y 0,540. No se construye nada.
+- **Qué certeza tienen M3 y M5 (28-12-2026; intervalos del 95 % por canciones).** M3 cambió 6 afinaciones entre los dos
+  grupos: 2 quedaron bien y 1 se estropeó. El brillo de M5: 0,779 [0,678, 0,862] con 7 canciones y 0,852 [0,795, 0,905] con
+  19, así que la puerta cae dentro de los dos. M1 a M5 siguen cerradas: ninguna puerta se cambia con las canciones que dieron
+  el resultado.
+
+**N1 a N4, en qué falla la guitarra de MuScriptor (28-12-2026; escrito antes de los datos; con las cachés).** `muscriptor
+--stage n1` y `n3` (`muscriptor_n.bat`, alrededor de un minuto). Criterios encima de `N1_CAUSAS` en `banco.py`. Intervalos: 95 %,
+por canciones.
+- **N1, por qué no coincide la posición: los acordes.** Parte de las notas que están en otro sitio, y lo que subiría la posición
+  con todas ellas bien:
+
+  | Causa | Desarrollo | Validación |
+  | --- | --- | --- |
+  | Acorde | 53,0 %, +19,5 [8,5, 35,7] | 46,7 %, +29,0 [19,0, 39,1] |
+  | Afinación que no es la oficial | 25,8 %, +9,5 [0,0, 25,9] | 44,0 %, +27,3 [14,6, 41,5] |
+  | Nota suelta | 19,1 %, +7,0 [2,6, 14,6] | 8,0 %, +5,0 [2,8, 7,8] |
+  | Otro arreglo oficial (fallo de la medida) | 2,1 %, +0,8 | 1,3 %, +0,8 |
+
+  En los acordes, el oficial está en un traste más alto el 91 % de las veces (97 % en validación).
+- **N2, cejillas para la guitarra eléctrica: no pasa, cerrada.** Los acordes mayores y menores que suenan sobre todo a guitarra
+  eléctrica no usan formas abiertas. Desarrollo: posición de 63,2 a 70,1 % [53,5, 82,0], con la puerta en 72 %; saltos por
+  minuto de 3,44 a 4,14, con el límite en un 10 % más; score, acordes y cejillas, igual o bien. 8 canciones mejoran y 2
+  empeoran; Ramones, de 2,8 a 71,6 %, pesa mucho. Sin medir en validación. Código (`--stage n2`), apagado, en la rama
+  `n2-cejilla-electrica`.
+- **N3, dónde se pierden las notas oídas: ningún candidato.** Notas buenas perdidas y falsas quitadas, por paso:
+
+  | Paso | Desarrollo | Validación |
+  | --- | --- | --- |
+  | Acorde oído cambiado por una forma | 2854 / 5070 | 6597 / 12220 |
+  | Acorde sin forma | 670 / 1348 | 2512 / 4974 |
+  | Golpe de dos notas dejado en una | 344 / 738 | 844 / 1139 |
+  | Acorde corto unido al vecino | 297 / 409 | 904 / 1255 |
+  | Cambio de octava | 26 / 66 | 370 / 130 |
+  | Otros | 22 / 177 | 62 / 1044 |
+
+  Como dato: las formas añaden notas que no se oyeron, 1274 buenas y 8668 falsas (1700 y 22219 en validación).
+- **N4, canciones nuevas para volver a medir el palm mute: ninguna** fuera de los dos grupos, y hacían falta 20. M5 sigue cerrada.
 
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo

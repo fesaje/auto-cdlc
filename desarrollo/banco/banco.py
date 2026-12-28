@@ -7120,11 +7120,14 @@ M5_CANCIONES = 5
 #   The four add up to every note in another place. For each: its share, how many official ones are on a higher or lower fret,
 #   and its ceiling, what the position would gain with all of them right (its notes / found).
 #   CLEAR when the same cause is the largest in both sets and its ceiling is N1_TECHO or more in each.
+# Measured on 28-12-2026: chord, 53.0 % of them and a ceiling of 19.5 points in development, 46.7 % and 29.0 in validation. CLEAR.
 N1_CAUSAS = ("tuning", "arrangement", "chord", "single")
 N1_TECHO = {"dev": 0.09, "validation": 0.05}
 # N2, a better place on the neck: only with a clear cause in N1, and only for chord or single: one change, its hypothesis and
 #   its value written before measuring. Gate: M1_PUERTA. Passing or not it goes to a branch, off. With tuning nothing is built
 #   (M3 is closed); with arrangement only the measure gets a second figure next to M0's.
+# Measured on 28-12-2026 (branch n2-cejilla-electrica: an electric guitar's major and minor chords take no open shape):
+#   position 63.2 -> 70.1 % in development, jumps 3.44 -> 4.14 a minute (20 % more). DOES NOT PASS, closed.
 # N3, where the notes heard get lost (measure only). Each guitar note MuScriptor heard is right (it matches an official one) or
 # false. A right one is lost if nothing written matches its official note; a false one is removed if nothing written has its
 # pitch within TOL_NOTA. Each, in the step of the program that takes it away:
@@ -7137,10 +7140,12 @@ N1_TECHO = {"dev": 0.09, "validation": 0.05}
 #   octave    a single note moved by octaves into the guitar's range
 #   other     the rest (outside the song's bars, and so on)
 #   A step is a CANDIDATE if it takes away more right notes than false ones in both sets. Nothing is built.
+# Measured on 28-12-2026: no candidate. Two thirds are lost in the shapes, which take away more false notes than right ones.
 N3_PASOS = ("grouping", "doubles", "joined", "no shape", "shape", "octave", "other")
 # N4, could palm mute (M5) be measured again? A count only, no signal is read: official songs with guitar on this computer in
 # neither set, and those with M5_MIN or more notes of each class. With N4_CANCIONES or more, the plan of a new measure is
 # written (not run); with fewer, M5 stays closed.
+# Counted on 28-12-2026: none left outside both sets. M5 stays closed.
 N4_CANCIONES = 20
 
 
