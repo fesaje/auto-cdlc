@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5 and P1 to P3, 23 to 28-12-2026).
+- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5, P1 to P3, B2 and G2, 23 to 28-12-2026).
   - If Wwise is missing, the interface says so when you press Start, and lets you cancel or go on without a `.psarc`; the
     console says it again right before "Start?". It used to appear only on opening the program, and some people analysed
     songs they couldn't play.
@@ -65,6 +65,10 @@ files: code, configuration, README and installers.
   - Bench (development only): `tuning` says how often the bass's tuning isn't the official one and where the right one gets lost, now
     also with 49 songs of the game's `rs1compatibilitydisc_p.psarc`. It is wrong on 28 of 116 songs, for different reasons: none
     explains half of the failures, so no fix is tried. Nothing changes in the program.
+  - Bench (development only): `muscriptor --stage b2`, `g1` and `g2` (about a minute each, from the caches), with the gates written
+    before the data. Letting MuScriptor's bass choose the tuning too puts 1 of the 3 wrong ones right on the development songs,
+    with a gate of 2. A simple guitar, only with the chords on the strong beats, is right as often as the one there is (47 of
+    each 100 notes, with a gate of 60). Neither passes. Nothing changes in the program.
   - The README now lists the audio formats it takes: `.mp3`, `.flac`, `.wav`, `.ogg`, `.opus`, `.m4a`, `.aac` and `.wma`.
     Nothing changes in the program.
 

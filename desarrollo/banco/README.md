@@ -464,6 +464,28 @@ has too few wrong ones. 49 new songs, those of the game's `rs1compatibilitydisc_
 - As data, seen afterwards and not measured: on Everlong and Slither the final notes have plenty under E1 (106 and 426), but
   `elegir_afinacion` only looks at them when pYIN already goes under E1.
 
+**B2, G1 and G2, MuScriptor's bass choosing its tuning and a simple guitar (28-12-2026; written before the data; from the
+caches): neither passes in development, so validation wasn't measured.** `muscriptor --stage b2`, `g1` and `g2` (about a minute each).
+Criteria and exact definitions above `B2_PUERTA` in `banco.py`. 20 development songs; intervals: 95 %, over the songs.
+- **B2, the tuning chosen from the notes MuScriptor's bass writes: doesn't pass, closed.** The same rule as always
+  (`elegir_afinacion`), reading those notes instead of pYIN's, against J5b's V4 as it is. It puts 1 of the 3 wrong tunings right
+  (Everlong) with a gate of 2, and spoils none; bass score 78.22 -> 78.36 (+0.15 [0.00, 0.45]). The other two stay as they were:
+  Hypnotize, still in C# standard and not Drop C#, and You Really Got Me, which officially sounds a semitone over E standard, a
+  tuning that isn't in the program's list.
+- **G1, that tuning in the guitar: not measured**, because it needed B2.
+- **G2, only the chords on the strong beats: doesn't pass, closed.**
+
+  | Development | Now | G2 | Change | Gate |
+  | --- | --- | --- | --- | --- |
+  | Right, of the notes written | 47.4 % | 46.9 % | -0.5 [-4.6, +2.7] | 60 % or more |
+  | `ch_f` | 0.5485 | 0.5061 | -0.042 [-0.069, -0.017] | -0.02 at most |
+  | Jumps of 5+ frets per minute | 3.44 | 1.01 | -2.43 | not higher |
+  | Notes written | 59723 | 13395 | | |
+  | Official notes we have | 28344 | 6282 | 22062 no longer played | |
+
+  The chords on the strong beats are right as often as the rest: better in 10 songs and worse in 10. The program's side of it is, off,
+  in the branch `g2-guitarra-sencilla`.
+
 **L2, more time before the first note (26-12-2026).** Gate: the same notes and the same timing as without the option,
 the added silence aside. **Passes** on R.E.M. (the only development song that starts before second 8): its first note
 goes from 2.900 to 10.000 s, F 1.000, same strings, frets and techniques, times within 1.0 ms and bars within 0.0 ms. **Correction (27-12-2026):** that first note
@@ -1015,6 +1037,29 @@ ahí, y `tuning --stage p1` (sin él) las reparte al azar. Después, `tuning --s
   competir 3; no está en la lista del programa 1; otra cosa 1. Una causa necesitaba la mitad (4): **P4 no se construye**.
 - Como dato, visto después y sin medir: en Everlong y Slither las notas finales tienen muchas por debajo de E1 (106 y 426), pero
   `elegir_afinacion` solo las mira cuando pYIN ya baja de E1.
+
+**B2, G1 y G2, que el bajo de MuScriptor elija su afinación y una guitarra sencilla (28-12-2026; escrito antes de los datos; con las
+cachés): ninguna pasa en desarrollo, así que validación no se ha medido.** `muscriptor --stage b2`, `g1` y `g2` (alrededor de un
+minuto cada una). Criterios y definiciones exactas encima de `B2_PUERTA` en `banco.py`. 20 canciones de desarrollo; intervalos: 95 %,
+sobre las canciones.
+- **B2, la afinación elegida con las notas que escribe el bajo de MuScriptor: no pasa, cerrada.** La misma regla de siempre
+  (`elegir_afinacion`), leyendo esas notas en vez de las de pYIN, contra la V4 de J5b tal como está. Arregla 1 de las 3 afinaciones
+  mal (Everlong), con la puerta en 2, y no estropea ninguna; nota del bajo 78,22 -> 78,36 (+0,15 [0,00, 0,45]). Las otras dos se quedan
+  igual: Hypnotize, que sigue en C# estándar y no en Drop C#, y You Really Got Me, que oficialmente suena un semitono por encima de E
+  estándar, una afinación que no está en la lista del programa.
+- **G1, esa afinación en la guitarra: no medida**, porque dependía de B2.
+- **G2, solo los acordes en los tiempos fuertes: no pasa, cerrada.**
+
+  | Desarrollo | Hoy | G2 | Cambio | Puerta |
+  | --- | --- | --- | --- | --- |
+  | Buenas, de las notas escritas | 47,4 % | 46,9 % | -0,5 [-4,6, +2,7] | 60 % o más |
+  | `ch_f` | 0,5485 | 0,5061 | -0,042 [-0,069, -0,017] | -0,02 como mucho |
+  | Saltos de 5 trastes o más por minuto | 3,44 | 1,01 | -2,43 | que no suban |
+  | Notas escritas | 59723 | 13395 | | |
+  | Notas oficiales que tenemos | 28344 | 6282 | 22062 se dejan de tocar | |
+
+  Los acordes de los tiempos fuertes aciertan tanto como el resto: mejor en 10 canciones y peor en 10. Su parte del programa está,
+  apagada, en la rama `g2-guitarra-sencilla`.
 
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo

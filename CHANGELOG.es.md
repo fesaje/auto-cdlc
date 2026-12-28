@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5, N1 a N5 y P1 a P3, 23 a 28-12-2026).
+- **Sin publicar** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5, N1 a N5, P1 a P3, B2 y G2, 23 a 28-12-2026).
   - Si falta Wwise, la interfaz lo avisa al pulsar Empezar y deja cancelar o seguir sin `.psarc`; en la consola sale otra vez
     justo antes de «¿Empezar?». Antes solo salía al abrir el programa y había quien analizaba canciones que no podía jugar.
   - Corregido: un WAV renombrado a `.mp3` con una etiqueta ID3 delante no se podía abrir ("invalid start code ID3 in RIFF
@@ -66,6 +66,10 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - Banco (solo desarrollo): `tuning` dice cuántas veces la afinación del bajo no es la oficial y dónde se pierde la buena, ahora
     también con 49 canciones del `rs1compatibilitydisc_p.psarc` del juego. Está mal en 28 de 116 canciones, por motivos distintos:
     ninguno explica la mitad de los fallos, así que no se prueba ningún arreglo. No cambia nada en el programa.
+  - Banco (solo desarrollo): `muscriptor --stage b2`, `g1` y `g2` (alrededor de un minuto cada una, con las cachés), con las
+    puertas escritas antes de los datos. Que el bajo de MuScriptor elija también la afinación arregla 1 de las 3 que están mal en
+    las canciones de desarrollo, con la puerta en 2. Una guitarra sencilla, solo con los acordes en los tiempos fuertes, acierta
+    lo mismo que la que hay (47 de cada 100 notas, con la puerta en 60). Ninguna pasa. No cambia nada en el programa.
   - El README dice ahora qué formatos de audio acepta: `.mp3`, `.flac`, `.wav`, `.ogg`, `.opus`, `.m4a`, `.aac` y `.wma`.
     No cambia nada en el programa.
 

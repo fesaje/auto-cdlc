@@ -7213,11 +7213,14 @@ P4_PUERTA = {"decide": {"right": 2, "spoiled": 0}, "confirm": {"right": 3, "spoi
 #   Compared with V4 as it is, not with our bass. A tuning is wrong as in P2: its four strings, as they sound, aren't the official
 #   ones. Put right: wrong now and right with the change. Spoiled: the other way round.
 #   Passes: B2_PUERTA's tunings put right (at least) and spoiled (at most), and the mean bass score not lower.
+# Measured on 28-12-2026: development puts 1 right (Everlong) and spoils none, score 78.22 -> 78.36. DOES NOT PASS, closed;
+#   validation wasn't measured.
 B2_PUERTA = {"dev": {"right": 2, "spoiled": 0}, "validation": {"right": 3, "spoiled": 1}}
 # G1, the good tuning in the guitar: only if B2 is confirmed. The MuScriptor guitar copies B2's bass tuning instead of today's
 #   (afinacion_guitarra, untouched). Nothing else changes.
 #   Passes: position (M0) not lower in development and G1_POSICION or more higher in validation; mean guitar score not lower in
 #   either.
+# Not measured: B2 didn't pass.
 G1_POSICION = 0.05
 # G2, a simple guitar: only MuScriptor's chords on the strong beats, no single notes. On today's tuning (not G1's). Exactly:
 #   chord        MuScriptor's guitar notes starting within MUSC_JUNTAS_S are one stroke, as in the program. A stroke is a chord with
@@ -7232,6 +7235,8 @@ G1_POSICION = 0.05
 #   frets or more per minute not higher. Validation: precision up precision_val or more and the same limit for ch_f.
 #   As data: official notes that are no longer played (M0's found, before and after), and the guitar score (single notes count in
 #   it, so it has to go down: it decides nothing).
+# Measured on 28-12-2026: right 47.4 -> 46.9 % in development, ch_f 0.5485 -> 0.5061, jumps 3.44 -> 1.01 a minute. DOES NOT
+#   PASS, closed; validation wasn't measured (code for the program, off: branch g2-guitarra-sencilla).
 G2_PUERTA = {"precision": 0.60, "precision_val": 0.10, "ch_f_baja": 0.02}
 # Intervals: 95 %, bootstrap over the songs (B2_VUELTAS times, B2_SEMILLA). They decide nothing.
 B2_VUELTAS = 2000
