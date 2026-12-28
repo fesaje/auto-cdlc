@@ -7787,6 +7787,115 @@ def cmd_muscriptor_n5(a):
     guardar_m(a, "n5", out)
 
 
+def canciones_p(a, grupo):
+    """The songs of P1's group [{song, new, folder, xml, diag, ref}]: the bench's own and those of datos/rs1; and how many
+    aren't in their run."""
+    rs1 = DATOS / "rs1"
+    reparto = json.loads((rs1 / "split.json").read_text(encoding="utf-8"))
+    viejas = [(json.loads(f.read_text(encoding="utf-8")), DATOS / "outputs" / a.run, False)
+              for f in sorted(dir_refs("dev" if grupo == "decide" else "validation").glob("*.json"))]
+    nuevas = [(json.loads(f.read_text(encoding="utf-8")), rs1 / "outputs" / a.new_run, True)
+              for f in sorted((rs1 / "references").glob("*.json"))]
+    out, faltan = [], 0
+    for ref, run, nueva in viejas + [x for x in nuevas if reparto.get(x[0]["dlc_key"]) == grupo]:
+        carpeta = buscar_carpeta(ref, run) if run.is_dir() else None
+        if carpeta is None:
+            faltan += 1
+            continue
+        _, xml, diag = carpeta_cancion(carpeta)
+        out.append({"song": ref["song"], "new": nueva, "folder": carpeta, "xml": xml, "diag": diag, "ref": ref})
+    return out, faltan
+
+
+def afinacion_p(x):
+    """A canciones_p song's bass tunings: (ours, the official one) as they sound, our offsets, the official offsets on our
+    cents, and how it is wrong (N5's words; None if it is right)."""
+    bajo, cents = afinacion_xml(x["xml"])
+    of, cents_of = (list(x["ref"].get("tuning") or []) + [0] * 4)[:4], cents_de_referencia(x["ref"])
+    nuestra, oficial = suenan(bajo, cents), suenan(of, cents_of)
+    if nuestra == oficial:
+        return nuestra, oficial, bajo, bajo, None
+    alturas = [5 * n["string"] + n["fret"] + oficial[n["string"]] for n in x["ref"].get("notes") or []
+               if n.get("string") in (0, 1, 2, 3) and n.get("fret") is not None]
+    return nuestra, oficial, bajo, suenan(of, cents_of - cents), causa_n5([0], [1], nuestra, oficial, alturas)
+
+
+def causa_p3(c, af, nuestra, oficial):
+    """P3's cause (see P3_CAUSAS). af: diagnostico.json's afinacion; nuestra, oficial: the offsets of the four strings."""
+    cuerdas = [e + o for e, o in zip(ESTANDAR, oficial)]
+    nombre = next((n for n, cs, _ in c.AFINACIONES if list(cs) == cuerdas), None)
+    if nombre is None:
+        return "not listed"
+    if any(x["afinacion"] == nombre for x in af.get("candidatas") or []):
+        return "lost"
+    if nuestra[0] <= oficial[0]:
+        return "other"
+    entre = {c._nombre_nota(p) for p in range(cuerdas[0], ESTANDAR[0] + nuestra[0])}
+    oidas = {n for k in ("notas_mas_graves_pyin", "notas_mas_graves_finales") for n, v in (af.get(k) or {}).items() if v}
+    return "few" if entre & oidas else "not heard"
+
+
+def cmd_tuning(a):
+    """P1 to P3: the bass's tuning against the official one (see P1_SEMILLA)."""
+    import collections
+    c = auto_cdlc()
+    if a.stage == "p1":
+        destino = DATOS / "rs1" / "split.json"
+        if destino.exists():
+            raise SystemExit(f"Already split: {destino}")
+        refs = [json.loads(f.read_text(encoding="utf-8")) for f in sorted((DATOS / "rs1" / "references").glob("*.json"))]
+        g = repartir_p1({r["dlc_key"]: list(r["tuning"]) for r in refs})
+        destino.write_text(json.dumps(g, indent=1), encoding="utf-8")
+        print(dict(collections.Counter(g.values())))
+        return
+    ver = a.group == "decide"
+    base, faltan = canciones_p(a, a.group)
+    filas = []
+    for x in base:
+        nuestra, oficial, bajo, of, mal = afinacion_p(x)
+        filas.append({"song": x["song"], "new": x["new"], "ours": nuestra, "official": oficial, "wrong": mal, "_x": x, "_b": bajo, "_o": of})
+    print("\n" + "-" * 100 + f"\n{a.stage.upper()}, written before the data ({a.group}: {len(base)} songs, {faltan} not processed)")
+    malas = [f for f in filas if f["wrong"]]
+    out = {"group": a.group, "songs_n": len(base), "missing": faltan, "wrong": len(malas)}
+    if a.stage == "p2":
+        for nombre, fs in (("old", [f for f in filas if not f["new"]]), ("new", [f for f in filas if f["new"]])):
+            q = collections.Counter(f["wrong"] for f in fs if f["wrong"])
+            especiales = [f for f in fs if any(f["official"])]
+            out[nombre] = {"songs": len(fs), "wrong": sum(q.values()), "how": dict(q), "not_standard": len(especiales),
+                           "not_standard_wrong": sum(bool(f["wrong"]) for f in especiales)}
+            print(f"  {nombre}: {len(fs)} songs, {sum(q.values())} wrong {dict(q)}; official bass not in E standard: {len(especiales)}, "
+                  f"{out[nombre]['not_standard_wrong']} of them wrong")
+        if ver:
+            for f in malas:
+                print(f"    {f['song'][:46]:46} {'new' if f['new'] else 'old'}  ours {f['ours']}, official {f['official']}: {f['wrong']}")
+            out["goes_on"] = len(malas) >= P2_MINIMO
+            print(f"  Wrong: {len(malas)}; it takes {P2_MINIMO} -> " + ("GOES ON" if out["goes_on"] else "STOPS: too few to decide on"))
+    else:
+        if not ver:
+            raise SystemExit("P3 only looks at the deciding songs.")
+        causas, casos, fuera = dict.fromkeys(P3_CAUSAS, 0), [], []
+        for f in malas:
+            af = f["_x"]["diag"].get("afinacion") or {}
+            elegida = next((list(cs) for n, cs, _ in c.AFINACIONES if n == af.get("elegida")), None)
+            if elegida != [e + o for e, o in zip(ESTANDAR, f["_b"])]:
+                fuera.append(f["song"])
+                continue
+            causa = causa_p3(c, af, f["_b"], f["_o"])
+            causas[causa] += 1
+            casos.append({"song": f["song"], "cause": causa, "ours": f["_b"], "official": f["_o"], "wrong": f["wrong"],
+                          **{k: af.get(k) for k in ("nota_grave_repetida", "umbral_repeticiones", "notas_mas_graves_pyin",
+                                                    "notas_mas_graves_finales", "candidatas")}})
+        for y in casos:
+            print(f"    {y['song'][:46]:46} {y['cause']}: ours {y['ours']}, official {y['official']}; lowest repeated {y['nota_grave_repetida']} "
+                  f"(from {y['umbral_repeticiones']} times), pYIN {y['notas_mas_graves_pyin']}, final {y['notas_mas_graves_finales']}, "
+                  + "; ".join(f"{z['afinacion']} {z['puntos']} ({z['notas_movidas_de_octava']} moved)" for z in y["candidatas"] or []))
+        clara = next((k for k, v in causas.items() if casos and 2 * v >= len(casos)), None)
+        print(f"  Causes: {causas}; left out: {fuera or 'none'}; clear: {clara or 'NONE'}")
+        out.update(causes=causas, cases=casos, left_out=fuera, clear=clara)
+    a.label = a.stage + ("" if ver else "-confirm")
+    guardar_m(a, a.stage, out)
+
+
 def cmd_chords(a):
     """The chord baseline before G1 (no new transcription code): madmom's chord recognizer on the mix and on Demucs'
     'other' stem of each bench song, placed on the beat grid of a bench run (its bass XML: the beats auto-cdlc found),
@@ -8293,6 +8402,12 @@ def main():
     s.add_argument("--label", help="name of the result (default: the version that made the output)")
     s = sub.add_parser("compare", help="compare two results")
     s.add_argument("a"); s.add_argument("b")
+    s = sub.add_parser("tuning", help="P2 and P3: how often the bass's tuning is wrong, and where the right one gets lost (no "
+                       "audio; the bench's run and the songs of datos/rs1)")
+    s.add_argument("--stage", choices=["p1", "p2", "p3"], default="p2", help="p1: split the songs of datos/rs1 (once)")
+    s.add_argument("--group", choices=["decide", "confirm"], default="decide", help="confirm: totals only")
+    s.add_argument("--run", default="0.9.3-b2", help="the old songs' bench run (default: 0.9.3-b2)")
+    s.add_argument("--new-run", default="p2", help="the new songs' run in datos/rs1 (default: p2)")
     s = sub.add_parser("fingering", help="B6: finger again an output's notes under many hand costs (no audio)")
     s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
     s = sub.add_parser("techniques", help="B2: techniques again under several thresholds, from a run's contorno.npz (no audio)")
@@ -8458,7 +8573,7 @@ def main():
     {"reference": cmd_reference, "same": cmd_same, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
      "idmt": cmd_idmt, "fingering": cmd_fingering, "prepare": cmd_prepare, "run": cmd_run,
      "techniques": cmd_techniques, "sections": cmd_sections, "dd": cmd_dd, "mutes": cmd_mutes,
-     "durations": cmd_durations, "times": cmd_times, "guitar": cmd_guitar, "chords": cmd_chords,
+     "durations": cmd_durations, "tuning": cmd_tuning, "times": cmd_times, "guitar": cmd_guitar, "chords": cmd_chords,
      "chordrules": cmd_chordrules}[a.cmd](a)
 
 

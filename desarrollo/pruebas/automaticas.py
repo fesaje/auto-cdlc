@@ -1862,6 +1862,48 @@ def prueba_n5_afinacion():
         assert d["wrong"] == 0 and d["position"] == {"now": 1.0, "official": 1.0} and c.afinacion_guitarra is copiada, texto
 
 
+def prueba_p_afinacion_bajo():
+    """P1 to P3: the split, where the right tuning gets lost, and the stages end to end with a song of datos/rs1."""
+    import argparse
+    canciones = {f"n{k:02}": [0, 0, 0, 0, 0, 0] for k in range(40)} | {f"o{k}": [-2, 0, 0, 0, 0, 0] for k in range(9)}
+    g = b.repartir_p1(canciones)
+    assert g == b.repartir_p1(dict(reversed(canciones.items()))) and len(g) == 49
+    assert sorted(sum(v == "decide" and k[0] == t for k, v in g.items()) for t in "no") == [5, 20], g
+    af = {"candidatas": [{"afinacion": "E estándar"}], "notas_mas_graves_pyin": {"D1": 2, "E1": 40}, "notas_mas_graves_finales": {}}
+    cero, re = [0] * 4, [-2, 0, 0, 0]
+    assert b.causa_p3(c, af, cero, re) == "few"
+    assert b.causa_p3(c, {**af, "notas_mas_graves_pyin": {"E1": 40}}, cero, re) == "not heard"
+    assert b.causa_p3(c, {**af, "candidatas": [{"afinacion": "E estándar"}, {"afinacion": "Drop D"}]}, cero, re) == "lost"
+    assert b.causa_p3(c, af, cero, [-2, -2, 0, 0]) == "not listed"
+    assert b.causa_p3(c, af, [-3, -3, -3, -3], cero) == "lost" and b.causa_p3(c, af, re, [-1] * 4) == "other"
+
+    def ref(raiz, nombre, tuning):
+        (raiz / "references").mkdir(parents=True, exist_ok=True)
+        notas = [{"string": 0, "fret": 0}] * 20 + [{"string": 1, "fret": 3}] * 80
+        (raiz / "references" / f"{nombre}.json").write_text(json.dumps(
+            {"song": nombre, "folder": nombre, "dlc_key": nombre, "tuning": tuning, "cents": 0, "notes": notas}), encoding="utf-8")
+
+    with banco_temporal() as datos:
+        for raiz, run, nombre, tuning in ((datos, "0.9.3-b2", "Band - Tune", [0] * 6), (datos / "validation", None, "Group - Hidden", [0] * 6),
+                                          (datos / "rs1", "p2", "New - Low", [-2, 0, 0, 0, 0, 0]), (datos / "rs1", "p2", "New - Secret", [0] * 6)):
+            ref(raiz, nombre, tuning)
+            shutil.copytree(FIXTURE, (raiz if run else datos) / "outputs" / (run or "0.9.3-b2") / nombre)
+        (datos / "rs1" / "split.json").write_text(json.dumps({"New - Low": "decide", "New - Secret": "confirm"}), encoding="utf-8")
+
+        def etapa(etapa, grupo):
+            texto = io.StringIO()
+            with contextlib.redirect_stdout(texto):
+                b.cmd_tuning(argparse.Namespace(stage=etapa, group=grupo, run="0.9.3-b2", new_run="p2", label=None))
+            f = datos / "results" / (etapa + ("" if grupo == "decide" else "-confirm") + ".json")
+            return texto.getvalue(), json.loads(f.read_text(encoding="utf-8"))[etapa]
+        texto, d = etapa("p2", "decide")
+        assert (d["songs_n"], d["wrong"], d["new"]["how"], d["goes_on"]) == (2, 1, {"missed": 1}, False) and "New - Low" in texto, texto
+        texto, d = etapa("p2", "confirm")
+        assert (d["songs_n"], d["wrong"]) == (2, 0) and "Hidden" not in texto + json.dumps(d) and "Secret" not in texto + json.dumps(d), texto
+        texto, d = etapa("p3", "decide")
+        assert d["clear"] == "not heard" and d["left_out"] == [], texto
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""
