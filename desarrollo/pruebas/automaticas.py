@@ -1983,6 +1983,16 @@ def prueba_g2_guitarra_sencilla():
     assert b.notas_g2(c, queda + fuera, beats, [0.0, 4.0, 8.0, 11.0]) == sorted(queda)
     with banco_temporal() as datos:
         banco_guitarra_m(datos)
+        # the program's switch, off, writes what the bench measured
+        import argparse
+        assert c.MUSC_TOCABLE["sencilla"] is False
+        x = b.canciones_m(argparse.Namespace(run="run1", model="small", ref=None))[0][0]
+        quedan = b.notas_g2(c, x["notes"], x["beats"], b.leer_xml(x["xml"], x["pad"])[1])
+        xmls = []
+        for notas, tocable in ((quedan, None), (x["notes"], {**c.MUSC_TOCABLE, "sencilla": True}), (x["notes"], None)):
+            b.guitarra_del_programa(c, {**x, "notes": notas}, datos / "g.xml", tocable=tocable)
+            xmls.append((datos / "g.xml").read_bytes())
+        assert xmls[0] == xmls[1] != xmls[2]
         texto, d = etapa_m(datos, "g2", "dev")
         assert d["new"]["single"] == 0 < d["now"]["single"] and 0 < d["new"]["m0"]["written"] < d["now"]["m0"]["written"], texto
         assert d["now"]["precision"] == d["new"]["precision"] == 1.0 and d["official_lost"] > 0, texto

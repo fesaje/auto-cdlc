@@ -5749,7 +5749,9 @@ MUSC_SUENA_S = 2.0               # an event with no sustain rings until the next
 #                  is not written: the hand stays (juntar_anclas). Notes, chords and fingers don't change. Measured the
 #                  same day: 62 % fewer anchors per minute (52 % in validation), same score and ch_f; it passes, and the
 #                  user saw fewer moves in the game. config.txt: guitar_join_anchors
-MUSC_TOCABLE = {"dobles_a_nota": True, "unir_s": 0.25, "juntar_anclas": True}
+# Off (G2, 28-12-2026; measured with 'muscriptor --stage g2', see G2_PUERTA in banco.py: it doesn't pass):
+#   sencilla       a simple guitar: only the chords on the strong beats, no single notes (acordes_fuertes)
+MUSC_TOCABLE = {"dobles_a_nota": True, "unir_s": 0.25, "juntar_anclas": True, "sencilla": False}
 SUFIJO_MUSCRIPTOR = "muscriptor.json"
 MUSC_LICENCIA = f"https://huggingface.co/MuScriptor/muscriptor-{MUSC_MODELO}"
 INTERACTIVO = False              # main: True with a terminal and questions on (never from the interface)
@@ -6197,6 +6199,28 @@ def juntar_anclas(anclas, pisadas):
     return [(t, f) for t, f, _, _ in out]
 
 
+def acordes_fuertes(eventos, pulsos):
+    """G2: the events of eventos_de_muscriptor that are a chord (not two notes that dobles_a_nota writes as one) whose nearest
+    sixteenth is a strong beat (tiempos_fuertes), the nearest one of each beat. pulsos: [(time, starts a bar?)]."""
+    import bisect
+    beats, compas = [t for t, _ in pulsos], []
+    for _, empieza in pulsos:
+        compas.append((compas[-1] if compas else 0) + bool(empieza))
+    fuerte, mejor = tiempos_fuertes(compas), {}
+    for e in eventos:
+        t, ps = e[0], e[1]
+        if len(ps) < 2 or (len(ps) == 2 and (ps[1] - ps[0]) % 12 not in (0, 5, 7)):
+            continue
+        i = bisect.bisect_right(beats, t) - 1
+        if not 0 <= i < len(beats) - 1:
+            continue
+        s = int(np.floor(4 * (t - beats[i]) / (beats[i + 1] - beats[i]) + 0.5))
+        k = i + s // 4
+        if s in (0, 4) and fuerte[k] and (k not in mejor or abs(t - beats[k]) < abs(mejor[k][0] - beats[k])):
+            mejor[k] = e
+    return [mejor[k] for k in sorted(mejor)]
+
+
 def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin, tocable=None):
     """Chord templates, chords, single notes, hand shapes and anchors (rellenar_xml_guitarra's lists) from MuScriptor's
     events between t_ini and t_fin (see above), and the counts. tocable: MUSC_TOCABLE's switches (the bench turns them
@@ -6338,8 +6362,10 @@ def escribir_xml_guitarra_muscriptor(xml_bajo, ruta, carpeta, nombre, notas=None
         notas = notas_muscriptor_cancion(carpeta / f"{nombre}.ogg", carpeta / SUFIJO_MUSCRIPTOR)
     t_ini = dentro[0][0] if dentro else 0.0
     t_fin = dentro[-1][0] if dentro else float(raiz.findtext("songLength"))
-    plantillas, acordes, notas_xml, formas, anclas, cuenta = eventos_guitarra_muscriptor(
-        eventos_de_muscriptor(notas), offsets, t_ini, t_fin, tocable)
+    eventos = eventos_de_muscriptor(notas)
+    if (MUSC_TOCABLE if tocable is None else tocable).get("sencilla"):
+        eventos = acordes_fuertes(eventos, dentro)
+    plantillas, acordes, notas_xml, formas, anclas, cuenta = eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin, tocable)
     props = raiz.find("arrangementProperties")
     props.set("powerChords", str(int(cuenta["quintas"] > 0)))
     props.set("barreChords", str(int(cuenta["cejillas"] > 0)))
