@@ -7170,6 +7170,45 @@ N5_CAUSAS = ("cents", "guitar own", "unplayed", "missed", "too low", "upper")
 N5_TECHO = 0.05
 
 
+# ---- P1 to P4, the bass's tuning (28-12-2026; all of this written before processing any of the new songs). N5 says that the
+# guitar's tuning is wrong because the bass's is, and development has two such songs: too few to decide on.
+# P1, new songs: the 49 of the game's rs1compatibilitydisc_p.psarc (the only ones taken as official), in a bench of their own,
+# datos/rs1 (AUTO_CDLC_BANCO there, 'prepare --psarc ... --all --set dev'). Split at random with P1_SEMILLA, apart those whose
+# bass is in E standard and those that aren't: P1_DECIDIR of each to decide, the rest to confirm. With the bench's own: the 20
+# development songs decide, the validation ones confirm (in totals only).
+P1_SEMILLA = 20261228
+P1_DECIDIR = {"standard": 20, "other": 5}
+# P2, the program as it is (new songs: run 'p2' of datos/rs1; the old ones: 0.9.3-b2, the choice of tuning hasn't changed since).
+#   A tuning is wrong when the four strings, as they sound, aren't the official ones. How: too high (unplayed, missed), too low or
+#   upper, as in N5. With fewer than P2_MINIMO wrong songs to decide on, it STOPS there.
+P2_MINIMO = 4
+# P3, where the right tuning gets lost (deciding songs only, from diagnostico.json). Songs whose saved choice isn't the tuning
+# written are left out. Each wrong one, in the first that holds:
+#   not listed  the official tuning isn't in AFINACIONES: it can never be chosen
+#   lost        it competed and another one won
+#   few         notes were heard from the official lowest string up to under ours (pYIN or the final ones), but it didn't compete
+#   not heard   none was
+#   other       the rest
+#   A cause is CLEAR with half or more of the wrong songs.
+P3_CAUSAS = ("not listed", "lost", "few", "not heard", "other")
+# P4, one change for the clear cause of P3, its hypothesis and value written before measuring it. Passes:
+#   deciding:   puts right 2 tunings or more, spoils none, mean bass score down 0.5 at most
+#   confirming (only if deciding passes): puts right 3 or more, spoils 1 at most, the same limit for the score
+#   Passing or not it goes to a branch, off: it changes what is seen in the game.
+P4_PUERTA = {"decide": {"right": 2, "spoiled": 0}, "confirm": {"right": 3, "spoiled": 1}, "score_baja": 0.5}
+
+
+def repartir_p1(canciones):
+    """{key: 'decide' or 'confirm'} from {key: the official bass's four offsets} (see P1_SEMILLA)."""
+    import random
+    azar, out = random.Random(P1_SEMILLA), {}
+    for tipo, n in P1_DECIDIR.items():
+        claves = sorted(k for k, o in canciones.items() if any(o[:4]) == (tipo == "other"))
+        azar.shuffle(claves)
+        out.update({k: "decide" if i < n else "confirm" for i, k in enumerate(claves)})
+    return out
+
+
 def canciones_m(a, cache=None):
     """The songs of the set for M0 to M5: a dict per song with its reference, official guitars, bass XML of the run, lead-in
     silence, beats (song time) and MuScriptor's notes (song time), from the caches only. cache: another cache file for a
