@@ -7125,6 +7125,13 @@ N1_TECHO = {"dev": 0.09, "validation": 0.05}
 # N2, a better place on the neck: only with a clear cause in N1, and only for chord or single: one change, its hypothesis and
 #   its value written before measuring. Gate: M1_PUERTA. Passing or not it goes to a branch, off. With tuning nothing is built
 #   (M3 is closed); with arrangement only the measure gets a second figure next to M0's.
+#   N1 says chord. Hypothesis, written before measuring (28-12-2026): an electric guitar plays its major and minor chords with
+#   barres, not with open shapes. In development, where MuScriptor hears an electric guitar and we write an open major chord,
+#   the official one has no open string for 1899 notes, against 191 on our same string and fret.
+#   The change, with no value to choose (MUSC_TOCABLE "electrica_cejilla"): in a run of major or minor chords with more than
+#   half of its notes from an electric guitar (clean or distorted), the shapes with open strings are left out when there is
+#   another. Fifths, acoustic guitar and the rest don't change. From those counts it can reach some 69 % at the very most.
+#   Validation is read only if development passes.
 # N3, where the notes heard get lost (measure only). Each guitar note MuScriptor heard is right (it matches an official one) or
 # false. A right one is lost if nothing written matches its official note; a false one is removed if nothing written has its
 # pitch within TOL_NOTA. Each, in the step of the program that takes it away:
