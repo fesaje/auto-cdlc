@@ -1773,6 +1773,62 @@ def prueba_m5_palm_mute():
         assert v["confirmed"] == {"decay": True, "brightness": True} and "Hidden" not in texto + json.dumps(v), texto
 
 
+def prueba_n1_causas_posicion():
+    """N1: each note in another place goes to one cause, and they add up. By hand, then the stage end to end."""
+    nota = lambda t, p, s, f: (t, p, s, f, 0.0, False)
+    of = [nota(1.0, 45, 1, 0), nota(2.0, 45, 0, 5), nota(3.0, 50, 1, 5), nota(3.0, 57, 2, 7), nota(4.0, 50, 2, 0), nota(5.0, 52, 2, 2)]
+    otra = [nota(2.001, 45, 1, 0)]
+    nu = [nota(1.0, 45, 1, 0), nota(2.0, 45, 1, 0), nota(3.0, 50, 2, 0), nota(3.0, 57, 3, 2), nota(4.0, 50, 1, 5)]
+    q = b.causas_n1([of, otra], nu, True)
+    assert q == {"found": 5, "same": 1, "tuning": [0, 0, 0], "arrangement": [1, 1, 0], "chord": [2, 2, 0], "single": [1, 0, 1]}, q
+    q = b.causas_n1([of, otra], nu, False)
+    assert q["tuning"] == [4, 3, 1] and q["chord"][0] == 0, q
+    r = b.resumen_n1([q, q])
+    assert r["found"] - r["same"] == sum(v["notes"] for v in r["causes"].values()) == 8 and r["largest"] == "tuning", r
+
+    def mueve(raiz):                                          # the official single notes, on the string below
+        for n in raiz.iter("note"):
+            s, f = int(n.get("string")), int(n.get("fret"))
+            if s > 0 and s != 4:
+                n.set("string", str(s - 1))
+                n.set("fret", str(f + 5))
+    with banco_temporal() as datos:
+        banco_guitarra_m(datos, mueve)
+        texto, d = etapa_m(datos, "n1", "dev")
+        assert d["largest"] == "single" and d["causes"]["single"]["notes"] == d["found"] - d["same"] > 0, texto
+        assert d["causes"]["single"]["higher"] == d["causes"]["single"]["notes"] and d["passes"], texto
+        texto, v = etapa_m(datos, "n1", "validation")
+        assert v["clear"] == "single" and "Hidden" not in texto + json.dumps(v), texto
+
+
+def prueba_n3_notas_perdidas():
+    """N3: the step that takes each heard note away. By hand, then the stage end to end."""
+    g = "clean_electric_guitar"
+    oidas = [(1.0, 1.1, 40, g), (1.0, 1.1, 43, g),             # two notes, a third apart: the low one goes (doubles)
+             (2.0, 2.1, 30, g),                                # an octave up
+             (3.0, 3.1, 40, g), (3.0, 3.1, 47, g), (3.0, 3.1, 53, g),        # its shape lacks the 53
+             (4.0, 4.1, 40, g), (4.0, 4.1, 46, g), (4.0, 4.1, 51, g),        # nothing is written
+             (5.0, 5.1, 45, g), (5.0, 5.1, 52, g), (5.0, 5.1, 57, g),        # joined to an E
+             (6.0, 6.1, 50, g), (6.03, 6.1, 57, g), (6.03, 6.1, 62, g),      # the 57, at 6.0 now, is far from 6.06
+             (9.0, 9.1, 50, g)]                                # after the end
+    nota = lambda t, p: (t, p, 0, 0, 0.0, False)
+    escritas = [nota(*x) for x in ((1.0, 43), (2.0, 42), (3.0, 40), (3.0, 47), (3.0, 52), (5.0, 40), (5.0, 47), (5.0, 52),
+                                   (6.0, 50), (6.0, 57), (6.0, 62))]
+    sin_unir = [n for n in escritas if n[0] != 5.0] + [nota(5.0, p) for p in (45, 52, 57)]
+    of = [nota(*x) for x in ((1.0, 40), (1.0, 43), (3.0, 53), (5.0, 45), (6.06, 57), (3.0, 52))]
+    q = b.pasos_n3(c, [of], oidas, escritas, sin_unir, 0.0, 8.0)
+    assert (q["right"], q["false"]) == (5, 11), q
+    assert {k: q[k] for k in b.N3_PASOS} == {"grouping": [1, 0], "doubles": [1, 0], "joined": [1, 1], "no shape": [0, 3],
+                                             "shape": [1, 0], "octave": [0, 1], "other": [0, 1]}, q
+    assert (q["added_right"], q["added_false"]) == (1, 3), q
+    with banco_temporal() as datos:
+        banco_guitarra_m(datos)
+        texto, d = etapa_m(datos, "n3", "dev")
+        assert d["lost"] == sum(v["right"] for v in d["steps"].values()) <= d["right"] and d["right"] > 50, texto
+        texto, v = etapa_m(datos, "n3", "validation")
+        assert "Hidden" not in texto + json.dumps(v) and isinstance(v["candidates"], list), texto
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""

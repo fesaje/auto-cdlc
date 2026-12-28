@@ -4241,9 +4241,10 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "l4":
         a.label = a.label or "l4"
         return cmd_muscriptor_l4(a)
-    if getattr(a, "stage", None) in ("m0", "m2", "m5"):
+    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n3"):
         a.label = a.label or a.stage
-        return {"m0": cmd_muscriptor_m0, "m2": cmd_muscriptor_m2, "m5": cmd_muscriptor_m5}[a.stage](a)
+        return {"m0": cmd_muscriptor_m0, "m2": cmd_muscriptor_m2, "m5": cmd_muscriptor_m5, "n1": cmd_muscriptor_n1,
+                "n3": cmd_muscriptor_n3}[a.stage](a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
         return cmd_muscriptor_j5b(a)
@@ -7465,6 +7466,174 @@ def cmd_muscriptor_m5(a):
     guardar_m(a, "m5", out)
 
 
+def causas_n1(oficiales, nuestras, afinada):
+    """N1's counts of one song {found, same, <cause>: [notes, official on a higher fret, on a lower one]}: the official notes
+    as cuentas_m0 takes them; afinada: is our tuning the official one?"""
+    todas = [n for notas in oficiales for n in notas]
+    en_of, en_nu = buscador_notas(todas), buscador_notas(nuestras)
+    a_la_vez = {}
+    for n in nuestras:
+        a_la_vez[n[0]] = a_la_vez.get(n[0], 0) + 1
+    q = {"found": 0, "same": 0, **{k: [0, 0, 0] for k in N1_CAUSAS}}
+    vistas = set()
+    for n in todas:
+        if (round(n[0], 2), n[1]) in vistas:
+            continue
+        vistas.add((round(n[0], 2), n[1]))
+        m = en_nu(n[0], n[1])
+        if not m:
+            continue
+        q["found"] += 1
+        sitio = m[0][2:4]
+        if sitio == n[2:4]:
+            q["same"] += 1
+            continue
+        causa = ("tuning" if not afinada else "arrangement" if any(o[2:4] == sitio for o in en_of(n[0], n[1]))
+                 else "chord" if a_la_vez[m[0][0]] > 1 else "single")
+        q[causa][0] += 1
+        q[causa][1] += n[3] > sitio[1]
+        q[causa][2] += n[3] < sitio[1]
+    return q
+
+
+def resumen_n1(cuentas):
+    found, same = sum(q["found"] for q in cuentas), sum(q["same"] for q in cuentas)
+    out = {"found": found, "same": same, "position": round(same / max(found, 1), 4), "causes": {}}
+    for k in N1_CAUSAS:
+        n, alto, bajo = (sum(q[k][i] for q in cuentas) for i in range(3))
+        out["causes"][k] = {"notes": n, "share": round(n / max(found - same, 1), 4), "higher": alto, "lower": bajo,
+                            "ceiling": round(n / max(found, 1), 4)}
+    out["largest"] = max(N1_CAUSAS, key=lambda k: out["causes"][k]["notes"])
+    return out
+
+
+def cmd_muscriptor_n1(a):
+    """N1: why the official notes we have are on another string or fret (see N1_CAUSAS)."""
+    import tempfile
+    c = auto_cdlc()
+    base, faltan = canciones_m(a)
+    cuentas = []
+    with tempfile.TemporaryDirectory(prefix="banco-n1-") as tmp:
+        for x in base:
+            ruta = Path(tmp) / "g.xml"
+            guitarra_del_programa(c, x, ruta)
+            oficiales = [notas_escritas(g, 0.0) for g in guitarras_oficiales(x["ref"]).values()]
+            cuentas.append(causas_n1(oficiales, notas_escritas(ruta, x["pad"]),
+                                     leer_guitarra(ruta, x["pad"])["afinacion"] == x["rg"][0]["afinacion"]))
+    t = resumen_n1(cuentas)
+    print("\n" + "-" * 100 + f"\nN1, written before the data ({len(base)} songs, {faltan} left out): {t['found']} official notes found, "
+          f"{t['same']} on the same string and fret ({t['position']:.1%})")
+    print(f"  {'cause':12} {'notes':>6} {'share':>6} {'ceiling':>8}   official on a higher / lower fret")
+    for k, v in t["causes"].items():
+        print(f"  {k:12} {v['notes']:>6} {v['share']:>6.1%} {v['ceiling']:>+8.1%}   {v['higher']} / {v['lower']}")
+    suma = sum(v["notes"] for v in t["causes"].values())
+    print(f"  Sum of the causes: {suma} of {t['found'] - t['same']}")
+    if CONJUNTO == "dev" or VER_VALIDACION:
+        print(f"  {'song':44} {'position':>8} " + " ".join(f"{k:>11}" for k in N1_CAUSAS))
+        for x, q in zip(base, cuentas):
+            print(f"  {x['song'][:44]:44} {q['same'] / max(q['found'], 1):>8.1%} " + " ".join(f"{q[k][0]:>11}" for k in N1_CAUSAS))
+    techo = t["causes"][t["largest"]]["ceiling"]
+    pasa = techo >= N1_TECHO[CONJUNTO] - 1e-9
+    print(f"  Largest cause: {t['largest']}, ceiling {techo:+.1%} (it has to be {N1_TECHO[CONJUNTO]:.0%} or more) -> "
+          + ("enough in this set" if pasa else "NOT ENOUGH"))
+    out = {"songs_n": len(base), "skipped": faltan, **t, "passes": pasa}
+    if CONJUNTO != "dev":
+        try:
+            dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["n1"]
+        except (OSError, KeyError, ValueError):
+            dev = {}
+        out["clear"] = t["largest"] if pasa and dev.get("passes") and dev.get("largest") == t["largest"] else None
+        print("  Clear cause (the same in both sets): " + (out["clear"] or "NONE"))
+    guardar_m(a, "n1", out)
+
+
+def pasos_n3(c, oficiales, oidas, escritas, sin_unir, t_ini, t_fin):
+    """N3's counts of one song {step: [right notes lost, false notes removed]}, and the totals. oidas: MuScriptor's guitar
+    notes; escritas, sin_unir: what the program writes, and with unir_s off; t_ini, t_fin: the song's bars (song time)."""
+    import bisect
+    en_of, en_nu = buscador_notas([n for notas in oficiales for n in notas]), buscador_notas(escritas)
+
+    def por_golpe(notas):                          # the pitches written at a time (the XML rounds to the millisecond)
+        golpes = {}
+        for n in notas:
+            golpes.setdefault(n[0], set()).add(n[1])
+        tiempos = sorted(golpes)
+
+        def leer(t):
+            i = bisect.bisect_left(tiempos, t - 0.002)
+            return golpes[tiempos[i]] if i < len(tiempos) and tiempos[i] <= t + 0.002 else set()
+        return leer
+    con, sin = por_golpe(escritas), por_golpe(sin_unir)
+    eventos = c.eventos_de_muscriptor(oidas)
+    inicios = [e[0] for e in eventos]
+    clases = lambda ps: {p % 12 for p in ps}
+    q = {"right": 0, "false": 0, **{k: [0, 0] for k in N3_PASOS}}
+    for n in oidas:
+        p, of = int(n[2]), en_of(n[0], int(n[2]))
+        q["right" if of else "false"] += 1
+        if any(en_nu(t, p) for t in ([o[0] for o in of] or [n[0]])):
+            continue
+        t, ps, _, acorde = eventos[bisect.bisect_right(inicios, n[0]) - 1]
+        w = con(t)
+        if p in w:
+            paso = "grouping"
+        elif not t_ini - 1e-3 <= t < t_fin - 0.05:
+            paso = "other"
+        elif acorde and len(ps) == 2 and (ps[1] - ps[0]) % 12 not in (0, 7, 5) and p == ps[0]:
+            paso = "doubles"
+        elif not w:
+            paso = "no shape" if acorde else "other"
+        elif len(ps) == 1 or (len(ps) == 2 and (ps[1] - ps[0]) % 12 not in (0, 7, 5)):
+            paso = "octave" if p % 12 in clases(w) else "other"
+        else:
+            paso = "joined" if p in sin(t) and clases(sin(t)) != clases(w) else "shape"
+        q[paso][0 if of else 1] += 1
+    en_oi = buscador_notas([(n[0], int(n[2])) for n in oidas])
+    nuevas = [n for n in escritas if not en_oi(n[0], n[1])]
+    q["added_right"] = sum(bool(en_of(n[0], n[1])) for n in nuevas)
+    q["added_false"] = len(nuevas) - q["added_right"]
+    return q
+
+
+def cmd_muscriptor_n3(a):
+    """N3: in which step of the program the notes MuScriptor heard get lost (see N3_PASOS)."""
+    import tempfile
+    c = auto_cdlc()
+    base, faltan = canciones_m(a)
+    cuentas = []
+    with tempfile.TemporaryDirectory(prefix="banco-n3-") as tmp:
+        for x in base:
+            escritas = []
+            for tocable in (None, {**c.MUSC_TOCABLE, "unir_s": 0}):
+                guitarra_del_programa(c, x, Path(tmp) / "g.xml", tocable=tocable)
+                escritas.append(notas_escritas(Path(tmp) / "g.xml", x["pad"]))
+            _, raiz, _, dentro, _ = c.base_xml_guitarra(x["xml"])
+            fin = dentro[-1][0] if dentro else float(raiz.findtext("songLength"))
+            cuentas.append(pasos_n3(c, [notas_escritas(g, 0.0) for g in guitarras_oficiales(x["ref"]).values()],
+                                    [n for n in x["notes"] if es_guitarra_musc(n)], *escritas,
+                                    (dentro[0][0] if dentro else 0.0) - x["pad"], fin - x["pad"]))
+    tot = {k: sum(q[k] for q in cuentas) for k in ("right", "false", "added_right", "added_false")}
+    pasos = {k: {"right": sum(q[k][0] for q in cuentas), "false": sum(q[k][1] for q in cuentas)} for k in N3_PASOS}
+    perdidas, quitadas = (sum(v[k] for v in pasos.values()) for k in ("right", "false"))
+    candidatos = [k for k, v in pasos.items() if v["right"] > v["false"]]
+    print("\n" + "-" * 100 + f"\nN3, written before the data ({len(base)} songs, {faltan} left out): MuScriptor heard {tot['right']} right "
+          f"guitar notes and {tot['false']} false ones")
+    print(f"  {'step':10} {'right lost':>10} {'share':>6} {'false removed':>14}")
+    for k, v in pasos.items():
+        print(f"  {k:10} {v['right']:>10} {v['right'] / max(perdidas, 1):>6.1%} {v['false']:>14}" + ("   more right than false" if k in candidatos else ""))
+    print(f"  All: {perdidas} right lost ({perdidas / max(tot['right'], 1):.1%}), {quitadas} false removed "
+          f"({quitadas / max(tot['false'], 1):.1%}). The shapes add {tot['added_right']} right and {tot['added_false']} false ones.")
+    out = {"songs_n": len(base), "skipped": faltan, **tot, "steps": pasos, "lost": perdidas, "removed": quitadas, "more_right": candidatos}
+    if CONJUNTO != "dev":
+        try:
+            dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["n3"]["more_right"]
+        except (OSError, KeyError, ValueError):
+            dev = []
+        out["candidates"] = [k for k in candidatos if k in dev]
+        print(f"  Candidates (in both sets): {', '.join(out['candidates']) or 'NONE'}")
+    guardar_m(a, "n3", out)
+
+
 def cmd_chords(a):
     """The chord baseline before G1 (no new transcription code): madmom's chord recognizer on the mix and on Demucs'
     'other' stem of each bench song, placed on the beat grid of a bench run (its bass XML: the beats auto-cdlc found),
@@ -8038,7 +8207,7 @@ def main():
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, j4, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n3"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). j4: "
