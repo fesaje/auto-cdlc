@@ -7164,6 +7164,8 @@ N4_CANCIONES = 20
 #   WORTH WORKING ON if that raises the position N5_TECHO or more in validation. Development has two such songs, so on its own
 #   it can't be read; a cause is CLEAR with half or more of the songs of both sets together. Whatever comes out, a fix needs its
 #   own line and gate, and M3 stays closed.
+# Measured on 28-12-2026: 2 songs of 20 and 14 of 46; in all 16 the bass's tuning is wrong too. "missed" is CLEAR (8 of 16).
+#   Ceiling: position 63.2 -> 66.4 % in development, 37.9 -> 49.9 % in validation. WORTH WORKING ON.
 N5_CAUSAS = ("cents", "guitar own", "unplayed", "missed", "too low", "upper")
 N5_TECHO = 0.05
 

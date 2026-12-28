@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5 and N1 to N4, 23 to 28-12-2026).
+- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5 and N1 to N5, 23 to 28-12-2026).
   - New option `long_lead_in` (`config.txt`, Settings and `--long-lead-in`; `yes` by default): if the first bass note
     comes before second 8, silence is added so that it comes at second 10. The notes stay in time with the music. Only for
     songs processed from then on. With `no` they start as soon as before.
@@ -40,6 +40,9 @@ files: code, configuration, README and installers.
     the neck, and in songs with another tuning. No step takes away more right notes than false ones in both sets. Playing the
     major and minor chords of an electric guitar with barres takes the right places from 63 to 70 %, under its gate of 72 %.
     Nothing changes in the program.
+  - Bench (development only): `muscriptor --stage n5` says why the tuning isn't the official one on 16 of the 66 songs: the
+    bass's is wrong too, half of the times because its lowest notes aren't used. With the right tuning, the notes in the right
+    place would go from 38 to 50 % on the validation songs. Nothing changes in the program.
   - Bench (development only): `muscriptor --stage j4` (`muscriptor_j4.bat`, a couple of minutes, from the caches) measures
     that option, with the gate written before the data. It passes in development and in validation.
   - Documentation: the usage guide and the FAQ now say that the MuScriptor guitar works best on songs with a single

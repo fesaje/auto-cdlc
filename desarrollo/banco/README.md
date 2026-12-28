@@ -432,6 +432,21 @@ n1` and `n3` (`muscriptor_n.bat`, about a minute). Criteria above `N1_CAUSAS` in
 
   As data: the shapes add notes that weren't heard, 1274 right and 8668 false (1700 and 22219 in validation).
 - **N4, new songs to measure palm mute again: none** outside both sets, with a need of 20. M5 stays closed.
+- **N5, why the tuning isn't the official one: we don't use the low notes of the bass.** `muscriptor --stage n5` (under a minute;
+  leaves `n5-dev.txt` and `n5-val.txt`); criteria above `N5_CAUSAS`. Our guitar copies the bass, and in the 16 songs (2 of 20 and
+  14 of 46) the bass's tuning is wrong too. In none is it only the cents, or a guitar tuned unlike its bass.
+
+  | Cause | Development | Validation |
+  | --- | --- | --- |
+  | Too high, and the official bass goes under our lowest string | 1 | 7 |
+  | Too high, but the official bass hardly goes under it | 0 | 1 |
+  | Too low | 0 | 3 |
+  | The lowest string is right, the others aren't | 1 | 3 |
+
+  In 7 of the 8 songs of the first cause MuScriptor's guitar does go under our 6th string (M3's rule), and in none of the other
+  8. Ceiling, with the official tuning written: position 63.2 -> 66.4 % (+3.1 [0.0, 8.6]) and 37.9 -> 49.9 % (+11.9 [5.5, 19.6]),
+  so it is worth working on (5 or more in validation). N1's ceiling for this cause, 27.3, was too high: with the right tuning many
+  chords are still in another place. Nothing is built; M3 stays closed.
 
 **L2, more time before the first note (26-12-2026).** Gate: the same notes and the same timing as without the option,
 the added silence aside. **Passes** on R.E.M. (the only development song that starts before second 8): its first note
@@ -952,6 +967,22 @@ por canciones.
 
   Como dato: las formas añaden notas que no se oyeron, 1274 buenas y 8668 falsas (1700 y 22219 en validación).
 - **N4, canciones nuevas para volver a medir el palm mute: ninguna** fuera de los dos grupos, y hacían falta 20. M5 sigue cerrada.
+- **N5, por qué la afinación no es la oficial: no aprovechamos las notas graves del bajo.** `muscriptor --stage n5` (menos de un
+  minuto; deja `n5-dev.txt` y `n5-val.txt`); criterios encima de `N5_CAUSAS`. Nuestra guitarra copia la del bajo, y en las 16
+  canciones (2 de 20 y 14 de 46) la afinación del bajo también está mal. En ninguna son solo los cents, ni una guitarra afinada
+  distinta que su bajo.
+
+  | Causa | Desarrollo | Validación |
+  | --- | --- | --- |
+  | Demasiado alta, y el bajo oficial baja de nuestra cuerda más grave | 1 | 7 |
+  | Demasiado alta, pero el bajo oficial casi no baja de ella | 0 | 1 |
+  | Demasiado baja | 0 | 3 |
+  | La cuerda más grave está bien y las otras no | 1 | 3 |
+
+  En 7 de las 8 canciones de la primera causa, la guitarra de MuScriptor sí baja de nuestra sexta cuerda (regla de M3), y en
+  ninguna de las otras 8. Techo, escribiendo la afinación oficial: posición de 63,2 a 66,4 % (+3,1 [0,0, 8,6]) y de 37,9 a 49,9 %
+  (+11,9 [5,5, 19,6]), así que merece la pena (5 o más en validación). El techo de N1 para esta causa, 27,3, era demasiado alto:
+  con la afinación buena, muchos acordes siguen en otro sitio. No se construye nada; M3 sigue cerrada.
 
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo

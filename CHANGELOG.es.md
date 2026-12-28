@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5 y N1 a N4, 23 a 28-12-2026).
+- **Sin publicar** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5 y N1 a N5, 23 a 28-12-2026).
   - Opción nueva `long_lead_in` (`config.txt`, Ajustes y `--long-lead-in`; `yes` por defecto): si la primera nota del bajo
     cae antes del segundo 8, se añade silencio para que caiga en el 10. Las notas siguen a tiempo con la música. Solo en
     las canciones que se procesen desde entonces. Con `no` empiezan tan pronto como antes.
@@ -41,6 +41,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     arriba en el mástil, y en canciones con otra afinación. Ningún paso quita más notas buenas que falsas en los dos grupos. Tocar
     con cejilla los acordes mayores y menores de una guitarra eléctrica sube los sitios acertados del 63 al 70 %, por debajo
     de su puerta del 72 %. No cambia nada en el programa.
+  - Banco (solo desarrollo): `muscriptor --stage n5` dice por qué la afinación no es la oficial en 16 de las 66 canciones: la
+    del bajo también está mal, la mitad de las veces porque no se aprovechan sus notas más graves. Con la afinación buena, las
+    notas en su sitio pasarían del 38 al 50 % en las canciones de validación. No cambia nada en el programa.
   - Banco (solo desarrollo): `muscriptor --stage j4` (`muscriptor_j4.bat`, un par de minutos, con las cachés) mide esa
     opción, con la puerta escrita antes de los datos. Pasa en desarrollo y en validación.
   - Documentación: la guía de uso y las preguntas frecuentes avisan de que la guitarra de MuScriptor funciona mejor en
