@@ -7108,6 +7108,39 @@ M4_PUERTA = {"score": 3.0, "ch_f_baja": 0.01}
 M5_AUC = 0.80
 M5_MIN = 20
 M5_CANCIONES = 5
+# ---- N1 to N4 (28-12-2026; all of this written before any data of these lines). Same guitar, notes, matching and rules as M0.
+# N1, why the position differs (measure only). Of the official notes our guitar has (M0's "found"), those that ours has on
+# another string or fret, each one in the first cause that holds:
+#   tuning       our guitar's tuning isn't the official one (the six offsets of the chord reference, as in M3)
+#   arrangement  ours is where another official arrangement of the song writes it (M0 reads only the first one: a fault of the
+#                measure, not of the guitar)
+#   chord        ours is part of a chord (two or more of our notes at the same time)
+#   single       the rest
+#   The four add up to every note in another place. For each: its share, how many official ones are on a higher or lower fret,
+#   and its ceiling, what the position would gain with all of them right (its notes / found).
+#   CLEAR when the same cause is the largest in both sets and its ceiling is N1_TECHO or more in each.
+N1_CAUSAS = ("tuning", "arrangement", "chord", "single")
+N1_TECHO = {"dev": 0.09, "validation": 0.05}
+# N2, a better place on the neck: only with a clear cause in N1, and only for chord or single: one change, its hypothesis and
+#   its value written before measuring. Gate: M1_PUERTA. Passing or not it goes to a branch, off. With tuning nothing is built
+#   (M3 is closed); with arrangement only the measure gets a second figure next to M0's.
+# N3, where the notes heard get lost (measure only). Each guitar note MuScriptor heard is right (it matches an official one) or
+# false. A right one is lost if nothing written matches its official note; a false one is removed if nothing written has its
+# pitch within TOL_NOTA. Each, in the step of the program that takes it away:
+#   grouping  it is written at its event's time, now too far from the official note
+#   doubles   a stroke of two notes left as one (dobles_a_nota)
+#   joined    a short chord joined to its neighbour (unir_s): its strum sounds another chord than with that switch off, and
+#             with it off the note is written
+#   no shape  a chord nothing is written for
+#   shape     the chord heard changed for a shape that lacks the note
+#   octave    a single note moved by octaves into the guitar's range
+#   other     the rest (outside the song's bars, and so on)
+#   A step is a CANDIDATE if it takes away more right notes than false ones in both sets. Nothing is built.
+N3_PASOS = ("grouping", "doubles", "joined", "no shape", "shape", "octave", "other")
+# N4, could palm mute (M5) be measured again? A count only, no signal is read: official songs with guitar on this computer in
+# neither set, and those with M5_MIN or more notes of each class. With N4_CANCIONES or more, the plan of a new measure is
+# written (not run); with fewer, M5 stays closed.
+N4_CANCIONES = 20
 
 
 def canciones_m(a, cache=None):
