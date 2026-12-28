@@ -1904,6 +1904,103 @@ def prueba_p_afinacion_bajo():
         assert d["clear"] == "not heard" and d["left_out"] == [], texto
 
 
+def prueba_b2_afinacion_muscriptor():
+    """B2: MuScriptor's bass with the tuning its own notes choose, end to end on a bench made from the fixture: the official
+    bass plays a low D our tuning doesn't reach, and MuScriptor hears it. Validation isn't measured before development."""
+    import numpy as np
+    with banco_temporal(B2_PUERTA={"dev": {"right": 2, "spoiled": 0}, "validation": {"right": 1, "spoiled": 0}}) as datos:
+        _, x, diag = b.carpeta_cancion(FIXTURE)
+        an = json.loads((FIXTURE / "analisis.json").read_text(encoding="utf-8"))
+        rejilla = np.array(an["completo"]) - an["pad"]
+        re = [26, 33, 38, 43]                                    # Drop D
+        assert list(an["cuerdas"]) == [28, 33, 38, 43]
+        q = [[n[0], n[1], 26 if k % 3 == 0 else max(n[2], 28)] for k, n in enumerate(an["tab"])]
+        dedos = c.digitar(q, re[::-1], (diag.get("afinacion") or {}).get("digitacion") or "classic")[0]
+        oficial = [{"t": round(c.tiempo_de_slot(rejilla, s0), 4), "midi": p, "string": 4 - cu, "fret": f, "techniques": []}
+                   for s0, _, p, cu, f in dedos]
+        ev = []
+        for n in oficial:
+            ev += [{"type": "start", "index": len(ev), "start_time": n["t"], "pitch": n["midi"], "instrument": "electric_bass"},
+                   {"type": "end", "start_event_index": len(ev), "end_time": n["t"] + 0.1}]
+        compases = b.leer_xml(x, an["pad"])[1]
+        casos = ((datos, "Band - Low 0", ev, [-2, 0, 0, 0]), (datos, "Band - Low 1", ev, [-2, 0, 0, 0]),
+                 (datos, "Band - No bass", [], [0] * 4), (datos / "validation", "Group - Hidden", ev, [-2, 0, 0, 0]))
+        for raiz, nombre, eventos, afinacion in casos:
+            shutil.copytree(FIXTURE, datos / "outputs" / "run1" / nombre)
+            (raiz / "references").mkdir(parents=True, exist_ok=True)
+            (raiz / "references" / f"{nombre}.json").write_text(json.dumps(
+                {"song": nombre, "folder": nombre, "dlc_key": nombre, "cents": 0.0, "notes": oficial, "bars": compases,
+                 "tuning": afinacion}), encoding="utf-8")
+            f = datos / "guitar" / "muscriptor-small" / b.nombre_archivo(nombre) / "mix.json"
+            f.parent.mkdir(parents=True)
+            f.write_text(json.dumps(eventos), encoding="utf-8")
+        a = {"run": "run1"}
+        try:
+            etapa_m(datos, "b2", "validation", **a)
+            raise AssertionError("validation was measured before development")
+        except FileNotFoundError:
+            pass
+        texto, d = etapa_m(datos, "b2", "dev", **a)
+        assert (d["songs_n"], d["changed"], d["put_right"], d["spoiled"], d["passes"]) == (3, 2, 2, 0, True), texto
+        assert [f["few_notes"] for f in d["per_song"]] == [False, False, True] and d["per_song"][0]["tuning"]["new"] == [-2, 0, 0, 0], d
+        assert d["per_song"][0]["new"]["score"] == 100.0 > d["per_song"][0]["now"]["score"] and d["score_interval"][0] >= 0, d
+        assert d["per_song"][2]["new"] == d["per_song"][2]["now"], d
+        texto, v = etapa_m(datos, "b2", "validation", **a)
+        assert v["confirmed"] is True and v["put_right"] == 1 and "Hidden" not in texto + json.dumps(v), texto
+
+
+def prueba_g1_guitarra_con_esa_afinacion():
+    """G1: only with B2 confirmed; the guitar copies the tuning MuScriptor's bass chooses, and nothing else changes."""
+    copiada, elegir = c.afinacion_guitarra, b.afinacion_b2
+    with banco_temporal() as datos:
+        banco_guitarra_m(datos)
+        try:
+            etapa_m(datos, "g1", "dev")
+            raise AssertionError("G1 was measured without B2")
+        except SystemExit:
+            pass
+        (datos / "results").mkdir(exist_ok=True)
+        (datos / "results" / "b2-validation.json").write_text('{"b2": {"confirmed": true}}', encoding="utf-8")
+        texto, d = etapa_m(datos, "g1", "dev")                   # no bass heard: the same tuning, the same guitar
+        assert d["changed"] == 0 and d["now"] == d["new"] and d["passes"] is True, texto
+        try:
+            b.afinacion_b2 = lambda *x: (None, None, [26, 33, 38, 43])
+            texto, d = etapa_m(datos, "g1", "dev")
+        finally:
+            b.afinacion_b2 = elegir
+        assert d["changed"] == 1 and d["new"]["m0"]["position"] < d["now"]["m0"]["position"] and d["passes"] is False, texto
+        assert c.afinacion_guitarra is copiada
+
+
+def prueba_g2_guitarra_sencilla():
+    """G2: which strokes stay (chords on the strong beats only), by hand, and the stage end to end."""
+    beats = [float(x) for x in range(12)]                        # bars of 4 from 0, and one of 3 from 8
+    g = "clean_electric_guitar"
+    ac = lambda t, *ps, i=g: [(t + 0.01 * k, t + 0.5, p, i) for k, p in enumerate(ps)]
+    queda = (ac(0.0, 40, 47, 52) + ac(2.1, 45, 52) + ac(3.9, 45, 57) + ac(8.0, 40, 44, 47))
+    fuera = (ac(1.0, 40, 47, 52) + ac(2.0 - 0.2, 40, 47, 52) + ac(4.12, 40, 47, 52) + ac(5.0, 45, 52) + ac(6.0, 45, 49)
+             + ac(6.02 + 0.1, 50) + ac(9.0, 40, 47) + ac(10.0, 40, 47, 52) + ac(0.0, 28, 35, i="electric_bass"))
+    assert b.notas_g2(c, queda + fuera, beats, [0.0, 4.0, 8.0, 11.0]) == sorted(queda)
+    with banco_temporal() as datos:
+        banco_guitarra_m(datos)
+        texto, d = etapa_m(datos, "g2", "dev")
+        assert d["new"]["single"] == 0 < d["now"]["single"] and 0 < d["new"]["m0"]["written"] < d["now"]["m0"]["written"], texto
+        assert d["now"]["precision"] == d["new"]["precision"] == 1.0 and d["official_lost"] > 0, texto
+        limite = d["new"]["ch_f"] - d["now"]["ch_f"] >= -0.02 and d["new"]["jumps_min"] <= d["now"]["jumps_min"]
+        assert d["passes"] is limite and "Band - Tune" in texto, texto
+        f = datos / "results" / "g2.json"
+        f.write_text(json.dumps({"g2": {**d, "passes": True}}), encoding="utf-8")
+        texto, v = etapa_m(datos, "g2", "validation")
+        assert "confirmed" in v and "Hidden" not in texto + json.dumps(v), texto
+        f.write_text(json.dumps({"g2": {**d, "passes": False}}), encoding="utf-8")
+        (datos / "results" / "g2-validation.json").unlink()
+        try:
+            etapa_m(datos, "g2", "validation")
+            raise AssertionError("validation was measured though development doesn't pass")
+        except FileNotFoundError:
+            pass
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""
