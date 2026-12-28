@@ -1829,6 +1829,39 @@ def prueba_n3_notas_perdidas():
         assert "Hidden" not in texto + json.dumps(v) and isinstance(v["candidates"], list), texto
 
 
+def prueba_n5_afinacion():
+    """N5: each song with another tuning goes to one cause, and the official tuning's ceiling. By hand, then end to end."""
+    mi, re6 = [0] * 6, [-2, 0, 0, 0, 0, 0]
+    assert b.suenan([0, 0], -100) == b.suenan([-1, -1], 0) == [-1, -1]
+    casos = [("cents", mi, mi, [0] * 4, [0] * 4, []), ("guitar own", mi, re6, [0] * 4, [0] * 4, []),
+             ("unplayed", mi, re6, [0] * 4, re6[:4], [-1] * 3 + [5] * 50), ("missed", mi, re6, [0] * 4, re6[:4], [-1] * 4 + [5] * 50),
+             ("unplayed", mi, re6, [0] * 4, re6[:4], [-1] * 9 + [5] * 991), ("too low", re6, mi, re6[:4], [0] * 4, []),
+             ("upper", mi, [0, -1, 0, 0, 0, 0], [0] * 4, [0, -1, 0, 0], [])]
+    for causa, *x in casos:
+        assert b.causa_n5(*x) == causa, (causa, x, b.causa_n5(*x))
+
+    def baja(raiz):                                            # the same sound with the low string two semitones down
+        s0 = int(raiz.find("tuning").get("string0"))
+        raiz.find("tuning").set("string0", str(s0 - 2))
+        for n in raiz.iter():
+            if n.tag in ("note", "chordNote") and n.get("string") == "0":
+                n.set("fret", str(int(n.get("fret")) + 2))
+            if n.tag == "chordTemplate" and int(n.get("fret0", -1)) >= 0:
+                n.set("fret0", str(int(n.get("fret0")) + 2))
+    copiada = c.afinacion_guitarra
+    with banco_temporal() as datos:
+        banco_guitarra_m(datos, baja)
+        texto, d = etapa_m(datos, "n5", "dev")
+        assert d["wrong"] == 1 and sum(v["songs"] for v in d["causes"].values()) == 1 and "Band - Tune" in texto, texto
+        assert d["cases"][0]["official"][0] == d["cases"][0]["ours"][0] - 2 and set(d["position"]) == {"now", "official"}, d
+        texto, v = etapa_m(datos, "n5", "validation")
+        assert sum(v["both"].values()) == 2 and v["clear"] and "Hidden" not in texto + json.dumps(v), texto
+    with banco_temporal() as datos:
+        banco_guitarra_m(datos)
+        texto, d = etapa_m(datos, "n5", "dev")
+        assert d["wrong"] == 0 and d["position"] == {"now": 1.0, "official": 1.0} and c.afinacion_guitarra is copiada, texto
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""

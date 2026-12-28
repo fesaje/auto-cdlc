@@ -4241,10 +4241,10 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "l4":
         a.label = a.label or "l4"
         return cmd_muscriptor_l4(a)
-    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n3"):
+    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n3", "n5"):
         a.label = a.label or a.stage
         return {"m0": cmd_muscriptor_m0, "m2": cmd_muscriptor_m2, "m5": cmd_muscriptor_m5, "n1": cmd_muscriptor_n1,
-                "n3": cmd_muscriptor_n3}[a.stage](a)
+                "n3": cmd_muscriptor_n3, "n5": cmd_muscriptor_n5}[a.stage](a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
         return cmd_muscriptor_j5b(a)
@@ -7658,6 +7658,94 @@ def cmd_muscriptor_n3(a):
     guardar_m(a, "n3", out)
 
 
+def suenan(offsets, cents):
+    """A tuning as it sounds: its offsets with the cents counted, in whole semitones."""
+    return [int(round(o + cents / 100.0)) for o in offsets]
+
+
+def causa_n5(guit, guit_of, bajo, bajo_of, alturas):
+    """N5's cause for one song (see N5_CAUSAS). Tunings as they sound: guit, guit_of, our guitar's and the official one's six
+    strings; bajo, bajo_of, the bass's four. alturas: the official bass notes, in semitones over a standard low E."""
+    if guit == guit_of:
+        return "cents"
+    if bajo == bajo_of:
+        return "guitar own"
+    if bajo[0] > bajo_of[0]:
+        return "missed" if sum(p < bajo[0] for p in alturas) >= max(4, int(0.01 * len(alturas))) else "unplayed"
+    return "too low" if bajo[0] < bajo_of[0] else "upper"
+
+
+def cmd_muscriptor_n5(a):
+    """N5: why our guitar's tuning isn't the official one, and what the official one would give (see N5_CAUSAS)."""
+    import tempfile
+    c = auto_cdlc()
+    base, faltan = canciones_m(a)
+    copiada = c.afinacion_guitarra
+    casos, m0, notas = [], {"now": [], "official": []}, {k: 0 for k in N5_CAUSAS}
+    with tempfile.TemporaryDirectory(prefix="banco-n5-") as tmp:
+        ruta = Path(tmp) / "g.xml"
+        for x in base:
+            oficiales = [notas_escritas(g, 0.0) for g in guitarras_oficiales(x["ref"]).values()]
+            oidas, of = [n for n in x["notes"] if es_guitarra_musc(n)], x["rg"][0]
+            for modo in m0:
+                try:
+                    if modo == "official":
+                        c.afinacion_guitarra = lambda _: list(of["afinacion"])
+                    guitarra_del_programa(c, x, ruta)
+                finally:
+                    c.afinacion_guitarra = copiada
+                nuestras = notas_escritas(ruta, x["pad"])
+                m0[modo].append(cuentas_m0(oficiales, nuestras, oidas))
+                if modo == "now":
+                    guit, escritas = leer_guitarra(ruta, x["pad"]), nuestras
+            if guit["afinacion"] == of["afinacion"]:
+                continue
+            bajo, cents = afinacion_xml(x["xml"])
+            bajo_of, cents_of = (list(x["ref"].get("tuning") or []) + [0] * 4)[:4], cents_de_referencia(x["ref"])
+            alturas = [5 * n["string"] + n["fret"] + int(round(bajo_of[n["string"]] + cents_of / 100.0))
+                       for n in x["ref"].get("notes") or [] if n.get("string") in (0, 1, 2, 3) and n.get("fret") is not None]
+            causa = causa_n5(suenan(guit["afinacion"], guit["cents"]), suenan(of["afinacion"], of["cents"]),
+                             suenan(bajo, cents), suenan(bajo_of, cents_of), alturas)
+            sexta = GUITARRA_ESTANDAR[0] + guit["afinacion"][0] + guit["cents"] / 100.0
+            debajo = sum(n[2] < sexta - 0.5 for n in oidas)
+            n = causas_n1(oficiales, escritas, False)["tuning"][0]
+            notas[causa] += n
+            casos.append({"song": x["song"], "cause": causa, "ours": guit["afinacion"], "official": of["afinacion"],
+                          "bass": bajo, "official_bass": bajo_of, "cents": [round(guit["cents"]), round(of["cents"])], "notes": n,
+                          "under_6th": debajo, "heard": len(oidas),
+                          "under": debajo >= M3_NOTAS and debajo >= M3_PARTE * max(len(oidas), 1)})
+    t = {v: cifras_m0(q) for v, q in m0.items()}
+    total = max(sum(notas.values()), 1)
+    causas = {k: {"songs": sum(y["cause"] == k for y in casos), "notes": notas[k], "share": round(notas[k] / total, 4),
+                  "under": sum(y["cause"] == k and y["under"] for y in casos)} for k in N5_CAUSAS}
+    print("\n" + "-" * 100 + f"\nN5, written before the data ({len(base)} songs, {faltan} left out): {len(casos)} with another tuning")
+    print(f"  {'cause':11} {'songs':>5} {'notes in another place':>23} {'guitar heard under our 6th':>27}")
+    for k, v in causas.items():
+        print(f"  {k:11} {v['songs']:>5} {v['notes']:>16} {v['share']:>6.1%} {v['under']:>19} of {v['songs']}")
+    if CONJUNTO == "dev" or VER_VALIDACION:
+        for y in casos:
+            print(f"    {y['song'][:40]:40} {y['cause']}: ours {y['ours']}, official {y['official']}; bass {y['bass']}, official "
+                  f"{y['official_bass']}; cents {y['cents'][0]} and {y['cents'][1]}; under our 6th {y['under_6th']} of {y['heard']}")
+    sube = t["official"]["position"] - t["now"]["position"]
+    print(f"  Ceiling, written with the official tuning: position {t['now']['position']:.1%} -> {t['official']['position']:.1%} ({sube:+.1%}), "
+          f"lost {t['now']['lost']:.1%} -> {t['official']['lost']:.1%}")
+    out = {"songs_n": len(base), "skipped": faltan, "wrong": len(casos), "causes": causas, "position": {v: x["position"] for v, x in t.items()},
+           "lost": {v: x["lost"] for v, x in t.items()}, "worth": sube >= N5_TECHO - 1e-9}
+    if CONJUNTO == "dev":
+        out["cases"] = casos
+    else:
+        print(f"  Worth working on ({N5_TECHO:.0%} or more): {'YES' if out['worth'] else 'NO'}")
+        try:
+            dev = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))["n5"]
+            juntas = {k: v["songs"] + dev["causes"][k]["songs"] for k, v in causas.items()}
+        except (OSError, KeyError, ValueError):
+            juntas = None
+        n = sum(juntas.values()) if juntas else 0
+        out["both"], out["clear"] = juntas, next((k for k, v in (juntas or {}).items() if n and 2 * v >= n), None)
+        print(f"  Both sets together: {juntas}; clear cause: {out['clear'] or 'NONE'}")
+    guardar_m(a, "n5", out)
+
+
 def cmd_chords(a):
     """The chord baseline before G1 (no new transcription code): madmom's chord recognizer on the mix and on Demucs'
     'other' stem of each bench song, placed on the beat grid of a bench run (its bass XML: the beats auto-cdlc found),
@@ -8231,7 +8319,7 @@ def main():
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, j4, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n3"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n3", "n5"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). j4: "
