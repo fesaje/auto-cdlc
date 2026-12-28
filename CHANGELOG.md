@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5 and N1 to N5, 23 to 28-12-2026).
+- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5 and P1 to P3, 23 to 28-12-2026).
   - New option `long_lead_in` (`config.txt`, Settings and `--long-lead-in`; `yes` by default): if the first bass note
     comes before second 8, silence is added so that it comes at second 10. The notes stay in time with the music. Only for
     songs processed from then on. With `no` they start as soon as before.
@@ -57,6 +57,9 @@ files: code, configuration, README and installers.
     whether the place of a guitar note in the stereo image, or its register among the other guitar notes, tells Lead notes
     from Rhythm ones, with the criterion written before the data. Measured: nothing separates in development, closed.
     Nothing changes in the program.
+  - Bench (development only): `tuning` says how often the bass's tuning isn't the official one and where the right one gets lost, now
+    also with 49 songs of the game's `rs1compatibilitydisc_p.psarc`. It is wrong on 28 of 116 songs, for different reasons: none
+    explains half of the failures, so no fix is tried. Nothing changes in the program.
   - The README now lists the audio formats it takes: `.mp3`, `.flac`, `.wav`, `.ogg`, `.opus`, `.m4a`, `.aac` and `.wma`.
     Nothing changes in the program.
 

@@ -448,6 +448,22 @@ n1` and `n3` (`muscriptor_n.bat`, about a minute). Criteria above `N1_CAUSAS` in
   so it is worth working on (5 or more in validation). N1's ceiling for this cause, 27.3, was too high: with the right tuning many
   chords are still in another place. Nothing is built; M3 stays closed.
 
+**P1 to P4, the bass's tuning (28-12-2026): no single cause, so no change is tried.** N5 blames the bass's tuning, and development
+has too few wrong ones. 49 new songs, those of the game's `rs1compatibilitydisc_p.psarc`, go to a bench of their own, `datos/rs1`:
+`prepare --psarc <file> --all --set dev` and `run --set dev --label p2 --separation auto` with `AUTO_CDLC_BANCO` there, and
+`tuning --stage p1` (without it) splits them at random. Then `tuning --stage p2 --group decide|confirm` and `tuning --stage p3`
+(seconds, no audio). Criteria above `P1_SEMILLA` in `banco.py`.
+
+| P2, wrong bass tunings | Songs | Wrong | Not in E standard | Wrong among these |
+| --- | --- | --- | --- | --- |
+| Deciding, old and new | 20 + 25 | 3 + 5 | 6 + 5 | 3 + 4 |
+| Confirming, old and new (totals only) | 47 + 24 | 15 + 5 | 16 + 4 | 12 + 4 |
+
+- P3, where the right tuning gets lost in the 8 deciding songs: it competes and loses 3; the low notes are heard but it doesn't get to
+  compete 3; it isn't in the program's list 1; other 1. A cause needed half of them (4): **P4 isn't built**.
+- As data, seen afterwards and not measured: on Everlong and Slither the final notes have plenty under E1 (106 and 426), but
+  `elegir_afinacion` only looks at them when pYIN already goes under E1.
+
 **L2, more time before the first note (26-12-2026).** Gate: the same notes and the same timing as without the option,
 the added silence aside. **Passes** on R.E.M. (the only development song that starts before second 8): its first note
 goes from 2.900 to 10.000 s, F 1.000, same strings, frets and techniques, times within 1.0 ms and bars within 0.0 ms. **Correction (27-12-2026):** that first note
@@ -983,6 +999,22 @@ por canciones.
   ninguna de las otras 8. Techo, escribiendo la afinación oficial: posición de 63,2 a 66,4 % (+3,1 [0,0, 8,6]) y de 37,9 a 49,9 %
   (+11,9 [5,5, 19,6]), así que merece la pena (5 o más en validación). El techo de N1 para esta causa, 27,3, era demasiado alto:
   con la afinación buena, muchos acordes siguen en otro sitio. No se construye nada; M3 sigue cerrada.
+
+**P1 a P4, la afinación del bajo (28-12-2026): no hay una causa única, así que no se prueba ningún cambio.** N5 culpa a la afinación
+del bajo, y en desarrollo hay muy pocas mal. 49 canciones nuevas, las del `rs1compatibilitydisc_p.psarc` del juego, van a un banco
+aparte, `datos/rs1`: `prepare --psarc <archivo> --all --set dev` y `run --set dev --label p2 --separation auto` con `AUTO_CDLC_BANCO`
+ahí, y `tuning --stage p1` (sin él) las reparte al azar. Después, `tuning --stage p2 --group decide|confirm` y `tuning --stage p3`
+(segundos, sin audio). Criterios encima de `P1_SEMILLA` en `banco.py`.
+
+| P2, afinaciones del bajo mal | Canciones | Mal | Fuera de E estándar | Mal entre estas |
+| --- | --- | --- | --- | --- |
+| Decidir, antiguas y nuevas | 20 + 25 | 3 + 5 | 6 + 5 | 3 + 4 |
+| Confirmar, antiguas y nuevas (solo totales) | 47 + 24 | 15 + 5 | 16 + 4 | 12 + 4 |
+
+- P3, dónde se pierde la afinación buena en las 8 canciones de decidir: compite y pierde 3; las notas graves se oyen pero no llega a
+  competir 3; no está en la lista del programa 1; otra cosa 1. Una causa necesitaba la mitad (4): **P4 no se construye**.
+- Como dato, visto después y sin medir: en Everlong y Slither las notas finales tienen muchas por debajo de E1 (106 y 426), pero
+  `elegir_afinacion` solo las mira cuando pYIN ya baja de E1.
 
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo

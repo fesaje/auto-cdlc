@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5 y N1 a N5, 23 a 28-12-2026).
+- **Sin publicar** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5, N1 a N5 y P1 a P3, 23 a 28-12-2026).
   - Opción nueva `long_lead_in` (`config.txt`, Ajustes y `--long-lead-in`; `yes` por defecto): si la primera nota del bajo
     cae antes del segundo 8, se añade silencio para que caiga en el 10. Las notas siguen a tiempo con la música. Solo en
     las canciones que se procesen desde entonces. Con `no` empiezan tan pronto como antes.
@@ -59,6 +59,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     comprueba si el sitio de una nota de guitarra en el estéreo, o su registro entre las demás notas de guitarra, distingue
     las de Lead de las de Rhythm, con el criterio escrito antes de los datos. Medido: nada separa en desarrollo, cerrado. No
     cambia nada en el programa.
+  - Banco (solo desarrollo): `tuning` dice cuántas veces la afinación del bajo no es la oficial y dónde se pierde la buena, ahora
+    también con 49 canciones del `rs1compatibilitydisc_p.psarc` del juego. Está mal en 28 de 116 canciones, por motivos distintos:
+    ninguno explica la mitad de los fallos, así que no se prueba ningún arreglo. No cambia nada en el programa.
   - El README dice ahora qué formatos de audio acepta: `.mp3`, `.flac`, `.wav`, `.ogg`, `.opus`, `.m4a`, `.aac` y `.wma`.
     No cambia nada en el programa.
 
