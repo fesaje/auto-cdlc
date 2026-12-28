@@ -46,7 +46,8 @@ uploaded anywhere.
    unzip it and run **`install.bat`** (on Linux: the `-linux.zip` and `./install.sh`; on Mac, beta: the
    `-mac.zip` and `install.command`, see [Linux and macOS](docs/en/installation.md#linux)). It finds your Rocksmith installs and asks where the songs should go.
 3. **Put your mp3s** in `input` and run **`auto-cdlc.bat`** (the interface) or **`process.bat`** (straight
-   away, asking a few questions).
+   away, asking a few questions). Besides `.mp3` it takes `.flac`, `.wav`, `.ogg`, `.opus`, `.m4a`, `.aac` and
+   `.wma`.
 
 ## 🔁 From mp3 to playing
 

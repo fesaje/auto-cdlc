@@ -57,6 +57,8 @@ files: code, configuration, README and installers.
     whether the place of a guitar note in the stereo image, or its register among the other guitar notes, tells Lead notes
     from Rhythm ones, with the criterion written before the data. Measured: nothing separates in development, closed.
     Nothing changes in the program.
+  - The README now lists the audio formats it takes: `.mp3`, `.flac`, `.wav`, `.ogg`, `.opus`, `.m4a`, `.aac` and `.wma`.
+    Nothing changes in the program.
 
 - **1.0.3** (roadmap J5b and J5c, 22-12-2026).
   - Bass notes from MuScriptor (experimental). Songs made with the MuScriptor guitar now take its bass too, with no

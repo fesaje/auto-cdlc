@@ -46,7 +46,7 @@ por canción y sin subir tu música a ningún sitio.
    el `-mac.zip` e `install.command`, mira [Linux y macOS](docs/es/instalacion.md#linux)). Busca tus instalaciones de Rocksmith y te pregunta dónde
    dejar las canciones.
 3. **Mete tus mp3** en `input` y ejecuta **`auto-cdlc.bat`** (la interfaz) o **`process.bat`** (directo,
-   con unas pocas preguntas).
+   con unas pocas preguntas). Además de `.mp3` acepta `.flac`, `.wav`, `.ogg`, `.opus`, `.m4a`, `.aac` y `.wma`.
 
 ## 🔁 Del mp3 a tocar
 
