@@ -2177,6 +2177,43 @@ def prueba_configurar_muscriptor():
             os.environ.pop("CERRADO", None)
 
 
+def prueba_wav_con_etiqueta_id3():
+    """A WAV renamed to .mp3 with an ID3 tag in front (ffmpeg: "invalid start code ID3 in RIFF header") is decoded from the
+    end of the tag, whole, and its tag is read; a plain file is decoded as always, and a broken one still fails."""
+    import numpy as np
+    import soundfile as sf
+    if not shutil.which("ffmpeg"):
+        try:
+            import imageio_ffmpeg  # noqa: F401
+        except ImportError:
+            raise Saltada("no ffmpeg")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        sf.write(str(tmp / "a.wav"), 0.3 * np.sin(2 * np.pi * 98 * np.arange(44100) / 44100), 44100, subtype="PCM_16")
+        wav = (tmp / "a.wav").read_bytes()
+        texto = b"\x03Test title"
+        cuerpo = b"TIT2" + len(texto).to_bytes(4, "big") + b"\0\0" + texto + b"\0" * 300
+        n = len(cuerpo)
+        tag = b"ID3\x03\0\0" + bytes([n >> 21 & 127, n >> 14 & 127, n >> 7 & 127, n & 127]) + cuerpo
+        for nombre, datos, salto in (("plano.mp3", wav, 0), ("tag.mp3", tag + wav, len(tag)),
+                                     ("doble.mp3", tag + tag + wav, 2 * len(tag))):
+            (tmp / nombre).write_bytes(datos)
+            assert c.bytes_id3(tmp / nombre) == salto, nombre
+            c.DIAG.clear()
+            c.decodificar(tmp / nombre, tmp / "out.wav")
+            info = sf.info(str(tmp / "out.wav"))
+            assert info.frames == 44100 and info.channels == 2, (nombre, info)
+            assert (c.DIAG.get("entrada") or {}).get("id3_saltado_bytes", 0) == salto, nombre
+        assert c.leer_etiquetas(tmp / "tag.mp3").get("title") == "Test title"
+        for nombre, datos in (("rota.mp3", b"nada" * 500), ("rota_tag.mp3", tag + b"nada" * 500)):
+            (tmp / nombre).write_bytes(datos)
+            try:
+                c.decodificar(tmp / nombre, tmp / "out.wav")
+            except RuntimeError:
+                continue
+            raise AssertionError(nombre + " should fail")
+
+
 def main():
     global ACTUALIZAR
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])

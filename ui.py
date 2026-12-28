@@ -310,6 +310,31 @@ class ElegirDlc(ModalScreen):
         self.dismiss(None)
 
 
+class FaltaWwise(ModalScreen):
+    """Before a batch without Wwise: says that no song will have a .psarc and lets the person stop. Returns True to go on."""
+    BINDINGS = [Binding("escape", "cancelar", T("Cancelar", "Cancel"))]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="dialogo"):
+            yield Label(T("[b]Falta Wwise[/b]\n\nSin él se analizan las canciones, pero no se crea el .psarc y no podrás "
+                          "jugarlas en Rocksmith.\n\n", "[b]Wwise is missing[/b]\n\nWithout it the songs are analysed, but "
+                          "no .psarc is made and you can't play them in Rocksmith.\n\n"))
+            yield Label((c.texto_wwise_no_valida() if c.WWISE_NO_VALIDAS else c.texto_sin_wwise()), markup=False)
+            yield Label(T("\nSi sigues, al instalarlo no hará falta analizarlas otra vez.",
+                          "\nIf you go on, they won't need analysing again once it's installed."))
+            with Horizontal(id="botones"):
+                yield Button(T("Cancelar", "Cancel"), variant="primary", id="ww-no")
+                yield Button(T("Seguir sin .psarc", "Go on without .psarc"), id="ww-si")
+
+    @on(Button.Pressed, "#ww-no")
+    def action_cancelar(self):
+        self.dismiss(False)
+
+    @on(Button.Pressed, "#ww-si")
+    def seguir(self):
+        self.dismiss(True)
+
+
 # ---------------------------------------------------------------- rating dialog (roadmap C2)
 OPCIONES_NOTA = [(T("sin valorar", "not rated"), "")] + [
     (f"{n} – {T(*c.NOTAS_VALORACION[n])}", str(n)) for n in range(5, 0, -1)]
@@ -835,7 +860,7 @@ class AutoCdlc(App):
     #ajustes Horizontal { height: auto; }
     #ajustes Label { width: 50; padding: 1 1 0 0; }
     #ajustes Input, #ajustes Select { width: 1fr; }
-    Retocar, ElegirDlc, Valorar, ConfigurarMuscriptor { align: center middle; }
+    Retocar, ElegirDlc, Valorar, ConfigurarMuscriptor, FaltaWwise { align: center middle; }
     ConfigurarMuscriptor #dialogo { width: 90%; max-width: 110; max-height: 100%; overflow-y: auto; }
     ConfigurarMuscriptor Label { width: 100%; }
     ConfigurarMuscriptor .paso { margin-top: 1; }
@@ -849,7 +874,7 @@ class AutoCdlc(App):
     Retocar #dialogo { max-height: 100%; overflow-y: auto; }
     Valorar #dialogo Label { width: 100%; }
     Valorar .fila-switch Label { width: 1fr; }
-    ElegirDlc Label { width: 100%; }
+    ElegirDlc Label, FaltaWwise Label { width: 100%; }
     #cfg-buscar-dlc, #cfg-musc-config { margin-left: 1; }
     #dialogo { width: 70; height: auto; border: thick $primary; background: $surface; padding: 1 2; }
     #botones { height: auto; margin-top: 1; }
@@ -1685,7 +1710,10 @@ class AutoCdlc(App):
             self.marcar_nodo(ev.node)
 
     @on(Button.Pressed, "#t-empezar")
-    def empezar(self):
+    def _boton_empezar(self):
+        self.empezar()
+
+    def empezar(self, sin_wwise=False):
         if self.terminada:                       # after a batch the button reads "New batch"
             self.volver_a_opciones()
             return
@@ -1693,10 +1721,15 @@ class AutoCdlc(App):
         if not marcadas:
             self.notify(T("No hay canciones marcadas", "No songs ticked"), severity="warning")
             return
+        if c.COMPILAR and not c.WWISE and not sin_wwise:
+            c.WWISE = c.buscar_wwise(c.leer_configuracion().get("wwise") or None)   # it may have been installed since
+            if not c.WWISE:
+                self.push_screen(FaltaWwise(), lambda seguir: self.empezar(sin_wwise=True) if seguir else None)
+                return
         if self.usa_muscriptor() and not c.muscriptor_listo():
             self.notify(T("Antes, configura MuScriptor (una vez): la tanda empieza al terminar.",
                           "Set up MuScriptor first (once): the batch starts when it's done."))
-            self.configurar_muscriptor(despues=self.empezar)
+            self.configurar_muscriptor(despues=lambda: self.empezar(sin_wwise=sin_wwise))
             return
         if self.por_afinacion:                   # D8: processed in the tree's order, tuning by tuning
             self.grupos_afin()

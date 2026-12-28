@@ -8,6 +8,11 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 files: code, configuration, README and installers.
 
 - **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5 and P1 to P3, 23 to 28-12-2026).
+  - If Wwise is missing, the interface says so when you press Start, and lets you cancel or go on without a `.psarc`; the
+    console says it again right before "Start?". It used to appear only on opening the program, and some people analysed
+    songs they couldn't play.
+  - Fixed: a WAV renamed to `.mp3` with an ID3 tag in front couldn't be opened ("invalid start code ID3 in RIFF header").
+    The tag is now skipped, and the artist and title are read from it.
   - New option `long_lead_in` (`config.txt`, Settings and `--long-lead-in`; `yes` by default): if the first bass note
     comes before second 8, silence is added so that it comes at second 10. The notes stay in time with the music. Only for
     songs processed from then on. With `no` they start as soon as before.

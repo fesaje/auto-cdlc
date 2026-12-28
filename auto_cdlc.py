@@ -684,6 +684,52 @@ def ffmpeg(*args):
         raise RuntimeError(f"ffmpeg falló: {(r.stderr or '').strip()[:500]}")
 
 
+def bytes_id3(ruta):
+    """Size of the ID3v2 tags a file starts with (0 if it has none)."""
+    total = 0
+    with open(ruta, "rb") as f:
+        while True:
+            f.seek(total)
+            cab = f.read(10)
+            if len(cab) < 10 or cab[:3] != b"ID3" or any(b & 0x80 for b in cab[6:]):
+                return total
+            total += 10 + (cab[6] << 21 | cab[7] << 14 | cab[8] << 7 | cab[9]) + (10 if cab[5] & 0x10 else 0)
+
+
+def decodificar(ruta, destino):
+    """An input song as stereo 44.1 kHz WAV. ffmpeg goes by the content, not by the extension, but it can't open a WAV
+    renamed to .mp3 that got an ID3 tag in front ("invalid start code ID3 in RIFF header"): if it fails and there is
+    such a tag, it tries again from the end of the tag."""
+    salida = ("-vn", "-ac", "2", "-ar", "44100", str(destino))
+    try:
+        ffmpeg("-i", str(ruta), *salida)
+    except RuntimeError:
+        salto = bytes_id3(ruta)
+        if not salto:
+            raise
+        try:
+            ffmpeg("-skip_initial_bytes", str(salto), "-i", str(ruta), *salida)
+        except RuntimeError:
+            salto = 0
+        if not salto:
+            raise                            # the first error, the one about the file as it is
+        DIAG.setdefault("entrada", {})["id3_saltado_bytes"] = salto
+
+
+def abrir_etiquetas(ruta):
+    """mutagen's easy tags of a file. A WAV with an ID3 tag in front isn't an MP3 for mutagen: its tag is read alone."""
+    import mutagen
+    try:
+        return mutagen.File(str(ruta), easy=True)
+    except mutagen.MutagenError:
+        if not bytes_id3(ruta):
+            raise
+        from types import SimpleNamespace
+        from mutagen.easyid3 import EasyID3
+        t = EasyID3(str(ruta))
+        return SimpleNamespace(tags=t, get=t.get)
+
+
 ETIQUETA_BASURA = re.compile(
     r"^(unknown( artist)?|artista desconocido|desconocido|various( artists)?|varios( artistas)?|va|"
     r"track ?\d*|pista ?\d*|untitled|sin t[ií]tulo|audio ?track|new recording.*|\d+)$"
@@ -694,8 +740,7 @@ def leer_etiquetas(ruta):
     """Etiquetas ID3/Vorbis/MP4 del archivo, ya reparadas (vacío si no hay o no se pueden leer)."""
     out = {}
     try:
-        import mutagen
-        tags = mutagen.File(str(ruta), easy=True)
+        tags = abrir_etiquetas(ruta)
         if tags and tags.tags:
             for clave in ("artist", "albumartist", "title", "album", "date", "tracknumber", "genre"):
                 v = " / ".join(x.strip() for x in (tags.get(clave) or []) if x and x.strip())
@@ -1041,8 +1086,8 @@ def album_y_anio(ruta):
     """Álbum y año de las etiquetas del archivo (si no hay: álbum vacío y año actual)."""
     album, year, de_etiqueta = "", time.localtime().tm_year, False
     try:
-        import mutagen, re
-        tags = mutagen.File(str(ruta), easy=True)
+        import re
+        tags = abrir_etiquetas(ruta)
         if tags:
             album = arreglar_texto((tags.get("album") or [""])[0].strip())
             m = re.search(r"(19|20)\d\d", (tags.get("date") or [""])[0])
@@ -7021,7 +7066,7 @@ def procesar(ruta, salida, forzar):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)
         mezcla = tmp / "mezcla.wav"
-        ffmpeg("-i", str(ruta), "-vn", "-ac", "2", "-ar", "44100", str(mezcla))
+        decodificar(ruta, mezcla)
         mezcla_mono = tmp / "mezcla_mono.wav"
         ffmpeg("-i", str(mezcla), "-ac", "1", str(mezcla_mono))
         duracion = sf.info(str(mezcla)).duration
@@ -8513,6 +8558,11 @@ def planificar(archivos, salida, forzar, preguntar):
           + (", approximate)." if estimado else " in your earlier batches).")))
     if not cola:
         return []
+    if COMPILAR and not WWISE:
+        log(T("\nAVISO: falta Wwise. Se analizarán las canciones, pero ninguna tendrá .psarc para jugarla en Rocksmith\n"
+              "hasta que lo instales y ejecutes --rebuild (entonces no hay que analizarlas otra vez).",
+              "\nWARNING: Wwise is missing. The songs will be analysed, but none will have a .psarc to play in Rocksmith\n"
+              "until you install it and run --rebuild (they don't need analysing again then)."))
     if not si_no(preguntar(T("¿Empezar? (s/n)", "Start? (y/n)"), T("s", "y"), lambda x: x.lower()[:1] in "syn")):
         return None
     return cola
