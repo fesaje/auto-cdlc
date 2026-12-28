@@ -1801,6 +1801,35 @@ def prueba_n1_causas_posicion():
         assert v["clear"] == "single" and "Hidden" not in texto + json.dumps(v), texto
 
 
+def prueba_n2_cejilla_electrica():
+    """N2: with the switch on, an electric guitar's major and minor chords take no open shape; the rest, as always."""
+    assert c.MUSC_TOCABLE["electrica_cejilla"] is False
+    mi, la5 = (40, 47, 52, 56, 59, 64), (45, 52, 57)
+
+    def trastes(instrumentos, tocable=None, acorde=mi):        # that chord at 1 s, A5 at 3 s
+        notas = [(1.0, 1.5, p, instrumentos[k % len(instrumentos)]) for k, p in enumerate(acorde)]
+        notas += [(3.0, 3.5, p, instrumentos[0]) for p in la5]
+        ev = c.eventos_de_muscriptor(notas)
+        plantillas, acordes, *_ = c.eventos_guitarra_muscriptor(ev, [0] * 6, 0.0, 9.0, tocable, c.notas_electricas(notas, ev))
+        return [plantillas[cid][2] for _, cid, _ in acordes]
+    si = {**c.MUSC_TOCABLE, "electrica_cejilla": True}
+    abiertos = trastes(["distorted_electric_guitar"])
+    assert abiertos == [[0, 2, 2, 1, 0, 0], [-1, 0, 2, 2, -1, -1]], abiertos
+    for g in ("distorted_electric_guitar", "clean_electric_guitar"):
+        t = trastes([g], si)
+        assert 0 not in t[0], t
+        assert trastes([g], si, la5) == trastes([g], None, la5) == [abiertos[1]] * 2       # a fifth keeps its open shape
+        assert c.etiqueta_acorde([a + f for a, f in zip(c.GUITARRA_ABIERTAS, t[0]) if f >= 0])[:2] == (4, "maj"), t
+    assert trastes(["acoustic_guitar"], si) == abiertos
+    assert trastes(["acoustic_guitar", "clean_electric_guitar"], si) == abiertos          # half and half: not more than half
+    with banco_temporal() as datos:
+        banco_guitarra_m(datos)
+        texto, d = etapa_m(datos, "n2", "dev")
+        assert d["variants"]["now"]["m0"]["position"] == 1.0 and not d["passes"] and "DOES NOT PASS" in texto, texto
+        texto, v = etapa_m(datos, "n2", "validation")
+        assert v["confirmed"] is False and v["counts"] is None and "Hidden" not in texto + json.dumps(v), texto
+
+
 def prueba_n3_notas_perdidas():
     """N3: the step that takes each heard note away. By hand, then the stage end to end."""
     g = "clean_electric_guitar"

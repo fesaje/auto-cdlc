@@ -4241,9 +4241,9 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "l4":
         a.label = a.label or "l4"
         return cmd_muscriptor_l4(a)
-    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n3"):
+    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n2", "n3"):
         a.label = a.label or a.stage
-        return {"m0": cmd_muscriptor_m0, "m2": cmd_muscriptor_m2, "m5": cmd_muscriptor_m5, "n1": cmd_muscriptor_n1,
+        return {"m0": cmd_muscriptor_m0, "m2": cmd_muscriptor_m2, "m5": cmd_muscriptor_m5, "n1": cmd_muscriptor_n1, "n2": cmd_muscriptor_n2,
                 "n3": cmd_muscriptor_n3}[a.stage](a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
@@ -7130,7 +7130,8 @@ N1_TECHO = {"dev": 0.09, "validation": 0.05}
 #   the official one has no open string for 1899 notes, against 191 on our same string and fret.
 #   The change, with no value to choose (MUSC_TOCABLE "electrica_cejilla"): in a run of major or minor chords with more than
 #   half of its notes from an electric guitar (clean or distorted), the shapes with open strings are left out when there is
-#   another. Fifths, acoustic guitar and the rest don't change. From those counts it can reach some 69 % at the very most.
+#   another. Fifths, acoustic guitar and the rest keep their shapes to choose from (the hand may still
+#   take them nearer to a barre). From those counts it can reach some 69 % at the very most.
 #   Validation is read only if development passes.
 # N3, where the notes heard get lost (measure only). Each guitar note MuScriptor heard is right (it matches an official one) or
 # false. A right one is lost if nothing written matches its official note; a false one is removed if nothing written has its
@@ -7552,6 +7553,44 @@ def cmd_muscriptor_n1(a):
         out["clear"] = t["largest"] if pasa and dev.get("passes") and dev.get("largest") == t["largest"] else None
         print("  Clear cause (the same in both sets): " + (out["clear"] or "NONE"))
     guardar_m(a, "n1", out)
+
+
+def pasa_m1(antes, ahora, conjunto):
+    """M1's gate (M1_PUERTA): {condition: does it hold?}."""
+    pos, pos0 = ahora["m0"]["position"], antes["m0"]["position"]
+    return {"position": (pos >= M1_PUERTA["position"] - 1e-9) if conjunto == "dev"
+            else pos - pos0 >= M1_PUERTA["position_val"] - 1e-9,
+            "score": ahora["score"] - antes["score"] >= -M1_PUERTA["score_baja"] - 1e-9,
+            "ch_f": ahora["ch_f"] - antes["ch_f"] >= -M1_PUERTA["ch_f_baja"] - 1e-9,
+            "jumps": ahora["jumps_min"] <= antes["jumps_min"] * (1 + M1_PUERTA["saltos"]) + 1e-9,
+            "barres": ahora["bad_barres"] == 0}
+
+
+def cmd_muscriptor_n2(a):
+    """N2: no open shapes for the major and minor chords of an electric guitar (see N2 above N3_PASOS)."""
+    c = auto_cdlc()
+    base, faltan = canciones_m(a)
+    filas = medir_modos_m(c, base, {"now": {**c.MUSC_TOCABLE, "electrica_cejilla": False},
+                                    "barres": {**c.MUSC_TOCABLE, "electrica_cejilla": True}})
+    puerta = puerta_de(filas["now"])
+    t = {v: resumen_modo_m(fs, puerta) for v, fs in filas.items()}
+    print("\n" + "-" * 100 + f"\nN2, written before the data ({len(base)} songs, {len(puerta)} gate songs, {faltan} left out)")
+    if CONJUNTO == "dev" or VER_VALIDACION:
+        print(f"{'song':44} {'position':>16} {'score':>15}")
+        for x, y in zip(filas["now"], filas["barres"]):
+            p, q = cifras_m0([x["m0"]])["position"] or 0, cifras_m0([y["m0"]])["position"] or 0
+            print(f"{x['song'][:44]:44} {p:>7.1%} ->{q:>6.1%} {x['row']['score']:>6.1f} ->{y['row']['score']:>6.1f}")
+    print(f"{'variant':10} {'position':>8} {'lost':>6} {'score':>6} {'ch_f':>7} {'jumps/min':>9} {'bad barres':>10}")
+    for v, x in t.items():
+        print(f"{v:10} {x['m0']['position']:>8.1%} {x['m0']['lost']:>6.1%} {x['score']:>6.2f} {x['ch_f']:>7.4f} {x['jumps_min']:>9.2f} "
+              f"{x['bad_barres']:>10}")
+    ok = pasa_m1(t["now"], t["barres"], CONJUNTO)
+    pasa = all(ok.values())
+    print("  Gate: " + ", ".join(f"{k} {'ok' if v else 'NO'}" for k, v in ok.items()) + " -> " + ("PASSES" if pasa else "DOES NOT PASS"))
+    out = {"songs_n": len(base), "skipped": faltan, "variants": t, "gate": ok, "passes": pasa,
+           "counts": {v: [[f["m0"]["found"], f["m0"]["same_place"]] for f in fs] for v, fs in filas.items()} if CONJUNTO == "dev" else None}
+    confirmar_m(a, "n2", pasa, out)
+    guardar_m(a, "n2", out)
 
 
 def pasos_n3(c, oficiales, oidas, escritas, sin_unir, t_ini, t_fin):
@@ -8214,7 +8253,7 @@ def main():
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, j4, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n3"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n2", "n3"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). j4: "

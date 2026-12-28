@@ -5453,10 +5453,14 @@ def coste_forma(forma):
     return 0.08 * base + {"abierta": 0.0, "quinta6": 0.1, "quinta5": 0.1}.get(nombre, 0.4)
 
 
-def elegir_formas(tramos, offsets):
+def elegir_formas(tramos, offsets, sin_abiertas=None):
     """One shape for each run of the same chord [(root, kind)], with a Viterbi over the runs: the shape's own cost
-    (higher frets and barres cost more, open shapes nothing) and moving the hand between runs (0.15 per fret)."""
+    (higher frets and barres cost more, open shapes nothing) and moving the hand between runs (0.15 per fret).
+    sin_abiertas: for each run, leave out the shapes with open strings if there is another?"""
     cands = [formas_posibles(r, q, offsets) or [None] for r, q in tramos]
+    if sin_abiertas:
+        cands = [([f for f in cs if f is not None and 0 not in f[0]] or cs) if sin else cs
+                 for cs, sin in zip(cands, sin_abiertas)]
     if not tramos:
         return []
     costes = [[0.0 if f is None else coste_forma(f) for f in cands[0]]]
@@ -5704,7 +5708,9 @@ MUSC_SUENA_S = 2.0               # an event with no sustain rings until the next
 #                  is not written: the hand stays (juntar_anclas). Notes, chords and fingers don't change. Measured the
 #                  same day: 62 % fewer anchors per minute (52 % in validation), same score and ch_f; it passes, and the
 #                  user saw fewer moves in the game. config.txt: guitar_join_anchors
-MUSC_TOCABLE = {"dobles_a_nota": True, "unir_s": 0.25, "juntar_anclas": True}
+# Off (roadmap N2, 28-12-2026; measured with 'muscriptor --stage n2', see N2 in banco.py):
+#   electrica_cejilla  major and minor chords heard mostly from an electric guitar take no open shape if there is another
+MUSC_TOCABLE = {"dobles_a_nota": True, "unir_s": 0.25, "juntar_anclas": True, "electrica_cejilla": False}
 SUFIJO_MUSCRIPTOR = "muscriptor.json"
 MUSC_LICENCIA = f"https://huggingface.co/MuScriptor/muscriptor-{MUSC_MODELO}"
 INTERACTIVO = False              # main: True with a terminal and questions on (never from the interface)
@@ -6152,10 +6158,23 @@ def juntar_anclas(anclas, pisadas):
     return [(t, f) for t, f, _, _ in out]
 
 
-def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin, tocable=None):
+def notas_electricas(notas, eventos):
+    """{event time: (its notes from an electric guitar, all its notes)} of eventos_de_muscriptor's events."""
+    import bisect
+    inicios, out = [e[0] for e in eventos], {}
+    for n in notas:
+        nombre = n[3].lower()
+        if "guitar" in nombre and "bass" not in nombre:
+            t = inicios[bisect.bisect_right(inicios, n[0]) - 1]
+            e, m = out.get(t, (0, 0))
+            out[t] = (e + ("electric" in nombre), m + 1)
+    return out
+
+
+def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin, tocable=None, electricas=None):
     """Chord templates, chords, single notes, hand shapes and anchors (rellenar_xml_guitarra's lists) from MuScriptor's
     events between t_ini and t_fin (see above), and the counts. tocable: MUSC_TOCABLE's switches (the bench turns them
-    off to compare)."""
+    off to compare). electricas: notas_electricas', for electrica_cejilla."""
     tocable = MUSC_TOCABLE if tocable is None else tocable
     abiertas = [b + o for b, o in zip(GUITARRA_ABIERTAS, offsets)]
     ev = [e for e in eventos if t_ini - 1e-3 <= e[0] < t_fin - 0.05]
@@ -6213,7 +6232,11 @@ def eventos_guitarra_muscriptor(eventos, offsets, t_ini, t_fin, tocable=None):
             else:
                 juntos.append([c, ks])
         tramos = juntos
-    elegidas = elegir_formas([c if c[1] in ("maj", "min", "5") else (c[0], "other") for c, _ in tramos], offsets)
+    sin_abiertas = None
+    if tocable.get("electrica_cejilla") and electricas:
+        votos = lambda ks: [sum(v) for v in zip(*(electricas.get(ev[k][0], (0, 0)) for k in ks))]
+        sin_abiertas = [c[1] in ("maj", "min") and 2 * votos(ks)[0] > votos(ks)[1] for c, ks in tramos]
+    elegidas = elegir_formas([c if c[1] in ("maj", "min", "5") else (c[0], "other") for c, _ in tramos], offsets, sin_abiertas)
     plantillas, ids = [], {}
     acordes, formas, anclas, notas_sueltas = [], [], [], []
     cuenta = {"tramos": len(tramos), "sin_forma": 0, "abiertas": 0, "cejillas": 0, "quintas": 0, "otros": 0,
@@ -6293,8 +6316,9 @@ def escribir_xml_guitarra_muscriptor(xml_bajo, ruta, carpeta, nombre, notas=None
         notas = notas_muscriptor_cancion(carpeta / f"{nombre}.ogg", carpeta / SUFIJO_MUSCRIPTOR)
     t_ini = dentro[0][0] if dentro else 0.0
     t_fin = dentro[-1][0] if dentro else float(raiz.findtext("songLength"))
+    eventos = eventos_de_muscriptor(notas)
     plantillas, acordes, notas_xml, formas, anclas, cuenta = eventos_guitarra_muscriptor(
-        eventos_de_muscriptor(notas), offsets, t_ini, t_fin, tocable)
+        eventos, offsets, t_ini, t_fin, tocable, notas_electricas(notas, eventos))
     props = raiz.find("arrangementProperties")
     props.set("powerChords", str(int(cuenta["quintas"] > 0)))
     props.set("barreChords", str(int(cuenta["cejillas"] > 0)))
