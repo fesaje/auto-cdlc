@@ -7147,6 +7147,25 @@ N3_PASOS = ("grouping", "doubles", "joined", "no shape", "shape", "octave", "oth
 # written (not run); with fewer, M5 stays closed.
 # Counted on 28-12-2026: none left outside both sets. M5 stays closed.
 N4_CANCIONES = 20
+# N5, why the guitar's tuning isn't the official one (28-12-2026; measure only, nothing is built; written before the data). Ours
+# is the bass's (afinacion_guitarra), and the bass only goes under E standard when a lower note repeats (elegir_afinacion).
+# The songs are N1's: the six offsets of our guitar aren't those of the chord reference. Tunings are compared as they sound
+# (offset + cents / 100, rounded). Each song, in the first cause that holds:
+#   cents        the same open strings once the cents are counted: only written in another way
+#   guitar own   our bass has the official bass tuning; the official guitar has another one
+#   unplayed     our bass's lowest string is too high, and the official bass hardly goes under it (fewer notes than the
+#                program asks for: the greater of 4 and 1 % of them): the bass can't tell
+#   missed       the same, but the official bass does go under it: we didn't hear or didn't use those notes
+#   too low      our bass's lowest string is too low
+#   upper        the lowest string is right, another one isn't
+# As data: the notes of N1's tuning cause in each, and in how many songs MuScriptor's guitar goes under our 6th string with
+# M3's rule (M3_NOTAS and M3_PARTE, any distance).
+# Ceiling: the same guitar written with the official guitar's offsets (an oracle: not something the program can do).
+#   WORTH WORKING ON if that raises the position N5_TECHO or more in validation. Development has two such songs, so on its own
+#   it can't be read; a cause is CLEAR with half or more of the songs of both sets together. Whatever comes out, a fix needs its
+#   own line and gate, and M3 stays closed.
+N5_CAUSAS = ("cents", "guitar own", "unplayed", "missed", "too low", "upper")
+N5_TECHO = 0.05
 
 
 def canciones_m(a, cache=None):
