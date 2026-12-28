@@ -8,6 +8,10 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
 - **Sin publicar** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5, N1 a N5 y P1 a P3, 23 a 28-12-2026).
+  - Si falta Wwise, la interfaz lo avisa al pulsar Empezar y deja cancelar o seguir sin `.psarc`; en la consola sale otra vez
+    justo antes de «¿Empezar?». Antes solo salía al abrir el programa y había quien analizaba canciones que no podía jugar.
+  - Corregido: un WAV renombrado a `.mp3` con una etiqueta ID3 delante no se podía abrir ("invalid start code ID3 in RIFF
+    header"). Ahora se salta la etiqueta y se leen de ella el artista y el título.
   - Opción nueva `long_lead_in` (`config.txt`, Ajustes y `--long-lead-in`; `yes` por defecto): si la primera nota del bajo
     cae antes del segundo 8, se añade silencio para que caiga en el 10. Las notas siguen a tiempo con la música. Solo en
     las canciones que se procesen desde entonces. Con `no` empiezan tan pronto como antes.
