@@ -7260,6 +7260,8 @@ B2_SEMILLA = 20261228
 # If one passes, the other 14 development songs are run with that variant only, with the same gates; nothing is turned on. If neither
 # does, Dettato closes for the guitar. As data, they decide nothing: the notes as heard (right of the heard, official ones heard, F),
 # what is left of MuScriptor's guitar keeping only the agreed notes, and each ear's delay against the official chart.
+# Measured on 29-12-2026: score 58.45 now, 39.96 A, 53.30 B; ch_f 0.6623, 0.4773, 0.5557; double check, AUC 0.676 A, 0.679 B, no song
+#   at the gate. NEITHER PASSES: Dettato is closed for the guitar, and the other 14 songs aren't run.
 DETTATO_VERSION = "2.0.1"
 D1_VARIANTES = {"A": "mix", "B": "g6s"}
 D1_CANCIONES = ("Foo Fighters - Everlong", "Muse - Knights of Cydonia", "Nirvana - Heart Shaped Box",

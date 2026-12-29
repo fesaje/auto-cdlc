@@ -1061,6 +1061,22 @@ sobre las canciones.
   Los acordes de los tiempos fuertes aciertan tanto como el resto: mejor en 10 canciones y peor en 10. Su parte del programa está,
   apagada, en la rama `g2-guitarra-sencilla`.
 
+**D1, Dettato como otro oído para la guitarra (29-12-2026; escrito antes de los datos): no pasa ni solo ni como segunda opinión,
+cerrado.** `muscriptor --stage d1 --set dev` (`dettato_d1.bat`; deja `d1-dev.txt`; unas 4 horas, y si se corta sigue donde iba).
+Dettato 2.0.1 en su propio entorno, contra MuScriptor small, en las seis canciones de M4. A: la mezcla, con sus pistas de
+guitarra. B: el stem de guitarra guardado, con todas sus notas. Criterios encima de `D1_PUERTA` en `banco.py`.
+
+  | Seis canciones | MuScriptor | A | B | Puerta |
+  | --- | --- | --- | --- | --- |
+  | Nota de guitarra | 58,45 | 39,96 | 53,30 | 61,45 o más |
+  | `ch_f` | 0,6623 | 0,4773 | 0,5557 | 0,6523 o más |
+  | Buenas, de las notas oídas | 49,8 % | 59,7 % | 48,0 % | |
+  | Notas oficiales oídas | 70,8 % | 42,3 % | 70,4 % | |
+  | Segunda opinión, AUC | | 0,676 | 0,679 | 0,80 o más |
+
+  Con B, las notas de MuScriptor en que coinciden los dos aciertan el 65,4 % en vez del 49,8 %, pero se pierde el 19,8 % de las
+  buenas. Ninguna de las seis canciones llega a la puerta del AUC. Las otras 14 no se miden.
+
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo
 8): su primera nota pasa de 2,900 a 10,000 s, F 1,000, mismas cuerdas, trastes y técnicas, tiempos a 1,0 ms como mucho y
