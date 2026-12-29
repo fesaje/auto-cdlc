@@ -2001,6 +2001,67 @@ def prueba_g2_guitarra_sencilla():
             pass
 
 
+def argparse_m(etapa, **otros):
+    """The arguments of 'muscriptor --stage <etapa>'."""
+    import argparse
+    return argparse.Namespace(**{"run": "run1", "model": "small", "label": etapa, "stage": etapa, "set": "dev", "plan": False,
+                                 "show_validation": False, "hybrid": False, "source": "mix", "baseline": "g4-e1", "ref": None,
+                                 "tables": False, **otros})
+
+
+def prueba_d1_dettato():
+    """D1: Dettato's notes against the official ones and MuScriptor's, by hand, and the pilot end to end from made-up caches."""
+    of = [[(1.0, 45, 0, 5, 0.0, False), (2.0, 50, 1, 5, 0.0, False), (3.0, 52, 1, 7, 0.0, False)], [(1.001, 45, 1, 0, 0.0, False)]]
+    de = [(1.02, 1.5, 45, "electric_guitar"), (2.03, 2.5, 50, "piano"), (2.5, 2.6, 33, "electric_bass"), (4.0, 4.5, 60, "acoustic_guitar")]
+    assert [n[2] for n in b.guitarra_d1("A", de)] == [45, 60] and [n[2] for n in b.guitarra_d1("B", de)] == [45, 50, 33, 60]
+    assert all(b.es_guitarra_musc(n) for n in b.guitarra_d1("B", de))
+    o = b.oido_d1(of, b.guitarra_d1("A", de))
+    assert (o["heard"], o["heard_right"], o["official"], o["official_heard"]) == (2, 1, 3, 1) and o["delays"] == [0.02], o
+    o = b.cifras_oido_d1([o, o])
+    assert (o["right"], o["found"], o["f"], o["delay_ms"]) == (0.5, 0.3333, 0.4, 20.0), o
+    mus = [(1.0, 1.1, 45, "g"), (2.0, 2.1, 50, "g"), (3.0, 3.1, 52, "g"), (4.0, 4.1, 60, "g"), (5.0, 5.1, 61, "g")]
+    pares = b.acuerdo_d1(of, mus, de)                          # the piano's note agrees too; 52 isn't heard, 60 is but it is wrong
+    assert pares == [(True, True), (True, True), (True, False), (False, True), (False, False)], pares
+    puerta = {**b.D1_PUERTA, "min": 2, "songs": 1}
+    with banco_temporal(D1_PUERTA=puerta):
+        d = b.cifras_acuerdo_d1([pares])
+        assert (d["auc"], d["separates"], d["right_now"], d["right_agreed"], d["right_lost"]) == (0.5833, False, 0.6, 0.6667, 0.3333), d
+        assert b.cifras_acuerdo_d1([[(True, True)] * 4 + [(True, False)] + [(False, False)] * 3])["separates"] is True
+        assert b.cifras_acuerdo_d1([[(True, True)] * 4])["auc"] is None
+    ac = lambda x, y: {"A": {"auc": x, "separates": bool(x and x >= 0.8)}, "B": {"auc": y, "separates": bool(y and y >= 0.8)}}
+    tot = lambda x, y, ch=0.5: {"now": {"score": 50.0, "ch_f": 0.5}, "A": {"score": x, "ch_f": ch}, "B": {"score": y, "ch_f": 0.5}}
+    d = b.decidir_d1(tot(53.0, 40.0), ac(None, 0.7))
+    assert d == {"alone": {"variant": "A", "passes": True}, "double": {"variant": "B", "passes": False}, "passes": True}, d
+    assert not b.decidir_d1(tot(52.9, 52.9), ac(0.7, 0.7))["passes"] and b.decidir_d1(tot(1, 1), ac(0.8, 0.8))["double"]["variant"] == "A"
+    assert not b.decidir_d1(tot(60.0, 55.0, ch=0.48), ac(0.7, 0.7))["passes"]      # the best one fails its chords: the other isn't tried
+    with banco_temporal(D1_CANCIONES=("Band - Tune",), D1_PUERTA=puerta) as datos:
+        banco_guitarra_m(datos)
+        mus = b.notas_muscriptor(None, datos / "guitar" / "muscriptor-small" / "Band - Tune" / "mix.json", "small")
+
+        def guardar(v, notas):
+            f = b.cache_d1(v, "Band - Tune")
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps({"version": b.DETTATO_VERSION, "notes": notas}), encoding="utf-8")
+        texto = io.StringIO()
+        with contextlib.redirect_stdout(texto):
+            assert b.cmd_muscriptor_d1(argparse_m("d1", plan=True)) is None
+        assert "2 transcriptions missing" in texto.getvalue(), texto.getvalue()
+        guardar("A", [[t0, t1, p, 90, "electric_guitar"] for t0, t1, p, _ in mus])
+        guardar("B", [[t0, t1, p, 90, "piano"] for t0, t1, p, _ in mus[::2]])
+        texto, d = etapa_m(datos, "d1", "dev")
+        assert d["totals"]["A"] == d["totals"]["now"] and d["heard"]["A"]["right"] == d["heard"]["now"]["right"] == 1.0, texto
+        assert d["totals"]["B"]["score"] < d["totals"]["A"]["score"] and d["double"]["B"]["right_lost"] > 0.4, texto
+        assert not d["passes"] and "Dettato closes" in texto, texto
+        guardar("A", [[t0, t1, p, 90, "piano"] for t0, t1, p, _ in mus])         # no guitar track at all: it scores 0
+        texto, d = etapa_m(datos, "d1", "dev")
+        assert d["totals"]["A"]["score"] == 0 and d["heard"]["A"]["heard"] == 0 and d["double"]["A"]["agreed"] == len(mus), texto
+        try:
+            etapa_m(datos, "d1", "validation")
+            raise AssertionError("the pilot was measured in validation")
+        except FileNotFoundError:
+            pass
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""
