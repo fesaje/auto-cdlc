@@ -8087,8 +8087,8 @@ def texto_copiar_psarc(plan):
     """The plan of psarc_que_faltan in words."""
     n, m = len(plan["faltan"]), len(plan["distintos"])
     return (T(f"{n} .psarc por copiar ({plan['bytes'] / 1e6:.0f} MB)", f"{n} .psarc to copy ({plan['bytes'] / 1e6:.0f} MB)")
-            + (T(f"; {plan['iguales']} ya están", f"; {plan['iguales']} already there") if plan["iguales"] else "")
-            + (T(f"; {m} están con otro tamaño y no se tocan", f"; {m} there with another size, left alone") if m else ""))
+            + (T(f"; ya estaban: {plan['iguales']}", f"; {plan['iguales']} already there") if plan["iguales"] else "")
+            + (T(f"; {m} con otro tamaño, que no se toca", f"; {m} there with another size, left alone") if m else ""))
 
 
 def texto_copiados(copiados, errores):
