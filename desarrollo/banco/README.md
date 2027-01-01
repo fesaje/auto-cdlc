@@ -550,8 +550,6 @@ same name downloads another model over a file this small. Criteria above `FILOBA
   | Of the ones it agrees with | 86.4 % of 2735 | |
   | Right ones it doesn't agree with | 28.2 % | |
 
-  The nearest miss of the second opinions tried so far.
-
 **Q17, MuScriptor medium (1-1-2027): not measured.** Its weights ask for the licence to be accepted on Hugging Face with an account, and that
 wasn't done.
 
@@ -1242,8 +1240,6 @@ de PyPI con el mismo nombre descarga otro modelo encima de un archivo tan peque�
   | Nuestras notas buenas | 61,0 % de 5394 | |
   | De las notas en que coincide | 86,4 % de 2735 | |
   | Buenas en las que no coincide | 28,2 % | |
-
-  Es la segunda opinión que más cerca se ha quedado de las probadas hasta ahora.
 
 **Q17, MuScriptor mediano (1-1-2027): sin medir.** Sus pesos piden aceptar la licencia en Hugging Face con una cuenta, y no se había hecho.
 
