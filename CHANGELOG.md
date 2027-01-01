@@ -49,6 +49,8 @@ files: code, configuration, README and installers.
     passes: string and fret +0.029 (gate 0.03), 3 tunings put right but 1 spoiled (gate: none), pick AUC 0.27 (gate 0.80). Closed.
   - Bench (development only): `muscriptor --stage q15` asks FiloBass, on the bass stem, about our bass notes. It doesn't pass, by little (AUC 0.789,
     gate 0.80): closed. MuScriptor medium (Q17) wasn't measured: its licence has to be accepted first.
+  - Bench (development only): `muscriptor --stage q16` lets Guitab choose the string and fret of MuScriptor's guitar notes. It doesn't pass: 66.0 % in
+    place against 68.9 % with the program's own fingering (gate 72 %). Closed.
 
 - **1.0.4** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5, P1 to P3, B2 and G2, 23 to 28-12-2026; L1, 01-01-2027).
   - **Choose the tuning yourself** when the one detected is wrong: **e** (Retouch) > Tuning, or `--regenerate … --tuning E`

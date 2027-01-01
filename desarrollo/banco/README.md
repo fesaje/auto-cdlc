@@ -553,6 +553,18 @@ same name downloads another model over a file this small. Criteria above `FILOBA
 **Q17, MuScriptor medium (1-1-2027): not measured.** Its weights ask for the licence to be accepted on Hugging Face with an account, and that
 wasn't done.
 
+**Q16, Guitab for the guitar's string and fret (1-1-2027; written before the data): doesn't pass, closed.** `muscriptor --stage q16 --set dev`
+(`guitab_q16.bat`; leaves `q16-dev.txt`; 11 minutes on CPU). Guitab (E25, non-commercial weights) hears nothing new here: it only chooses the
+string and fret of the notes the program already writes from MuScriptor, in the 15 development songs in standard E, on the kept guitar stem.
+Criteria above `Q16_PUERTA` in `banco.py`.
+
+  | 15 songs, 23,434 notes | The program's fingering | Guitab's | Gate |
+  | --- | --- | --- | --- |
+  | On the official string and fret | 68.9 % [47.0, 83.3] | **66.0 %** [47.1, 78.6] | 72 % or more |
+  | `ch_f` | 0.5371 | 0.5371 | not lower |
+
+  It is better in 7 songs, worse in 7 and the same in one.
+
 **L2, more time before the first note (26-12-2026).** Gate: the same notes and the same timing as without the option,
 the added silence aside. **Passes** on R.E.M. (the only development song that starts before second 8): its first note
 goes from 2.900 to 10.000 s, F 1.000, same strings, frets and techniques, times within 1.0 ms and bars within 0.0 ms. **Correction (27-12-2026):** that first note
@@ -1242,6 +1254,18 @@ de PyPI con el mismo nombre descarga otro modelo encima de un archivo tan peque�
   | Buenas en las que no coincide | 28,2 % | |
 
 **Q17, MuScriptor mediano (1-1-2027): sin medir.** Sus pesos piden aceptar la licencia en Hugging Face con una cuenta, y no se había hecho.
+
+**Q16, Guitab para la cuerda y el traste de la guitarra (1-1-2027; escrito antes de los datos): no pasa, cerrado.** `muscriptor --stage q16 --set dev`
+(`guitab_q16.bat`; deja `q16-dev.txt`; 11 minutos en CPU). Aquí Guitab (E25, pesos no comerciales) no añade nada que oiga: solo elige la cuerda
+y el traste de las notas que el programa ya escribe de MuScriptor, en las 15 canciones de desarrollo en Mi estándar, sobre el stem de guitarra
+guardado. Criterios encima de `Q16_PUERTA` en `banco.py`.
+
+  | 15 canciones, 23.434 notas | La digitación del programa | La de Guitab | Puerta |
+  | --- | --- | --- | --- |
+  | En la cuerda y el traste oficiales | 68,9 % [47,0, 83,3] | **66,0 %** [47,1, 78,6] | 72 % o más |
+  | `ch_f` | 0,5371 | 0,5371 | que no baje |
+
+  Mejora en 7 canciones, empeora en 7 y en una queda igual.
 
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo

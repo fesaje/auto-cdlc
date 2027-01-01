@@ -51,6 +51,8 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     Cerradas.
   - Banco (solo desarrollo): `muscriptor --stage q15` pregunta a FiloBass, sobre el stem de bajo, por nuestras notas. No pasa, por poco (AUC 0,789,
     puerta 0,80): cerrado. MuScriptor mediano (Q17) no se ha medido: antes hay que aceptar su licencia.
+  - Banco (solo desarrollo): `muscriptor --stage q16` deja que Guitab elija la cuerda y el traste de las notas de guitarra de MuScriptor. No pasa: 66,0 %
+    en su sitio contra el 68,9 % de la digitación del programa (puerta 72 %). Cerrado.
 
 - **1.0.4** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5, N1 a N5, P1 a P3, B2 y G2, 23 a 28-12-2026; L1, 01-01-2027).
   - **Elegir la afinación a mano** cuando la detectada no es la buena: la **e** (Retocar) > Afinación, o `--regenerate …

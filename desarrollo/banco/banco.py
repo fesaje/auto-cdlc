@@ -8816,6 +8816,7 @@ def cmd_muscriptor_q1(a):
 #   gate       M0's position (official notes we have that are on the same string and fret, pooled) Q16_PUERTA or more, and ch_f (gate songs) not
 #              lower. One variant. As data: the same for the program's own fingering, and the 95 % interval over the songs.
 #   Whether a hand can play it isn't judged here. If it passes it is only proposed.
+# Measured on 1-1-2027: 66.0 % in place against 68.9 % with the program's own fingering, ch_f the same. Doesn't pass; closed.
 Q16_PUERTA = 0.72
 Q16_TRAMAS = 5
 GUITAB_SHA256 = "9b25c6361062e6b40e4d5bb0122141b73e5e1fa82bfd850fb18575e4f3089076"
