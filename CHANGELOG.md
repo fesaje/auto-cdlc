@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap D1, R1 and S1, 29-12-2026 to 1-1-2027).
+- **Unreleased** (roadmap D1, R1, S1 and Q1 to Q34, 29-12-2026 to 1-1-2027).
   - MuScriptor's bass is now **only an option**: `bass_notes = auto` means `own` (auto-cdlc's notes), also on the songs with the
     MuScriptor guitar, which took its bass in 1.0.3 and 1.0.4. It scores better on average on the bench, but it can leave long
     stretches without a single note. To have it as before, `bass_notes = with_guitar` (`config.txt` or Settings). Songs already
@@ -21,6 +21,11 @@ files: code, configuration, README and installers.
   - Bench (development only): `muscriptor --stage s1` measures a guitar with only the notes that MuScriptor and Riley agree on, on
     the other 14 development songs. 66 of each 100 notes written are right, instead of 48, but the chords fall by half (`ch_f` 0.50
     to 0.24) and 29 % of the official notes are left in a gap. It doesn't pass. Nothing changes in the program.
+  - Bench (development only): `muscriptor --stage q1` measures MuScriptor's bass with our notes where it goes quiet for 4 s or more, with the
+    gate written before the data. It passes on the development songs (+0.9 points) but validation doesn't confirm it: only 30 of each 100
+    notes put there are right, with a gate of 50. Closed. Nothing changes in the program.
+  - Bench (development only): `learn --stage q9` compares the pick the program detects with the official arrangements'. It doesn't tell a pick from
+    fingers (AUC 0.44, with a gate of 0.80; right in 23 of 45 songs). Nothing changes in the program.
 
 - **1.0.4** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5, P1 to P3, B2 and G2, 23 to 28-12-2026; L1, 01-01-2027).
   - **Choose the tuning yourself** when the one detected is wrong: **e** (Retouch) > Tuning, or `--regenerate … --tuning E`

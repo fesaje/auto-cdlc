@@ -7318,6 +7318,8 @@ S1_HUECO_S = 2.0
 #   Validation, only if development passes, once and in totals: the same gate, word for word.
 # No other length of silence and no other way of joining the two is tried. If it passes it is built off, on the branch q1-dos-oidos;
 # bass_notes = auto goes on meaning our notes.
+# Measured on 1-1-2027: development, 4.3 % in a gap, recovered 52.6 %, filling notes right 58.7 %, score +0.89: passes. Validation, 1.4 %,
+#   56.4 %, 29.7 % and -0.02: NOT CONFIRMED (the filling notes), closed; nothing was built.
 Q1_JUEZ = 0.01
 Q1_CALLA_S = 4.0
 Q1_PUERTA = {"recovered": 0.50, "right": 0.50, "score_baja": 0.3}
@@ -7332,6 +7334,7 @@ Q1_PUERTA = {"recovered": 0.50, "right": 0.50, "score_baja": 0.3}
 #   gate   AUC (auc_de) of the picked songs over the others: Q9_AUC or more in both groups. "confirm" is measured once, only if "decide"
 #          passes.
 #   data   how many songs today's threshold gets right, and how many saying always fingers does. The program isn't changed.
+# Measured on 1-1-2027: 23 and 22 songs to decide, AUC 0.435. DOES NOT PASS; "confirm" wasn't measured.
 Q9_MIN = 8
 Q9_AUC = 0.80
 

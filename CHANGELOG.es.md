@@ -7,7 +7,7 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (roadmap D1, R1 y S1, del 29-12-2026 al 1-1-2027).
+- **Sin publicar** (roadmap D1, R1, S1 y Q1 a Q34, del 29-12-2026 al 1-1-2027).
   - El bajo de MuScriptor pasa a ser **solo una opción**: `bass_notes = auto` significa ahora `own` (las notas de auto-cdlc),
     también en las canciones con la guitarra de MuScriptor, que en la 1.0.3 y la 1.0.4 llevaban su bajo. En el banco puntúa
     mejor de media, pero puede dejar tramos largos sin ninguna nota. Para tenerlo como antes, `bass_notes = with_guitar`
@@ -22,6 +22,11 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - Banco (solo desarrollo): `muscriptor --stage s1` mide una guitarra con solo las notas en que coinciden MuScriptor y Riley, en las
     otras 14 canciones de desarrollo. Aciertan 66 de cada 100 notas escritas, en lugar de 48, pero los acordes caen a la mitad
     (`ch_f` de 0,50 a 0,24) y el 29 % de las notas oficiales se queda en un hueco. No pasa. No cambia nada en el programa.
+  - Banco (solo desarrollo): `muscriptor --stage q1` mide el bajo de MuScriptor con nuestras notas donde calla 4 s o más, con la puerta
+    escrita antes de los datos. Pasa en las canciones de desarrollo (+0,9 puntos), pero validación no lo confirma: solo 30 de cada 100
+    notas puestas ahí son buenas, con la puerta en 50. Cerrado. No cambia nada en el programa.
+  - Banco (solo desarrollo): `learn --stage q9` compara la púa que detecta el programa con la de los arreglos oficiales. No distingue la púa
+    de los dedos (AUC 0,44, con la puerta en 0,80; acierta en 23 de 45 canciones). No cambia nada en el programa.
 
 - **1.0.4** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5, N1 a N5, P1 a P3, B2 y G2, 23 a 28-12-2026; L1, 01-01-2027).
   - **Elegir la afinación a mano** cuando la detectada no es la buena: la **e** (Retocar) > Afinación, o `--regenerate …

@@ -486,6 +486,26 @@ Criteria and exact definitions above `B2_PUERTA` in `banco.py`. 20 development s
   The chords on the strong beats are right as often as the rest: better in 10 songs and worse in 10. The program's side of it is, off,
   in the branch `g2-guitarra-sencilla`.
 
+**Q1, the bass with two ears (1-1-2027; written before the data): passes in development, NOT confirmed in validation, closed.**
+`muscriptor --stage q1` (`bajo_q1.bat`; a minute and a half in development, three in validation; caches only). MuScriptor's bass (V4) and, where it
+goes quiet for 4 s or more, our notes. Criteria above `Q1_JUEZ` in `banco.py`.
+
+  | | Development (20 songs) | Validation (46) | Gate |
+  | --- | --- | --- | --- |
+  | Official notes in a gap with MuScriptor's bass | 4.3 % [1.5, 7.5] | 1.4 % [0.5, 2.6] | 1 % or more, to be able to judge |
+  | Of those, recovered | 52.6 % [29.7, 70.4] | 56.4 % [43.7, 75.2] | 50 % or more |
+  | Filling notes that are right | 58.7 % [42.4, 74.0] | **29.7 %** [16.7, 45.1] | 50 % or more |
+  | Bass score against V4 | +0.89 [+0.15, +1.99] | -0.02 [-0.27, +0.27] | -0.3 at most |
+
+  In validation MuScriptor is mostly quiet where the official bass is quiet too: seven of every ten notes we would put there are wrong.
+  Nothing was built.
+
+**Q9, today's pick index (1-1-2027; written before the data): doesn't pass, closed.** `learn --stage q9` (`pua_q9.bat`, seconds). The
+`indice_pua` each song keeps against `bassPick` of the official bass, on P1's groups (45 songs decide, 71 confirm). Criteria above
+`Q9_MIN` in `banco.py`. Picked and not picked: 23 and 22 songs to decide, 33 and 38 to confirm, so it can be decided. AUC **0.435**
+[0.271, 0.603], with a gate of 0.80: the index doesn't tell a pick from fingers. Today's threshold (7 dB) is right in 23 of 45 songs and saying
+always "fingers" in 22. "confirm" wasn't measured.
+
 **L2, more time before the first note (26-12-2026).** Gate: the same notes and the same timing as without the option,
 the added silence aside. **Passes** on R.E.M. (the only development song that starts before second 8): its first note
 goes from 2.900 to 10.000 s, F 1.000, same strings, frets and techniques, times within 1.0 ms and bars within 0.0 ms. **Correction (27-12-2026):** that first note
@@ -1109,6 +1129,26 @@ minutos). La idea sale de las seis canciones de R1, así que se mide en las otra
 
   Como dato, visto después: Riley casi no oye nada en Don't Look Back in Anger (44 notas) ni en You Really Got Me (53), con el stem
   a un volumen normal y los dos oídos a tiempo.
+
+**Q1, el bajo a dos oídos (1-1-2027; escrito antes de los datos): pasa en desarrollo, NO se confirma en validación, cerrada.**
+`muscriptor --stage q1` (`bajo_q1.bat`; minuto y medio en desarrollo y tres en validación; solo cachés). El bajo de MuScriptor (V4) y, donde calla 4 s
+o más, nuestras notas. Criterios encima de `Q1_JUEZ` en `banco.py`.
+
+  | | Desarrollo (20 canciones) | Validación (46) | Puerta |
+  | --- | --- | --- | --- |
+  | Notas oficiales en un hueco con el bajo de MuScriptor | 4,3 % [1,5, 7,5] | 1,4 % [0,5, 2,6] | 1 % o más, para poder juzgar |
+  | De esas, recuperadas | 52,6 % [29,7, 70,4] | 56,4 % [43,7, 75,2] | 50 % o más |
+  | Notas de relleno buenas | 58,7 % [42,4, 74,0] | **29,7 %** [16,7, 45,1] | 50 % o más |
+  | Nota del bajo frente a V4 | +0,89 [+0,15, +1,99] | -0,02 [-0,27, +0,27] | -0,3 como mucho |
+
+  En validación, MuScriptor calla sobre todo donde el bajo oficial también calla: siete de cada diez notas que pondríamos ahí están mal.
+  No se ha construido nada.
+
+**Q9, el índice de púa de hoy (1-1-2027; escrito antes de los datos): no pasa, cerrada.** `learn --stage q9` (`pua_q9.bat`, segundos). El
+`indice_pua` que guarda cada canción frente a `bassPick` del bajo oficial, con los grupos de P1 (45 canciones deciden y 71 confirman).
+Criterios encima de `Q9_MIN` en `banco.py`. Con púa y sin ella: 23 y 22 canciones para decidir, 33 y 38 para confirmar, así que se puede
+decidir. AUC **0,435** [0,271, 0,603], con la puerta en 0,80: el índice no distingue la púa de los dedos. El umbral de hoy (7 dB) acierta en 23 de
+45 canciones y decir siempre «dedos», en 22. "confirm" no se ha medido.
 
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo
