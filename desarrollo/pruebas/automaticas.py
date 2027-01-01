@@ -3111,6 +3111,98 @@ def prueba_q3_ir_a_un_tiempo():
     assert donde and all(a == e for a, e in donde), donde
 
 
+def prueba_q6_menos_notas():
+    """Q6: the notes in a row with the same pitch and no gap are joined, only the ones of a split when the song says which, the count is said
+    before, and turning it off leaves every file exactly as it was, corrections by hand included."""
+    tab = [(0, 2, 40, 1, 0), (2, 4, 40, 1, 0), (4, 6, 40, 1, 0), (6, 8, 41, 1, 1), (8, 9, 41, 1, 1), (10, 12, 41, 1, 1), (12, 14, 41, 1, 1)]
+    assert c.buscar_uniones(tab, {}) == {0: [2, 4], 6: [8], 10: [12]}                         # 9-10 is a gap
+    assert c.buscar_uniones(tab, {}, {4, 10}) == {2: [4]}
+    assert c.buscar_uniones(tab, {2: {"mute": 1}, 10: {"bend": 1}}) == {6: [8]}
+    assert c.aplicar_uniones(tab, {0: [2, 4], 6: [8]}) == [(0, 6, 40, 1, 0), (6, 9, 41, 1, 1), (10, 12, 41, 1, 1), (12, 14, 41, 1, 1)]
+    comp = [(0, 4), (4, 4), (8, 4)]
+    assert c.partidas_de({}, comp) is None and c.partidas_de({"partidas": [0, 5, 17]}, comp, {"mover": {"1": -2}}) == {0, 3, 17}
+    d = cancion_de_prueba()
+    f = d / "analisis.json"
+    an = json.loads(f.read_text(encoding="utf-8"))
+    notas, largas = [], []                                   # every note of 4 slots or more, split in two; the repeated ones there were, apart
+    for s0, s1, p, cu, fr in an["tab"]:
+        if s1 - s0 >= 4:
+            m = (s0 + s1) // 2
+            notas += [[s0, m, p, cu, fr], [m, s1, p, cu, fr]]; largas.append(m)
+        else:
+            notas.append([s0, s1, p, cu, fr])
+    assert largas
+    an.update({"tab": notas, "tecnicas": {}, "duraciones_modo": "off"})
+    f.write_text(json.dumps(an), encoding="utf-8")
+    regenerar(d, correcciones={"notas": {"0": {"borrar": True}}, "mover": {"3": 1}})
+    regenerar(d, menos=True); regenerar(d, menos=False)     # the report's numbers, written once as regenerating does
+    import re
+    sin_hora = lambda x: re.sub(rb"<lastConversionDateTime>[^<]*", b"", x)
+    foto = lambda: {x.name: sin_hora(x.read_bytes()) for x in d.iterdir() if x.suffix in (".xml", ".json", ".rs2dlc", ".gp5")}
+    antes = foto()
+    todas, total = c.cuenta_menos_notas(d, c.leer_cancion(d)["analisis"])
+    assert foto() == antes and total == len(notas) - 1
+    hechos = regenerar(d, menos=True)
+    assert todas >= len(largas) - 1 and any(f"{todas} " in x for x in hechos), (todas, hechos)
+    an = json.loads(f.read_text(encoding="utf-8"))
+    assert an["menos_notas"] is True and an["tab"] == notas and foto() != antes
+    escritas = b.leer_xml(next(d.glob("*_bass_RS2.xml")), an["pad"])[0]
+    assert len(escritas) == total - todas, (len(escritas), total, todas)
+    regenerar(d, dd_inicial=an["dd_inicial"])                # another change keeps them joined
+    assert len(b.leer_xml(next(d.glob("*_bass_RS2.xml")), an["pad"])[0]) == total - todas
+    assert regenerar(d, menos=True) == [c.texto_sin_cambios()]
+    regenerar(d, menos=False)
+    ahora = foto()
+    assert ahora == antes, [k for k in antes if ahora.get(k) != antes[k]]
+    # a new song says which notes come from a split: only those
+    an = json.loads(f.read_text(encoding="utf-8")); an["partidas"] = largas[:3]
+    f.write_text(json.dumps(an), encoding="utf-8")
+    pocas, _ = c.cuenta_menos_notas(d, an)
+    assert 0 < pocas <= 3 < todas, (pocas, todas)
+    regenerar(d, menos=True)
+    import visor
+    can = visor.Cancion(d)
+    dibujadas = sum(len(v) for v in can.por_compas.values()) - 1                                     # the removed one is still drawn
+    assert dibujadas == total - pocas == len(can.tab_corregida()[0]) == len(can.escrito()["tab"]), (dibujadas, total, pocas)
+    # with measured durations, a note that dies before the next one has a gap; joined, it ends where the last one ends
+    guardado = c.DURACIONES_MODO, dict(c.DURACIONES)
+    try:
+        c.DURACIONES_MODO = "on"
+        corte, sil = f"n{c.DUR_PARAMS.get('corte_db')}", f"a{c.DUR_PARAMS.get('silencio_db')}"
+        c.cargar_duraciones([{"slot": 0, corte: 4, sil: 4}, {"slot": 4, corte: 7, sil: 7}, {"slot": 10, corte: 12, sil: 12}])
+        t = [(0, 4, 40, 1, 0), (4, 10, 40, 1, 0), (10, 14, 40, 1, 0)]
+        u = c.buscar_uniones(t, {})
+        assert u == {0: [4]}, u
+        c.duraciones_unidas(u)
+        assert [c.fin_escrito(n[0], n[1]) for n in c.aplicar_uniones(t, u)] == [7, 12]
+    finally:
+        c.DURACIONES_MODO = guardado[0]
+        c.DURACIONES.clear(); c.DURACIONES.update(guardado[1])
+
+
+def prueba_q6_interfaz():
+    """Q6 in Retouch: how many it would join is on screen, off by default, and choosing yes writes it."""
+    interfaz()
+    d = cancion_de_prueba()
+    f = d / "analisis.json"
+    an = json.loads(f.read_text(encoding="utf-8"))
+    cuenta = c.texto_menos_notas(*c.cuenta_menos_notas(d, an))
+
+    async def pasos(app, pilot):
+        from textual.widgets import Label, Select
+        await pilot.press("e"); await pilot.pause(0.3)
+        assert app.screen.query_one("#menos", Select).value == "no"
+        assert any(cuenta in str(x.render()) for x in app.screen.query(Label)), cuenta
+        app.screen.query_one("#menos", Select).value = "yes"
+        app.screen._aplicar()
+        for _ in range(400):
+            await pilot.pause(0.05)
+            if not app.retocando:
+                break
+    en_pantalla(pasos, d.parent)
+    assert json.loads(f.read_text(encoding="utf-8"))["menos_notas"] is True
+
+
 def prueba_q8_segunda_afinacion():
     """Q8: the tuning that came second is offered in Retouch, and chosen with one click it is the one that is set; with only one
     in the running there is only the usual list."""

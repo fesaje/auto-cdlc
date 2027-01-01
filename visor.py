@@ -113,8 +113,18 @@ class Cancion:
                                "original": (p, cu, f), "muerta": bool(e.get("muerta", muerta_an)),
                                "muerta_cambiada": "muerta" in e, "muerta_an": muerta_an})
         self.notas.sort(key=lambda n: (n["s0"], n["i"]))
+        # fewer notes (Q6): the joined notes aren't in the game, so they aren't drawn nor stopped at either
+        self.uniones = {}
+        if self.an.get("menos_notas"):
+            corr = self.para_guardar()
+            tab, tec, _ = c.aplicar_correcciones(self.tab, self.compases, corr,
+                                                 {int(k): v for k, v in (self.an.get("tecnicas") or {}).items()})
+            self.uniones = c.buscar_uniones(tab, tec, c.partidas_de(self.an, self.compases, corr), self.fines_sonoros(tab))
+        unidas = {s for v in self.uniones.values() for s in v}
         self.por_compas = {}
         for n in self.notas:
+            if n["s0"] in unidas and not n["borrada"]:
+                continue
             if self.filtro is not None and (n["borrada"] or (n["s0"], n["c"], n["f"]) not in self.filtro):
                 continue
             self.por_compas.setdefault(c.compas_de_slot(self.compases, n["s0"]), []).append(n)
@@ -272,6 +282,7 @@ class Cancion:
         """The tab with the corrections (only the level's notes in the level view), and the slots of its dead notes."""
         tab, tec, _ = c.aplicar_correcciones(self.tab, self.compases, self.para_guardar(),
                                              {s: {"mute": 1} for s in self.muertas_an})
+        tab = c.aplicar_uniones(tab, self.uniones)
         if self.filtro is not None:
             tab = [n for n in tab if (int(n[0]), int(n[3]), int(n[4])) in self.filtro]
         return tab, {s for s, v in tec.items() if v.get("mute")}
@@ -298,6 +309,8 @@ class Cancion:
             c.MICRO.clear(); c.MICRO.update(mic)
             c.DURACIONES_MODO = self.dur_modo if self.fines is not None else "off"
             c.cargar_duraciones(self.fines or [])
+            tab = c.aplicar_uniones(tab, self.uniones)
+            c.duraciones_unidas(self.uniones)
             info = c.escribir_xml_rs(None, self.completo, self.compases, [tuple(n) for n in tab], self.cuerdas,
                                      self.an["cents"], bool(self.an.get("pua")), self.an["meta"],
                                      self.an["duracion_ogg"], estructura=estructura)
@@ -372,6 +385,7 @@ class Cancion:
         try:
             c.DURACIONES_MODO = "on"
             c.cargar_duraciones(self.fines)
+            c.duraciones_unidas(self.uniones)
             return [c.fin_escrito(int(n[0]), int(n[1])) for n in tab]
         finally:
             c.DURACIONES_MODO = guardado[0]

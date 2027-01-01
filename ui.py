@@ -679,6 +679,13 @@ class Retocar(ModalScreen):
                          value=(f["info"].get("bajo_notas") or "own") if completo else "", id="bajo_notas",
                          allow_blank=False, disabled=not completo)
             # roadmap L1: the tuning chosen by hand, and back to the one detected
+            # roadmap Q6: how many it would join is said before anything is written
+            cuenta = c.texto_menos_notas(*c.cuenta_menos_notas(f["info"]["carpeta"], f["info"]["analisis"])) if completo else ""
+            yield Label(T("Menos notas: une las repetidas seguidas, sin hueco", "Fewer notes: joins the repeated ones in a row, with no gap")
+                        + aviso + ("\n[dim]" + T(f"uniría {cuenta}; con «no» vuelve la tablatura de antes",
+                                                 f"it would join {cuenta}; 'no' gives back the tab there was") + "[/dim]" if completo else ""))
+            yield Select([(T("sí", "yes"), "yes"), ("no", "no")], value="yes" if f["info"].get("menos") else "no", id="menos",
+                         allow_blank=False, disabled=not completo)
             afin = (f["info"].get("afinacion") or {}).get("nombre") or ""
             a_mano = bool(f["info"].get("afinacion_a_mano"))
             yield Label(T("Afinación", "Tuning") + (T("  (ahora: a mano)", "  (now: by hand)") if a_mano else "") + aviso
@@ -772,6 +779,9 @@ class Retocar(ModalScreen):
                     return
                 if f["info"]["dd_inicial"] is None or abs(dd - float(f["info"]["dd_inicial"])) > 1e-6:
                     cambios["dd_inicial"] = dd
+            menos = self.query_one("#menos", Select).value == "yes"
+            if menos != bool(f["info"].get("menos")):
+                cambios["menos"] = menos
             grado = self.query_one("#dd_grado", Select).value
             if grado and grado != (f["info"].get("dd_grado") or "notes"):
                 cambios["dd"] = grado
@@ -808,7 +818,7 @@ def cambios_para(f, cambios):
           "guitarra": i.get("guitarra_modo") or "no"}
     if f["completo"]:
         ya.update({"simple": f["simple"], "dd": i.get("dd_grado") or "notes", "muertas": i.get("muertas") or "off",
-                   "duraciones": i.get("duraciones") or "off", "bajo": i.get("bajo_notas") or "own"})
+                   "duraciones": i.get("duraciones") or "off", "bajo": i.get("bajo_notas") or "own", "menos": bool(i.get("menos"))})
     quedan = {k: v for k, v in cambios.items() if k not in ya or ya[k] != v}
     if f["completo"] and "afinacion" in quedan and (
             quedan["afinacion"] == afin or quedan["afinacion"] == "auto" and not i.get("afinacion_a_mano")):
@@ -835,6 +845,7 @@ class RetocarVarias(ModalScreen):
         ("dd", T("Niveles de dificultad", "Difficulty levels"),
          [(T("por el pulso (notes)", "by the beat (notes)"), "notes"),
           (T("por el pulso y la mano (hand)", "by the beat and the hand (hand)"), "hand")]),
+        ("menos", T("Menos notas: une las repetidas seguidas, sin hueco", "Fewer notes: joins the repeated ones in a row, with no gap"), SI_NO),
         ("afinacion", T("Afinación (mismas notas en otros trastes)", "Tuning (same notes on other frets)"),
          [(T("la detectada en cada una", "the one detected in each"), "auto")] + [(c.afin_txt(a[0]), a[0]) for a in c.AFINACIONES]),
         ("letra", T("Letra", "Lyrics"),
@@ -866,6 +877,10 @@ class RetocarVarias(ModalScreen):
             yield Label("[dim]" + escape(" · ".join(nombres)) + "[/dim]\n" + T(
                 "Lo que no cambies se queda como está en cada una.", "What you don't change stays as it is in each one."))
             for clave, texto, opciones in self.OPCIONES:
+                if clave == "menos":
+                    cuentas = [c.cuenta_menos_notas(f["info"]["carpeta"], f["info"]["analisis"]) for f in self.filas if f["completo"]]
+                    total = c.texto_menos_notas(*(sum(x) for x in zip(*cuentas))) if cuentas else "0"
+                    texto += "\n[dim]" + T(f"entre todas uniría {total}", f"in all of them it would join {total}") + "[/dim]"
                 yield Label(texto)
                 if opciones is None:
                     yield Input(placeholder=T("(no cambiar)", "(keep)"), id=f"rv-{clave}")

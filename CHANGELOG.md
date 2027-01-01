@@ -22,6 +22,9 @@ files: code, configuration, README and installers.
     the rest, and there is a summary at the end.
   - **The second best tuning, one click away** (roadmap Q8): when more than one was in the running, Retouch has a button with the
     one that came second, for the songs where the first one is wrong.
+  - **Fewer notes** (Q6), in Retouch, in the batch retouch and as `--regenerate --fewer-notes yes|no|count`: joins the notes in a row with
+    the same pitch and no gap between them. It says first how many it would join, it is off by default, and turning it off gives back
+    exactly the tab there was. New songs keep which notes come from splitting a long one, and only those are joined.
   - Bench (development only): `muscriptor --stage d1` measures another transcriber, Dettato 2.0.1, on the guitar of six development
     songs, with the gates written before the data. On its own it scores 53.3 at best against MuScriptor's 58.5, and its agreement
     doesn't tell right notes from wrong ones well enough (AUC 0.68, with a gate of 0.80). Closed. Nothing changes in the program.

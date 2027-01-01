@@ -471,6 +471,19 @@ process.bat --regenerate "output\Artista - Título" --tuning E
 Vale `E`, `Eb`, `"Drop D"`, `D`, `"Drop C#"`, `C#`, `"Drop C"`, `C`, `"Drop B"` o `BEAD`; con `auto` vuelve la detectada, con
 la tablatura exacta que había.
 
+**Menos notas** (desde la 1.0.5): un bajo que repite deprisa la misma nota se puede unir en notas largas, sin volver a analizar. En
+Retocar, *Menos notas* dice cuántas uniría; desde la consola:
+
+```
+process.bat --regenerate "output\Artista - Título" --fewer-notes count
+process.bat --regenerate "output\Artista - Título" --fewer-notes yes
+```
+
+Solo se unen notas seguidas del mismo tono y sin hueco entre ellas; las notas muertas y las que llevan técnica se quedan. Las canciones
+procesadas con la 1.0.5 o posterior saben qué notas salen de partir una larga (`split_repeated`) y solo se unen esas; en las anteriores,
+y con las notas de MuScriptor, se unen todas las repetidas, así que mira antes la cuenta: puede ser media canción. Está apagado por
+defecto, y `no` devuelve exactamente la tablatura de antes, con tus correcciones. El visor enseña las notas como están en el juego.
+
 Si al analizar la canción hubo más de una afinación posible, Retocar enseña además un botón con la **segunda mejor**: púlsalo y
 luego **Aplicar**. En casi todas hubo solo una, y entonces sale la lista de siempre.
 

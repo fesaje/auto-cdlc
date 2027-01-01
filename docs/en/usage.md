@@ -460,6 +460,19 @@ process.bat --regenerate "output\Artist - Title" --tuning E
 It takes `E`, `Eb`, `"Drop D"`, `D`, `"Drop C#"`, `C#`, `"Drop C"`, `C`, `"Drop B"` or `BEAD`; `auto` goes back to the one
 detected, with exactly the tab there was.
 
+**Fewer notes** (since 1.0.5): a bass that repeats the same note fast can be joined into long notes, without analysing again. In
+Retouch, *Fewer notes* says how many it would join; from the console:
+
+```
+process.bat --regenerate "output\Artist - Title" --fewer-notes count
+process.bat --regenerate "output\Artist - Title" --fewer-notes yes
+```
+
+Only notes in a row with the same pitch and no gap between them are joined; dead notes and notes with a technique stay. Songs
+processed with 1.0.5 or later know which notes come from splitting a long one (`split_repeated`), and only those are joined; in older
+songs, and with MuScriptor's notes, every repeated note is, so look at the count first: it can be half the song. It is off by default,
+and `no` gives back exactly the tab there was, your corrections included. The viewer shows the notes as the game has them.
+
 If more than one tuning was in the running when the song was analysed, Retouch also has a button with the **second best**: press
 it and then **Apply**. Most songs had only one, and then there is only the list.
 

@@ -6541,7 +6541,7 @@ def texto_guitarra_muscriptor(c, con_nombre=True):
 # back gives exactly what there was. Named sections belong to the song and stay.
 BAJOS_MUSC = ("acoustic_bass", "electric_bass", "contrabass")     # exact names: "bass" alone also takes bassoon
 BAJO_MUSC_MIN = 8
-BAJO_CLAVES = ("tab", "tecnicas", "tecnicas_modo", "micro", "muertas_modo", "duraciones_modo", "alturas", "tab_auto")
+BAJO_CLAVES = ("tab", "tecnicas", "tecnicas_modo", "micro", "muertas_modo", "duraciones_modo", "alturas", "tab_auto", "partidas")
 BAJO_CORRECCIONES = ("notas", "mover", "mal")
 
 
@@ -7558,8 +7558,12 @@ def procesar(ruta, salida, forzar):
         info_xml = escribir_xml_rs(xml_path, completo, compases, tab, cuerdas, cents_aplicado,
                                    es_pua(pua), meta, duracion_ogg, estructura=estructura)
         # playability per phrase (B11a) and the per-bar confidence map (A4)
-        slots_reataque = set() if bajo_otro else {int(round(posicion_en_grid(grid, t + desfase) * 4))
-                                                  for t in extra_notas["cortes"]}
+        de_cortes = {int(round(posicion_en_grid(grid, t + desfase) * 4)) for t in extra_notas["cortes"]}
+        slots_reataque = set() if bajo_otro else de_cortes
+        # Q6: our notes that come from a split, the only ones "fewer notes" joins
+        partidas = sorted(de_cortes & {int(n[0]) for n in (bajo_otro["tab"] if bajo_otro else tab)})
+        if bajo_otro:
+            bajo_otro["partidas"] = partidas
         DIAG["jugabilidad"] = jugabilidad(tab, compases, completo, info_xml, slots_reataque, pad)
         act_usada = act_alt if (DIAG.get("beats") or {}).get("activacion_tiempo_1") == "beat_this_doble" else act
         DIAG["compases_dudosos"] = confianza_compases(grid, compases, completo, pad, metro, notas, desfase, act_usada,
@@ -7620,6 +7624,7 @@ def procesar(ruta, salida, forzar):
             "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None,
             "tecnicas_modo": "off" if bajo_otro else TECNICAS_MODO, "tecnicas": {str(k): v for k, v in TECNICAS.items()},
             "bajo_notas": "muscriptor" if bajo_otro else "own", "bajo_otro": bajo_otro,
+            "partidas": None if bajo_otro else partidas,
             "muertas_modo": "off" if bajo_otro else MUERTAS_MODO, "duraciones_modo": DURACIONES_MODO, "marca_fiabilidad": MARCA_FIABILIDAD,
             "estructura": {"secciones": estructura["secciones"]} if estructura else None})
         marca("escribir_archivos")
@@ -9392,6 +9397,9 @@ def main():
     g.add_argument("--mutes", choices=["auto", "off", "on"],
                    help="dead notes (fret-hand mutes) in the tab (see mutes in config.txt). With --regenerate it marks or "
                         "unmarks them without analysing again (songs processed with 0.9.2 or later)")
+    g.add_argument("--fewer-notes", choices=["yes", "no", "count"],
+                   help="only with --regenerate: join the notes in a row with the same pitch and no gap between them; no gives back the tab "
+                        "there was; count only says how many it would join and writes nothing")
     g.add_argument("--durations", choices=["auto", "off", "on"],
                    help="note durations: each note up to the next (off) or cut where the bass loudness falls (on; see "
                         "durations in config.txt). With --regenerate it changes them without analysing again (songs "
@@ -9448,6 +9456,8 @@ def main():
     INTERACTIVO = not getattr(a, "sin_preguntas", False) and bool(sys.stdin and sys.stdin.isatty())
     if a.setup is not None:
         sys.exit(preparar_instalacion(a.setup))
+    if a.fewer_notes and not a.regenerar:
+        ap.error("--fewer-notes only works with --regenerate")
     if (a.tuning or a.lyrics) and not a.regenerar:
         ap.error("--tuning and --lyrics only work with --regenerate")
     if a.tuning and leer_afinacion(a.tuning) is None:
@@ -9648,6 +9658,17 @@ def main():
         mal = iguales = viejas = 0
         for e in a.entradas:
             log(f"{Path(e).name}:")
+            if a.fewer_notes == "count":
+                info = leer_cancion(e)
+                an = (info or {}).get("analisis")
+                if an is None:
+                    mal += 1
+                    log("  " + (T("no hay proyecto .rs2dlc en esa carpeta", "no .rs2dlc project in that folder") if info is None else
+                                T("procesada antes de la 0.5.1", "processed before 0.5.1")))
+                else:
+                    log("  " + T("uniría ", "it would join ") + texto_menos_notas(*cuenta_menos_notas(e, an))
+                        + (T(" (ya está puesto)", " (already on)") if an.get("menos_notas") else ""))
+                continue
             try:
                 rutas, error, cambios = regenerar_desde_linea(a, e, simple)
             except Exception as ex:       # one song that fails doesn't stop the others
@@ -9662,7 +9683,7 @@ def main():
                 viejas += cambios == [texto_sin_cambios(vieja=True)]
             if error and (COMPILAR or not cambios):
                 mal += 1; log(f"  ERROR: {error}")
-        if len(a.entradas) > 1:
+        if len(a.entradas) > 1 and a.fewer_notes != "count":
             bien = len(a.entradas) - mal - iguales
             log(T(f"Regeneradas: {bien} bien, {mal} con error.", f"Regenerated: {bien} fine, {mal} with errors.")
                 + (T(f" Sin cambios: {iguales}", f" No changes: {iguales}")
@@ -9884,7 +9905,7 @@ def regenerar_desde_linea(a, e, simple):
                      guitarra="chords" if a.guitar == "accompaniment" else a.guitar,
                      marca=None if a.reliability_mark is None else a.reliability_mark == "yes",
                      bajo=None if a.bass_notes is None else leer_bajo_notas(a.bass_notes),
-                     afinacion=a.tuning, letra=a.lyrics)
+                     afinacion=a.tuning, letra=a.lyrics, menos=None if a.fewer_notes is None else a.fewer_notes == "yes")
 
 
 def leer_cancion(carpeta):
@@ -9921,6 +9942,7 @@ def leer_cancion(carpeta):
                                    and (analisis or {}).get("bajo_notas") != "muscriptor"),
             "tono": (analisis or {}).get("origen_tono") or (diag.get("tono") or {}).get("elegido"),
             "completo": analisis is not None,
+            "menos": bool((analisis or {}).get("menos_notas")),
             "afinacion": afinacion_cancion(carpeta, analisis or {}, diag),
             "afinacion_a_mano": bool((analisis or {}).get("cuerdas_auto")),
             "letra": bool((analisis or {}).get("letra")),
@@ -10047,6 +10069,72 @@ def aplicar_correcciones(tab, compases, corr, tecnicas=None, micro=None):
     return [n[:5] for n in unicas], tec, mic
 
 
+# ---- Q6, "fewer notes": notes in a row with the same pitch and no gap between them become one long note. Nothing is changed in "tab": only
+# "menos_notas" is saved in analisis.json and the notes are joined every time the song is written (after the corrections by hand), so turning it
+# off gives back exactly the tab there was. "partidas" has the slots of the notes that came from splitting a long one (songs processed since
+# 1.0.5, our own notes): then only those are joined to the note before. Without it, every repeated note is.
+def partidas_de(an, compases, corr=None):
+    """The slots of the notes that come from a split, where the corrections left them; None when the song doesn't say."""
+    if an.get("partidas") is None:
+        return None
+    mover = {int(k): int(v) for k, v in ((corr or {}).get("mover") or {}).items()}
+    return {int(s) + max(mover.get(compas_de_slot(compases, int(s)), 0), -int(s)) for s in an["partidas"]}
+
+
+def buscar_uniones(tab, tecnicas, partidas=None, fines=None):
+    """{slot of a note: [slots of the ones after it that join it]}. Notes in a row, same pitch, the first one lasting (as written, fin_escrito, or
+    fines) until the second; dead notes and notes with a technique stay as they are."""
+    fines = fines or [fin_escrito(int(n[0]), int(n[1])) for n in tab]
+    orden = sorted(range(len(tab)), key=lambda i: tab[i][0])
+    uniones, primera = {}, None
+    for i, j in zip(orden, orden[1:]):
+        a, b = tab[i], tab[j]
+        if (a[2] == b[2] and a[0] < b[0] <= fines[i] and not tecnicas.get(int(a[0])) and not tecnicas.get(int(b[0]))
+                and (partidas is None or int(b[0]) in partidas)):
+            primera = int(a[0]) if primera is None else primera
+            uniones.setdefault(primera, []).append(int(b[0]))
+        else:
+            primera = None
+    return uniones
+
+
+def aplicar_uniones(tab, uniones):
+    """The tab with those notes joined: the first one keeps its string and fret and ends where the last one did."""
+    if not uniones:
+        return [tuple(n) for n in tab]
+    fin = {int(n[0]): int(n[1]) for n in tab}
+    fuera = {s for v in uniones.values() for s in v}
+    return [(n[0], fin[uniones[int(n[0])][-1]], *n[2:]) if int(n[0]) in uniones else tuple(n) for n in tab if int(n[0]) not in fuera]
+
+
+def duraciones_unidas(uniones):
+    """With durations = on, a joined note ends where its last one was heard to end."""
+    for s, v in (uniones or {}).items():
+        ultima = DURACIONES.pop(v[-1], None)
+        DURACIONES.pop(s, None)
+        if ultima is not None:
+            DURACIONES[s] = ultima
+
+
+def cuenta_menos_notas(carpeta, an):
+    """(how many notes "fewer notes" takes away, how many there are) for a song, without writing anything."""
+    global DURACIONES_MODO
+    guardado = DURACIONES_MODO, dict(DURACIONES)
+    try:
+        DURACIONES_MODO = preparar_duraciones(Path(carpeta), an.get("duraciones_modo") or "off")
+        compases, corr = [tuple(c) for c in an["compases"]], an.get("correcciones") or {}
+        tab, tec, _ = aplicar_correcciones([tuple(n) for n in an["tab"]], compases, corr,
+                                           {int(k): v for k, v in (an.get("tecnicas") or {}).items()})
+        return sum(len(v) for v in buscar_uniones(tab, tec, partidas_de(an, compases, corr)).values()), len(tab)
+    finally:
+        DURACIONES_MODO = guardado[0]
+        DURACIONES.clear(); DURACIONES.update(guardado[1])
+
+
+def texto_menos_notas(unidas, total):
+    return T(f"{unidas} de {total} notas", f"{unidas} of {total} notes")
+
+
 def secciones_de_correcciones(corr, compases):
     """The hand-named sections as the XML writer takes them (estructura["secciones"]), or None. A first section
     that doesn't start at the first bar gets a "riff" before it (the game needs a section from the start)."""
@@ -10144,7 +10232,7 @@ def enviar_correcciones(carpeta):
 
 def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True,
               sin_bajo=None, correcciones=None, dd=None, muertas=None, duraciones=None, guitarra=None, cents=None,
-              marca=None, bajo=None, afinacion=None, letra=None):
+              marca=None, bajo=None, afinacion=None, letra=None, menos=None):
     """Rewrites a processed song's arrangement and project with other settings and rebuilds its .psarc,
     without analysing the audio again (seconds instead of minutes).
       tono:       bass_tone value (auto, clean, overdrive... or an official tone name)
@@ -10176,6 +10264,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
       afinacion:  tuning chosen by hand (leer_afinacion: "E", "Drop D"...), or "auto" for the one detected: the same notes
                   on other strings and frets (cambiar_afinacion). None keeps the song's      [needs analisis.json]
       letra:      "own" (the user's .lrc, see buscar_lrc), "online" (LRCLIB) or "no"; None keeps them [needs analisis.json]
+      menos:      True / False: "fewer notes" (Q6), the repeated notes with no gap joined in one (see buscar_uniones); False gives
+                  back the tab there was. None keeps the song's                              [needs analisis.json]
     Returns (psarc_paths, error, changes)."""
     import json, re as _re
     global PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO, DURACIONES_MODO
@@ -10193,6 +10283,17 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                      "hay que volver a procesarla (--force)",
                      "this song was processed with a version older than 0.5.1: to change its tuning or its lyrics it has "
                      "to be processed again (--force)"), []
+    if menos is not None and an is None:
+        return [], T("esta canción se procesó con una versión anterior a la 0.5.1: para tener menos notas hay que volver a procesarla "
+                     "(--force)",
+                     "this song was processed with a version older than 0.5.1: to have fewer notes it has to be processed again "
+                     "(--force)"), []
+    if menos is not None and bool(menos) == bool(an.get("menos_notas")):
+        menos = None                                # already like that
+        if all(x is None for x in (tono, pua, velocidad, dd_inicial, sin_bajo, correcciones, dd, muertas, duraciones, guitarra, cents,
+                                   marca, bajo, afinacion, letra)) and simple == "igual" \
+                and not (an.get("correcciones") or {}).get("sin_aplicar"):
+            return [], None, [texto_sin_cambios()]
     if afinacion is not None:
         quiere_afin = leer_afinacion(afinacion)
         if quiere_afin is None:
@@ -10205,7 +10306,7 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         cambios.append(T("correcciones: ", "corrections: ") + texto_correcciones(corr))
     nombre = info["proyecto"].stem
     nada_mas = simple == "igual" and all(x is None for x in (
-        tono, pua, velocidad, dd_inicial, sin_bajo, correcciones, dd, muertas, duraciones, guitarra, cents, marca))
+        tono, pua, velocidad, dd_inicial, sin_bajo, correcciones, dd, muertas, duraciones, guitarra, cents, marca, menos))
     solo_bajo = bajo is not None and nada_mas and afinacion is None and letra is None
     info_afin = txt_letra = None
     info_bajo, otro_bajo = None, (an or {}).get("bajo_otro")
@@ -10260,7 +10361,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         if nada_mas and bajo is None and afinacion is not None and not info_afin and letra is None \
                 and not (an.get("correcciones") or {}).get("sin_aplicar"):
             return [], None, [texto_sin_cambios()]      # "--regenerate all --tuning E": the songs already in E
-    corregir = an is not None and bool(info_bajo or info_afin or (an.get("correcciones") or {}).get("sin_aplicar") or correcciones is not None)
+    corregir = an is not None and bool(info_bajo or info_afin or (an.get("correcciones") or {}).get("sin_aplicar") or correcciones is not None
+                                      or menos is not None)
     if an is not None:
         disco = None
         if cents is None and CENTS_DISCO:
@@ -10337,7 +10439,16 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             tab, tec, mic = aplicar_correcciones([tuple(n) for n in an["tab"]], compases, corr,
                                                  {int(k): v for k, v in (an.get("tecnicas") or {}).items()},
                                                  {int(k): tuple(v) for k, v in (an.get("micro") or {}).items()})
-            tab = [tuple(n) for n in tab]
+            if menos is not None:
+                an["menos_notas"] = bool(menos)
+            uniones = buscar_uniones(tab, tec, partidas_de(an, compases, corr)) if an.get("menos_notas") else {}
+            if menos is not None:
+                unidas = sum(len(v) for v in uniones.values())
+                cambios.append(T(f"menos notas: {unidas} unidas a la anterior, quedan {len(tab) - unidas}",
+                                 f"fewer notes: {unidas} joined to the one before, {len(tab) - unidas} left") if menos else
+                               T(f"menos notas: no, vuelven las {len(tab)}", f"fewer notes: no, the {len(tab)} are back"))
+            tab = aplicar_uniones(tab, uniones)
+            duraciones_unidas(uniones)
             MICRO.clear(); MICRO.update(mic)
             TECNICAS.clear(); TECNICAS.update(tec)
             secs_mano = secciones_de_correcciones(corr, compases)
@@ -10354,6 +10465,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                 _anotar_diag(carpeta, tablatura=resumen_tablatura(tab, compases, info_xml),
                              afinacion={**((info["diag"] or {}).get("afinacion") or {}),
                                         "a_mano": afinacion_cancion(carpeta, an)["nombre"] if an.get("cuerdas_auto") else None})
+            if menos is not None and not (info_bajo or info_afin):
+                _anotar_diag(carpeta, tablatura=resumen_tablatura(tab, compases, info_xml))
             if corregir or muertas is not None:
                 tempos = [int(round(60 / np.mean(np.diff(completo[b:b + n + 1])))) for b, n in compases]
                 try:
