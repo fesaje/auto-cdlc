@@ -2131,6 +2131,82 @@ def prueba_s1_guitarra_segura():
             pass
 
 
+def banco_bajo_q(datos, oficial, musc, casos, run="run1"):
+    """A bench made in datos for the bass stages: the fixture as the bench run of each (root, song), with the official bass notes
+    [[start slot, end slot, MIDI]] and MuScriptor's (the same, played 0.01 s late)."""
+    import numpy as np
+    _, x, diag = b.carpeta_cancion(FIXTURE)
+    an = json.loads((FIXTURE / "analisis.json").read_text(encoding="utf-8"))
+    rejilla = np.array(an["completo"]) - an["pad"]
+    t = lambda s: c.tiempo_de_slot(rejilla, s)
+    dedos = c.digitar(oficial, list(reversed(an["cuerdas"])), (diag.get("afinacion") or {}).get("digitacion") or "classic")[0]
+    notas = [{"t": round(t(s0), 4), "midi": p, "string": 4 - cu, "fret": f, "techniques": []} for s0, _, p, cu, f in dedos]
+    ev = []
+    for s0, s1, p in musc:
+        ev += [{"type": "start", "index": len(ev), "start_time": t(s0) + 0.01, "pitch": p, "instrument": "electric_bass"},
+               {"type": "end", "start_event_index": len(ev), "end_time": t(s1)}]
+    for raiz, nombre in casos:
+        shutil.copytree(FIXTURE, datos / "outputs" / run / nombre)
+        (raiz / "references").mkdir(parents=True, exist_ok=True)
+        (raiz / "references" / f"{nombre}.json").write_text(json.dumps(
+            {"song": nombre, "folder": nombre, "dlc_key": nombre, "cents": 0.0, "notes": notas, "bars": b.leer_xml(x, an["pad"])[1],
+             "tuning": [0, 0, 0, 0]}), encoding="utf-8")
+        f = datos / "guitar" / "muscriptor-small" / b.nombre_archivo(nombre) / "mix.json"
+        f.parent.mkdir(parents=True)
+        f.write_text(json.dumps(ev), encoding="utf-8")
+
+
+def prueba_q1_dos_oidos():
+    """Q1: the silences, V5's line and its counts by hand, and the stage end to end: MuScriptor goes quiet in the middle of the song and our
+    notes are the official ones (it passes, validation confirms) or wrong there (it doesn't, and validation isn't measured)."""
+    import numpy as np
+    rejilla = np.arange(-4.0, 25.0)                          # the count-in bar and 24 beats of 1 s
+    q = [[20, 24, 40], [40, 42, 41], [57, 60, 42]]           # quiet: 0-5, 6-10, 10.5-14.25, 15-24
+    assert b.silencios_q1(q, rejilla) == [(0, 20), (24, 40), (60, 96)] and b.silencios_q1([], rejilla) == [(0, 96)]
+    nuestras = [[2, 4, 30], [22, 26, 31], [24, 50, 32], [44, 46, 33], [95, 96, 34]]
+    assert b.dos_oidos_q1(q, nuestras, rejilla) == ([[2, 4, 30], [20, 24, 40], [24, 40, 32], [40, 42, 41], [57, 60, 42], [95, 96, 34]],
+                                                    {2, 24, 95})
+    n = lambda t, p: {"t": float(t), "midi": p, "techniques": []}
+    ref = {"notes": [n(10, 40), n(14, 41), n(15, 42), n(20, 43)]}
+    v4, mas = [n(10, 40), n(20, 43)], [n(14, 41), n(15.01, 50), n(30, 41)]
+    assert b.cuentas_q1(ref, v4, v4 + mas, [14.0, 15.01, 30.0], 0.0) == {
+        "official": 4, "gap": 2, "gap_after": 0, "recovered": 1, "filled": 2, "filled_right": 1, "filled_outside": 1}
+    an = json.loads((FIXTURE / "analisis.json").read_text(encoding="utf-8"))
+    nuestro = [[int(x) for x in m[:3]] for m in an["tab"]]
+    s0, s1 = nuestro[0][0], nuestro[-1][0]
+    a, z = s0 + (s1 - s0) // 3, s0 + 2 * (s1 - s0) // 3
+    musc = [m for m in nuestro if not a <= m[0] < z]
+    for bien in (True, False):
+        with banco_temporal() as datos:
+            oficial = [[m[0], m[1], m[2] + (0 if bien or not a <= m[0] < z else 1)] for m in nuestro]
+            banco_bajo_q(datos, oficial, musc, [(datos, "Band - Tune"), (datos / "validation", "Group - Hidden")])
+            texto, d = etapa_m(datos, "q1", "dev")
+            assert d["judge"] and d["counts"]["gap"] > 0 and d["counts"]["filled"] > 0, texto
+            assert d["passes"] is bien and (d["recovered"], d["right"]) == ((1.0, 1.0) if bien else (0.0, 0.0)), texto
+            if bien:
+                texto, v = etapa_m(datos, "q1", "validation")
+                assert v["confirmed"] is True and "Hidden" not in texto + json.dumps(v), texto
+            else:
+                try:
+                    etapa_m(datos, "q1", "validation")
+                    raise AssertionError("validation was measured though development doesn't pass")
+                except FileNotFoundError:
+                    pass
+    with banco_temporal() as datos:                          # MuScriptor hears everything: nobody can judge, and the output is counted
+        banco_bajo_q(datos, nuestro, nuestro, [(datos, "Band - Tune")])
+        for nombre, notas in (("One", musc), ("Two", nuestro)):
+            shutil.copytree(FIXTURE, datos / "mine" / nombre)
+            t = lambda s: c.tiempo_de_slot(np.array(an["completo"]), s)
+            ev = []
+            for x0, x1, p in notas:
+                ev += [{"type": "start", "index": len(ev), "start_time": t(x0), "pitch": p, "instrument": "electric_bass"},
+                       {"type": "end", "start_event_index": len(ev), "end_time": t(x1)}]
+            (datos / "mine" / nombre / c.SUFIJO_MUSCRIPTOR).write_text(json.dumps(ev), encoding="utf-8")
+        texto, d = etapa_m(datos, "q1", "dev", output=str(datos / "mine"))
+        assert d["judge"] is False and d["passes"] is False and "NO JUDGE" in texto, texto
+        assert (d["own_output"]["songs"], d["own_output"]["with_gaps"]) == (2, 1), d["own_output"]
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""

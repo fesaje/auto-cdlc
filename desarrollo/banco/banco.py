@@ -4241,12 +4241,12 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "l4":
         a.label = a.label or "l4"
         return cmd_muscriptor_l4(a)
-    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1", "s1"):
+    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1", "s1", "q1"):
         a.label = a.label or a.stage
         return {"m0": cmd_muscriptor_m0, "m2": cmd_muscriptor_m2, "m5": cmd_muscriptor_m5, "n1": cmd_muscriptor_n1,
                 "n3": cmd_muscriptor_n3, "n5": cmd_muscriptor_n5, "b2": cmd_muscriptor_b2, "g1": cmd_muscriptor_g1,
                 "g2": cmd_muscriptor_g2, "d1": cmd_muscriptor_d1, "r1": cmd_muscriptor_r1,
-                "s1": cmd_muscriptor_s1}[a.stage](a)
+                "s1": cmd_muscriptor_s1, "q1": cmd_muscriptor_q1}[a.stage](a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
         return cmd_muscriptor_j5b(a)
@@ -7300,6 +7300,29 @@ R1_VARIANTES = {"R": "g6s"}
 S1_HUECO_S = 2.0
 
 
+# ---- Q1, the bass with two ears (1-1-2027, committee of that day; all of this written before any data of it). MuScriptor's bass (J5b's
+# V4) goes quiet where it doesn't hear the bass; ours writes something there. From the caches, on the bench run 0.9.3-b2. Exactly:
+#   gap       an official bass note with no written note of V4 (its XML as the program writes it) starting within S1_HUECO_S seconds
+#             of it: S1's gap, on the bass.
+#   judge     the share of official notes in a gap, all the songs together. Under Q1_JUEZ in development the bench can't judge: the line
+#             is NO JUDGE, the rest is printed as data, nothing passes and validation isn't measured.
+#   V5        V4's line (bajo_en_slots) and, in each stretch of Q1_CALLA_S seconds or more in which no note of it sounds (from the end of
+#             one to the start of the next; also from the start of the grid to its first note, and from the end of its last one to the
+#             end of the grid), our notes that start inside, cut where MuScriptor comes back. Nothing else of ours goes in.
+#             A song where MuScriptor writes fewer than J5B_MIN_NOTAS notes is left as ours in both, as in J5b.
+#   right     matched one to one with an official note as medir does it: within TOL_NOTA and the same sounding pitch, among the written
+#             notes of the stretch the reference covers (a second more at each end).
+#   recovered an official note that was in a gap and is now matched by a right note. Only having some note near doesn't count (as data).
+# Gate, development: Q1_PUERTA's recovered or more of the official notes in gaps, right or more of the filling notes (those of the
+#   stretch the reference covers; the others are counted apart), and the mean bass score down score_baja at most against V4.
+#   Validation, only if development passes, once and in totals: the same gate, word for word.
+# No other length of silence and no other way of joining the two is tried. If it passes it is built off, on the branch q1-dos-oidos;
+# bass_notes = auto goes on meaning our notes.
+Q1_JUEZ = 0.01
+Q1_CALLA_S = 4.0
+Q1_PUERTA = {"recovered": 0.50, "right": 0.50, "score_baja": 0.3}
+
+
 def repartir_p1(canciones):
     """{key: 'decide' or 'confirm'} from {key: the official bass's four offsets} (see P1_SEMILLA)."""
     import random
@@ -8536,6 +8559,137 @@ def cmd_muscriptor_s1(a):
     guardar_m(a, "s1", out)
 
 
+def pares_medir(ref, est, desvio):
+    """(the written notes medir counts, its one-to-one pairs of right notes [(official, written)]). desvio: our cents minus the
+    reference's, in semitones."""
+    rn = ref["notes"]
+    est = [n for n in est if rn and rn[0]["t"] - 1.0 <= n["t"] <= rn[-1]["t"] + 1.0]
+    return est, emparejar(rn, est, TOL_NOTA, lambda r, e: ("dead" in r["techniques"] and "dead" in e["techniques"])
+                          or abs(e["midi"] + desvio - r["midi"]) < 0.5)
+
+
+def silencios_q1(q, rejilla, minimo=None):
+    """The stretches [(start slot, end slot)] of Q1_CALLA_S seconds or more in which no note of the line q sounds."""
+    c, n_slots = auto_cdlc(), 4 * (len(rejilla) - 1 - 4)
+    bordes = [(x[1], y[0]) for x, y in zip([[0, 0, 0]] + q, q + [[n_slots, n_slots, 0]])]
+    t = lambda s: c.tiempo_de_slot(rejilla, s)
+    return [(a, z) for a, z in bordes if z > a and t(z) - t(a) >= (Q1_CALLA_S if minimo is None else minimo) - 1e-9]
+
+
+def dos_oidos_q1(q, nuestras, rejilla):
+    """V5: (MuScriptor's line q with our notes where it is quiet, the start slots of ours that went in)."""
+    out, puestas = [list(n) for n in q], set()
+    for a, z in silencios_q1(q, rejilla):
+        for n in nuestras:
+            if a <= n[0] < z:
+                out.append([int(n[0]), min(int(n[1]), z), int(n[2])])
+                puestas.add(int(n[0]))
+    return sorted(out), puestas
+
+
+def cuentas_q1(ref, v4, v5, t_puestas, desvio):
+    """Q1's counts of a song from the notes written by V4 and V5 (leer_xml) and the times of the filling ones."""
+    lejos = lambda ns: [not any(abs(n["t"] - r["t"]) <= S1_HUECO_S for n in ns) for r in ref["notes"]]
+    hueco, sigue = lejos(v4), lejos(v5)
+    dentro, pares = pares_medir(ref, v5, desvio)
+    es_relleno = lambda n: any(abs(n["t"] - t) <= 0.01 for t in t_puestas)
+    relleno = {j for j, n in enumerate(dentro) if es_relleno(n)}
+    return {"official": len(hueco), "gap": sum(hueco), "gap_after": sum(sigue), "recovered": sum(hueco[i] for i, _ in pares),
+            "filled": len(relleno), "filled_right": sum(j in relleno for _, j in pares),
+            "filled_outside": sum(es_relleno(n) for n in v5) - len(relleno)}
+
+
+def salida_q1(c, carpeta):
+    """In how many songs of an output folder with MuScriptor's notes V5 would write something: totals only, nothing is changed."""
+    con = tramos = notas = mirar = 0
+    for f in sorted(Path(carpeta).glob(f"*/{c.SUFIJO_MUSCRIPTOR}")):
+        try:
+            an = json.loads((f.parent / "analisis.json").read_text(encoding="utf-8"))
+            nuestras = an if an.get("bajo_notas", "own") == "own" else an.get("bajo_otro") or {}
+            rejilla = np.array(an["completo"], float)
+            q, _ = c.bajo_en_slots(c.bajo_de_muscriptor(notas_muscriptor(None, f, "small")), rejilla, float(an.get("cents") or 0))
+            tab = [n[:3] for n in nuestras["tab"]]
+        except (OSError, KeyError, ValueError):
+            continue
+        mirar += 1
+        llenos = [(a, z) for a, z in silencios_q1(q, rejilla) if any(a <= n[0] < z for n in tab)]
+        con, tramos, notas = con + bool(llenos), tramos + len(llenos), notas + len(dos_oidos_q1(q, tab, rejilla)[1])
+    return {"songs": mirar, "with_gaps": con, "gaps": tramos, "notes": notas}
+
+
+def cmd_muscriptor_q1(a):
+    """Q1: MuScriptor's bass with our notes where it goes quiet, against MuScriptor's alone (see Q1_PUERTA)."""
+    import tempfile
+    exigir_desarrollo(a, "q1")
+    c = auto_cdlc()
+    run = Path(a.run) if Path(a.run).is_dir() else DATOS / "outputs" / a.run
+    filas, fuera = [], 0
+    for r in sorted(dir_refs().glob("*.json")):
+        ref = json.loads(r.read_text(encoding="utf-8"))
+        cache = DATOS / "guitar" / f"muscriptor-{a.model}" / nombre_archivo(ref["song"]) / "mix.json"
+        carpeta = buscar_carpeta(ref, run)
+        if not cache.exists() or carpeta is None or not ref.get("notes"):
+            fuera += 1
+            continue
+        _, xml, diag = carpeta_cancion(carpeta)
+        pad = silencio_inicial(carpeta, diag)
+        an = json.loads((carpeta / "analisis.json").read_text(encoding="utf-8"))
+        cents, rejilla = float(an.get("cents") or 0), np.array(an["completo"], float) - pad
+        nuestras = [[int(x) for x in n[:3]] for n in an["tab"]]
+        q4, _ = c.bajo_en_slots(c.bajo_de_muscriptor(notas_muscriptor(None, cache, a.model)), rejilla, cents)
+        if len(q4) < J5B_MIN_NOTAS:
+            q4, q5, puestas = nuestras, nuestras, set()
+        else:
+            q5, puestas = dos_oidos_q1(q4, nuestras, rejilla)
+        medidas, notas = {}, {}
+        with tempfile.TemporaryDirectory(prefix="auto-cdlc-q1-", ignore_cleanup_errors=True) as tmp:
+            for v, q in (("V4", q4), ("V5", q5)):
+                x, _, _ = reescribir_bajo(c, carpeta, Path(tmp) / v / carpeta.name, q)
+                medidas[v], notas[v] = medir_xml_bajo(ref, x, pad, diag), leer_xml(x, pad)[0]
+                suyos = afinacion_xml(x)[1]
+        cuenta = cuentas_q1(ref, notas["V4"], notas["V5"], [c.tiempo_de_slot(rejilla, s) for s in puestas],
+                            (suyos - cents_de_referencia(ref)) / 100.0)
+        filas.append({"song": ref["song"], **cuenta, **{v: {k: m[k] for k in J5B_COLUMNAS} for v, m in medidas.items()}})
+    suma = {k: sum(f[k] for f in filas) for k in ("official", "gap", "gap_after", "recovered", "filled", "filled_right", "filled_outside")}
+    parte = lambda n, d: round(n / d, 4) if d else None
+    media = {v: {k: round(float(np.mean([f[v][k] for f in filas if f[v][k] is not None])), 4) for k in J5B_COLUMNAS} for v in ("V4", "V5")}
+    en_hueco = parte(suma["gap"], suma["official"])
+    recupera, buenas = parte(suma["recovered"], suma["gap"]), parte(suma["filled_right"], suma["filled"])
+    cambio = media["V5"]["score"] - media["V4"]["score"]
+    razon = lambda k, n: intervalo_canciones([[f[k], f[n]] for f in filas], lambda v: v[:, 0].sum() / v[:, 1].sum() if v[:, 1].sum() else np.nan)
+    inter = {"gap": razon("gap", "official"), "recovered": razon("recovered", "gap") if suma["gap"] else None,
+             "right": razon("filled_right", "filled") if suma["filled"] else None,
+             "score": intervalo_canciones([[f["V5"]["score"] - f["V4"]["score"]] for f in filas], lambda v: v.mean())}
+    juez, p = en_hueco is not None and en_hueco >= Q1_JUEZ, Q1_PUERTA
+    pct = lambda x: "-" if x is None else f"{x:.1%}"
+    print("\n" + "-" * 100 + f"\nQ1, written before the data ({len(filas)} songs, {fuera} left out): MuScriptor's bass, ours where it goes quiet")
+    print(f"  Official notes in a gap with V4: {suma['gap']} of {suma['official']}, {pct(en_hueco)} {inter['gap']}; it takes {Q1_JUEZ:.0%} -> "
+          + ("there is a judge" if juez else "NO JUDGE: the rest is data"))
+    print(f"  Recovered: {suma['recovered']}, {pct(recupera)} {inter['recovered']} (still in a gap with V5: {suma['gap_after']})")
+    print(f"  Filling notes: {suma['filled']}, right {suma['filled_right']}, {pct(buenas)} {inter['right']}; outside what the reference "
+          f"covers: {suma['filled_outside']}")
+    for v in ("V4", "V5"):
+        print(f"  {v}: score {media[v]['score']:.2f}, notes F {media[v]['notes_f']:.3f}, string/fret {media[v]['string_fret']:.3f}")
+    print(f"  Score {cambio:+.2f} {inter['score']}")
+    if CONJUNTO == "dev" or VER_VALIDACION:
+        for f in filas:
+            if f["gap"] or f["filled"] or f["filled_outside"]:
+                print(f"    {f['song'][:44]:44} in a gap {f['gap']}, recovered {f['recovered']}; filling {f['filled']}, right "
+                      f"{f['filled_right']}, outside {f['filled_outside']}; score {f['V4']['score']} -> {f['V5']['score']}")
+    pasa = bool(juez and recupera >= p["recovered"] - 1e-9 and buenas is not None and buenas >= p["right"] - 1e-9
+                and cambio >= -p["score_baja"] - 1e-9)
+    print(f"  Gate: recovered {p['recovered']:.0%} or more, filling notes right {p['right']:.0%} or more, score down {p['score_baja']} at most -> "
+          + ("PASSES" if pasa else "DOES NOT PASS" if juez else "NO JUDGE"))
+    out = {"songs_n": len(filas), "left_out": fuera, "counts": suma, "in_gap": en_hueco, "judge": juez, "recovered": recupera,
+           "right": buenas, "score_change": round(cambio, 4), "intervals": inter, "totals": media, "passes": pasa, "per_song": filas}
+    if CONJUNTO == "dev" and not juez and getattr(a, "output", None):
+        out["own_output"] = o = salida_q1(c, a.output)
+        print(f"  In {a.output}, songs with MuScriptor's notes: {o['songs']}; with silences of {Q1_CALLA_S:.0f} s or more where we do write: "
+              f"{o['with_gaps']} ({o['gaps']} silences, {o['notes']} notes)")
+    confirmar_m(a, "q1", pasa, out)
+    guardar_m(a, "q1", out)
+
+
 def cmd_chords(a):
     """The chord baseline before G1 (no new transcription code): madmom's chord recognizer on the mix and on Demucs'
     'other' stem of each bench song, placed on the beat grid of a bench run (its bass XML: the beats auto-cdlc found),
@@ -9115,7 +9269,7 @@ def main():
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, j4, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1", "s1"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1", "s1", "q1"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). j4: "
@@ -9132,7 +9286,8 @@ def main():
                    "a simple guitar of chords on the strong beats, from the caches; d1: Dettato's guitar on six development "
                    "songs, alone and as a second opinion on MuScriptor's (runs what is missing: hours); r1: "
                    "the same with Riley's guitar model on the guitar stem; s1: only the guitar notes that MuScriptor and Riley agree on, on "
-                   "the other development songs")
+                   "the other development songs; q1: MuScriptor's bass with our notes where it goes quiet, caches only")
+    s.add_argument("--output", help="with --stage q1: if the bench can't judge, count the silences in this output folder (read only)")
     s.add_argument("--plan", action="store_true", help="with --stage k1, d1, r1 or s1: only say what is missing and about how long it "
                    "would take; nothing is downloaded or separated")
     s.add_argument("--tables", action="store_true", help="with --stage 2c or i8: also the per-song tables of MuScriptor "
