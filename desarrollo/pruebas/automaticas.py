@@ -2328,6 +2328,56 @@ def prueba_q31_notas_buenas():
             assert v["passes"] is True and v["songs_n"] == 2 and "Secret" not in texto + json.dumps(v), texto
 
 
+def prueba_q32_costes_de_la_mano():
+    """Q32: the combinations and the official line by hand, and the stage end to end: an official bass fingered with other costs is learned
+    (string_fret goes up and nothing else moves), and today's own fingering leaves nothing to learn."""
+    try:
+        import sklearn            # noqa: F401
+    except ImportError:
+        raise Saltada("scikit-learn isn't here")
+    import numpy as np
+    combos = b.combinaciones_q32(c)
+    assert combos == b.combinaciones_q32(c) and len(combos) == b.Q32_N + 1 and combos[0]["MANO_AIRE"] == c.MANO_AIRE
+    assert all(r[1] - 1e-9 <= d[k] <= r[2] + 1e-9 for d in combos[1:] for k, r in b.Q32_RANGOS.items())
+    n = lambda t, s, f, *tec: {"t": t, "string": s, "fret": f, "midi": 28 + 5 * s + f, "techniques": list(tec)}
+    q, suyas, cuerdas = b.linea_oficial_q32(c, {"tuning": [0] * 6, "notes": [n(0.0, 2, 2), n(0.0, 1, 0), n(1.0, 0, 3), n(2.0, 0, 5, "dead"),
+                                                                            n(3.0, 0, 22)]})
+    assert (q, suyas, cuerdas) == ([[0, 1, 33], [2, 3, 31]], [1, 0], [28, 33, 38, 43])
+    an = json.loads((FIXTURE / "analisis.json").read_text(encoding="utf-8"))
+    _, x, _ = b.carpeta_cancion(FIXTURE)
+    rejilla, compases = np.array(an["completo"]) - an["pad"], b.leer_xml(x, an["pad"])[1]
+    # an official line low on the neck with open strings, which only other costs give
+    linea = [[m[0], m[1], 28 + [0, 3, 5, 7, 10, 12, 15, 17, 5, 0][k % 10]] for k, m in enumerate(an["tab"])]
+    otros = {"MANO_AIRE": 0.0, "MANO_AIRE_ALTA": 0.0, "MANO_ALTURA": 0.2, "MANO_CUERDA": 0.02, "MANO_CAMBIO": 0.25}
+    assert set(otros) <= set(b.Q32_RANGOS)
+    hoy = {k: getattr(c, k) for k in b.Q32_RANGOS}
+    canciones = [("decide", k % 2 == 0, f"Band{k} - Tune", 5.0, False) for k in range(5)] + [("confirm", True, "Group - Secret", 5.0, False)]
+    for costes in (otros, {}):
+        for k, v in costes.items():
+            setattr(c, k, v)
+        tab = c.digitar_mano(linea, [43, 38, 33, 28])[0]
+        for k, v in hoy.items():
+            setattr(c, k, v)
+        oficial = [{"t": round(c.tiempo_de_slot(rejilla, s0), 4), "midi": p, "string": 4 - cu, "fret": f, "techniques": []}
+                   for s0, _, p, cu, f in tab]
+        if costes:
+            assert tab != c.digitar_mano(linea, [43, 38, 33, 28])[0]
+        with banco_temporal(Q32_N=40) as datos, en_un_proceso():
+            banco_grupos(datos, canciones)
+            for f in datos.rglob("references/*.json"):
+                f.write_text(json.dumps({**json.loads(f.read_text(encoding="utf-8")), "notes": oficial, "bars": compases}), encoding="utf-8")
+            for f in datos.rglob("outputs/*/*/analisis.json"):
+                f.write_text(json.dumps({**json.loads(f.read_text(encoding="utf-8")), "tab": [[*m, 1, 0] for m in linea]}), encoding="utf-8")
+            texto, d = etapa_learn(datos, "q32")
+            assert d["passes"] is bool(costes) and d["lower"] == [] and d["totals"]["new"]["notes_f"] == 1.0, texto
+            assert {k: getattr(c, k) for k in b.Q32_RANGOS} == hoy
+            if costes:
+                texto, v = etapa_learn(datos, "q32", "confirm")
+                assert v["passes"] is True and "Secret" not in texto + json.dumps(v), texto
+            else:
+                assert d["change"] == 0.0 and d["official_now"] == 1.0, texto
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""

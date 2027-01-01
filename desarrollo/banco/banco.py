@@ -7372,6 +7372,22 @@ Q31_UMBRALES = [round(0.05 * k, 2) for k in range(15)]
 Q31_EMPATE = 0.01
 Q31_PUERTA = {"auc": 0.80, "score": 1.0}
 
+# Q32, the string and the fret of the bass (the guitar, another day). The same fingering (digitar_mano, untouched) with other costs.
+#   learning   the official bass lines (one note per onset, the lowest of a double stop; dead notes, and notes out of the 20 frets, left out), fingered
+#              again on their own tuning with today's costs and with Q32_N combinations drawn at random (Q32_SEMILLA) from Q32_RANGOS: "log" evenly in
+#              the logarithm, "lin" evenly, "int" a whole number, both ends in. The best combination is the one with the highest share of notes
+#              on the official string, mean of the songs (a tie: the first one, and today's comes before all).
+#   measure    our own notes of the bench runs, on the tuning they have, written by reescribir_bajo with today's costs and with the learned ones: for each
+#              part of "decide", those learned without it; for "confirm", from all of "decide", without the song's artist.
+#   gate       in both groups: mean string_fret up Q32_SUBE or more, and none of the other columns lower (score, notes F, onsets F, repeated, bars, techniques).
+# The costs of the guitar aren't touched. If it passes it is proposed, not built.
+Q32_SEMILLA = 20270102
+Q32_N = 200
+Q32_RANGOS = {"MANO_CAMBIO": ("log", 0.25, 3.0), "MANO_CAMBIO_TRASTE": ("log", 0.02, 0.5), "MANO_ESTIRAR": ("log", 0.2, 3.0),
+              "MANO_ALTURA": ("log", 0.005, 0.2), "MANO_CUERDA": ("log", 0.02, 1.5), "MANO_AIRE": ("lin", 0.0, 3.0),
+              "MANO_AIRE_ALTA": ("lin", 0.0, 3.0), "MANO_AIRE_BAJA": ("int", 3, 9)}
+Q32_SUBE = 0.03
+
 
 def repartir_p1(canciones):
     """{key: 'decide' or 'confirm'} from {key: the official bass's four offsets} (see P1_SEMILLA)."""
@@ -9043,6 +9059,89 @@ def cmd_learn_q31(a):
     guardar_grupo(a, "q31", out)
 
 
+def combinaciones_q32(c):
+    """Today's MANO_* costs and Q32_N drawn from Q32_RANGOS."""
+    azar, out = np.random.default_rng(Q32_SEMILLA), [{k: getattr(c, k) for k in Q32_RANGOS}]
+    for _ in range(Q32_N):
+        d = {}
+        for k, (tipo, a, z) in Q32_RANGOS.items():
+            d[k] = (int(azar.integers(a, z + 1)) if tipo == "int" else float(azar.uniform(a, z)) if tipo == "lin" else
+                    float(np.exp(azar.uniform(np.log(a), np.log(z)))))
+        out.append(d)
+    return out
+
+
+def linea_oficial_q32(c, ref):
+    """(the official line [start, end, MIDI] with one note per onset, the official string of each (0 = lowest), its open strings)."""
+    cuerdas = [e + o for e, o in zip(ESTANDAR, (list(ref.get("tuning") or []) + [0] * 4)[:4])]
+    por_t = {}
+    for n in ref["notes"]:
+        if n.get("string") in (0, 1, 2, 3) and "dead" not in n["techniques"] and 0 <= n["midi"] - cuerdas[n["string"]] <= c.TRASTE_MAX:
+            t = round(n["t"], 3)
+            if t not in por_t or n["midi"] < por_t[t]["midi"]:
+                por_t[t] = n
+    notas = [por_t[t] for t in sorted(por_t)]
+    return [[2 * k, 2 * k + 1, int(n["midi"])] for k, n in enumerate(notas)], [n["string"] for n in notas], cuerdas
+
+
+def aciertos_q32(tarea):
+    """(official line, its strings, open strings, combinations) -> the share on the official string with each combination."""
+    q, suyas, cuerdas, combos = tarea
+    c, out = auto_cdlc(), []
+    c.ENLACES.clear(); c.TRASTEADAS.clear()
+    hoy = {k: getattr(c, k) for k in Q32_RANGOS}
+    try:
+        for d in combos:
+            for k, v in d.items():
+                setattr(c, k, v)
+            tab = c.digitar_mano(q, list(reversed(cuerdas)))[0]
+            out.append(float(np.mean([4 - n[3] == s for n, s in zip(tab, suyas)])))
+    finally:
+        for k, v in hoy.items():
+            setattr(c, k, v)
+    return out
+
+
+def cmd_learn_q32(a):
+    """Q32: the costs of the hand fingering learned from the official bass lines (see Q32_RANGOS)."""
+    exigir_grupo(a, "q32")
+    c = auto_cdlc()
+    combos = combinaciones_q32(c)
+    base = [x for x in canciones_p(a, "decide")[0] if x["ref"].get("notes")]
+    filas = en_paralelo(aciertos_q32, [(*linea_oficial_q32(c, x["ref"]), combos) for x in base])
+    ds = [{"song": x["song"], "hits": h} for x, h in zip(base, filas)]
+    aprender = lambda quienes: int(np.argmax(np.round(np.mean([d["hits"] for d in quienes], axis=0), 9)))
+    if a.group == "decide":
+        elegidas, _ = cruzada(ds, aprender, lambda k, d: k)
+    else:
+        nuevas = [x for x in canciones_p(a, "confirm")[0] if x["ref"].get("notes")]
+        elegidas = sin_su_artista(ds, [{"song": x["song"]} for x in nuevas], aprender, lambda k, d: k)
+        base = nuevas
+    final, medias = aprender(ds), np.mean([d["hits"] for d in ds], axis=0)
+    print("\n" + "-" * 100 + f"\nQ32, written before the data ({a.group}, {len(base)} songs): the costs of the hand learned from the official lines")
+    print(f"  Official lines of decide, on the official string: {medias[0]:.4f} with today's costs, {medias[final]:.4f} with the best of {Q32_N} "
+          f"(learned on all of them: {', '.join(f'{k} {v:.3g}' for k, v in combos[final].items())})")
+    if a.group == "decide":
+        fuera = float(np.mean([d["hits"][k] - d["hits"][0] for d, k in zip(ds, elegidas)]))
+        print(f"  The same out of its part: {fuera:+.4f}; combinations of the parts: {sorted(set(elegidas))}")
+    medidas = en_paralelo(medir_lineas, [(x, {"now": None, "new": None}, {"new": combos[k]}) for x, k in zip(base, elegidas)])
+    filas = [{"song": x["song"], **m} for x, m in zip(base, medidas)]
+    t = {v: media_columnas(filas, v) for v in ("now", "new")}
+    tabla_columnas(t)
+    con = [f for f in filas if f["now"]["string_fret"] is not None and f["new"]["string_fret"] is not None]
+    dif = [[f["new"]["string_fret"] - f["now"]["string_fret"]] for f in con]
+    sube, inter = float(np.mean(dif)), intervalo_canciones(dif, lambda v: v.mean())
+    bajan = [k for k in ("score", "notes_f", "onsets_f", "repeated_recall", "bars_f", "techniques")
+             if t["now"][k] is not None and t["new"][k] < t["now"][k] - 1e-9]
+    pasa = sube >= Q32_SUBE - 1e-9 and not bajan
+    print(f"  string_fret {sube:+.4f} {inter}; up in {sum(x[0] > 1e-9 for x in dif)} songs, down in {sum(x[0] < -1e-9 for x in dif)}; other columns "
+          f"lower: {', '.join(bajan) or 'none'}")
+    print(f"  Gate: string_fret up {Q32_SUBE} or more, no other column lower -> " + ("PASSES" if pasa else "DOES NOT PASS"))
+    guardar_grupo(a, "q32", {"group": a.group, "songs_n": len(base), "official_now": round(float(medias[0]), 4),
+                             "official_best": round(float(medias[final]), 4), "costs": combos[final], "totals": t, "change": round(sube, 4),
+                             "interval": inter, "lower": bajan, "passes": pasa, "per_song": filas})
+
+
 def cmd_learn(a):
     """What the official arrangements can teach (committee of 1-1-2027): the stages Q9 and Q31 to Q34, no audio is separated."""
     a.label = a.label or a.stage
@@ -9562,8 +9661,8 @@ def main():
     s.add_argument("--run", default="0.9.3-b2", help="the old songs' bench run (default: 0.9.3-b2)")
     s.add_argument("--new-run", default="p2", help="the new songs' run in datos/rs1 (default: p2)")
     s = sub.add_parser("learn", help="what the official arrangements can teach (P1's groups of songs, from what the runs kept). Q9: the pick "
-                       "index of today against the official bassPick; q31: which of our notes are right")
-    s.add_argument("--stage", choices=["q9", "q31"], default="q9")
+                       "index of today against the official bassPick; q31: which of our notes are right; q32: the costs of the hand fingering")
+    s.add_argument("--stage", choices=["q9", "q31", "q32"], default="q9")
     s.add_argument("--group", choices=["decide", "confirm"], default="decide", help="confirm: once, in totals only, if decide passes")
     s.add_argument("--run", default="0.9.3-b2", help="the old songs' bench run (default: 0.9.3-b2)")
     s.add_argument("--new-run", default="p2", help="the new songs' run in datos/rs1 (default: p2)")
