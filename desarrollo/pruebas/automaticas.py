@@ -3279,10 +3279,15 @@ def prueba_q6_menos_notas():
     pocas, _ = c.cuenta_menos_notas(d, an)
     assert 0 < pocas <= 3 < todas, (pocas, todas)
     regenerar(d, menos=True)
-    import visor
-    can = visor.Cancion(d)
-    dibujadas = sum(len(v) for v in can.por_compas.values()) - 1                                     # the removed one is still drawn
-    assert dibujadas == total - pocas == len(can.tab_corregida()[0]) == len(can.escrito()["tab"]), (dibujadas, total, pocas)
+    assert len(b.leer_xml(next(d.glob("*_bass_RS2.xml")), an["pad"])[0]) == total - pocas
+    try:
+        import visor
+    except ImportError:                                      # GitHub's machine has no textual
+        visor = None
+    if visor:
+        can = visor.Cancion(d)
+        dibujadas = sum(len(v) for v in can.por_compas.values()) - 1                                 # the removed one is still drawn
+        assert dibujadas == total - pocas == len(can.tab_corregida()[0]) == len(can.escrito()["tab"]), (dibujadas, total, pocas)
     # with measured durations, a note that dies before the next one has a gap; joined, it ends where the last one ends
     guardado = c.DURACIONES_MODO, dict(c.DURACIONES)
     try:
