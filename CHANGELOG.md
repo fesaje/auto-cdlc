@@ -7,7 +7,25 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5, P1 to P3, B2, G2, D1, R1 and S1, 23-12-2026 to 1-1-2027).
+- **Unreleased** (roadmap D1, R1 and S1, 29-12-2026 to 1-1-2027).
+  - Bench (development only): `muscriptor --stage d1` measures another transcriber, Dettato 2.0.1, on the guitar of six development
+    songs, with the gates written before the data. On its own it scores 53.3 at best against MuScriptor's 58.5, and its agreement
+    doesn't tell right notes from wrong ones well enough (AUC 0.68, with a gate of 0.80). Closed. Nothing changes in the program.
+  - Bench (development only): `muscriptor --stage r1` measures Riley's guitar model (hf_midi_transcription) in the same way as
+    Dettato. On its own it scores 37.8 against MuScriptor's 58.5, and as a second opinion it reaches an AUC of 0.65, with a gate of
+    0.80. Closed. Nothing changes in the program.
+  - Bench (development only): `muscriptor --stage s1` measures a guitar with only the notes that MuScriptor and Riley agree on, on
+    the other 14 development songs. 66 of each 100 notes written are right, instead of 48, but the chords fall by half (`ch_f` 0.50
+    to 0.24) and 29 % of the official notes are left in a gap. It doesn't pass. Nothing changes in the program.
+
+- **1.0.4** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5, P1 to P3, B2 and G2, 23 to 28-12-2026; L1, 01-01-2027).
+  - **Choose the tuning yourself** when the one detected is wrong: **e** (Retouch) > Tuning, or `--regenerate … --tuning E`
+    (`Eb`, `"Drop D"`, `D`…). It takes seconds: the same notes go to other strings and frets, and those that don't fit go up
+    an octave. `auto` gives back exactly the tab there was. Viewer corrections are kept.
+  - **Your own lyrics**: a synced `.lrc` file next to the song, with the same name, is used instead of LRCLIB's, also offline.
+    For songs already processed, **e** (Retouch) > Lyrics or `--regenerate … --lyrics own|online|no`.
+  - Fixed: the game sorted bands with "The" under T. Now The Waterboys are under W. Songs already made get it with any
+    `--regenerate` (`--regenerate all` does them all); their `.psarc` keeps its name, so none is repeated.
   - If Wwise is missing, the interface says so when you press Start, and lets you cancel or go on without a `.psarc`; the
     console says it again right before "Start?". It used to appear only on opening the program, and some people analysed
     songs they couldn't play.
@@ -69,15 +87,6 @@ files: code, configuration, README and installers.
     before the data. Letting MuScriptor's bass choose the tuning too puts 1 of the 3 wrong ones right on the development songs,
     with a gate of 2. A simple guitar, only with the chords on the strong beats, is right as often as the one there is (47 of
     each 100 notes, with a gate of 60). Neither passes. Nothing changes in the program.
-  - Bench (development only): `muscriptor --stage d1` measures another transcriber, Dettato 2.0.1, on the guitar of six development
-    songs, with the gates written before the data. On its own it scores 53.3 at best against MuScriptor's 58.5, and its agreement
-    doesn't tell right notes from wrong ones well enough (AUC 0.68, with a gate of 0.80). Closed. Nothing changes in the program.
-  - Bench (development only): `muscriptor --stage r1` measures Riley's guitar model (hf_midi_transcription) in the same way as
-    Dettato. On its own it scores 37.8 against MuScriptor's 58.5, and as a second opinion it reaches an AUC of 0.65, with a gate of
-    0.80. Closed. Nothing changes in the program.
-  - Bench (development only): `muscriptor --stage s1` measures a guitar with only the notes that MuScriptor and Riley agree on, on
-    the other 14 development songs. 66 of each 100 notes written are right, instead of 48, but the chords fall by half (`ch_f` 0.50
-    to 0.24) and 29 % of the official notes are left in a gap. It doesn't pass. Nothing changes in the program.
   - The README now lists the audio formats it takes: `.mp3`, `.flac`, `.wav`, `.ogg`, `.opus`, `.m4a`, `.aac` and `.wma`.
     Nothing changes in the program.
 

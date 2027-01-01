@@ -109,7 +109,7 @@ batch's files out of `input` (to `input\processed` and `input\discarded`).
 | `guitar_join_anchors` | `yes` / `no` (`yes`) | Experimental, only for the MuScriptor guitar: the hand stays put while the frets played fit under four frets (on the bench, half the hand moves or fewer; same notes and chords). Songs that already have it take it when they are regenerated. `no` = as before. |
 | `long_lead_in` | `yes` / `no` (`yes`) | If the first bass note comes before second 8, add silence so that it comes at second 10 (the notes stay in time with the music). Only when a song is processed: to change one you already have, process it again. It looks at auto-cdlc's bass notes, so a guitar part, or MuScriptor's bass, may still start earlier. Also `--long-lead-in yes\|no`. |
 | `reliability_mark` | `yes` / `no` (`no`) | Tag in the game's title the songs whose tab may be unreliable: `Title [?]` (medium) or `Title [??]` (low); high reliability gets no tag. Their place in the game's alphabetical list doesn't change. Also `--reliability-mark yes\|no`, and per song with Retouch (see "The reliability traffic light"). |
-| `lyrics` | `yes` / `no` | On-screen lyrics from LRCLIB. |
+| `lyrics` | `yes` / `no` | On-screen lyrics: from your own `.lrc` file if there is one (see *Lyrics*), or from LRCLIB. |
 | `question_timeout` | seconds (60) | Time without an answer before starting with the defaults. |
 | `language` | `es` / `en` | Language of menus, questions and reports. Asked by `install.bat`. |
 | `check_updates` | `yes` / `no` | Check for new versions when starting and offer to install them. |
@@ -192,6 +192,15 @@ They're looked up on [LRCLIB](https://lrclib.net) and only used if the length ma
 (±2 s). LRCLIB gives the start time of each line: the words within the line are spread out
 approximately.
 
+**Your own lyrics** (since 1.0.4): put a synced `.lrc` file next to the song in `input`, with the same name
+(`Song.mp3` and `Song.lrc`). It is used instead of LRCLIB's, also offline, and its length isn't checked: its times
+have to be those of your audio file. It needs a time on each line, such as `[01:23.45]The line`; a file without them
+isn't used, and `informe.txt` says so. Word-by-word times are ignored (only the lines' count).
+
+For a song already processed, put the `.lrc` there or in the song's folder in `output` (there, with any name) and use
+**e** (Retouch) > **Lyrics**, or `--regenerate "output\Artist - Title" --lyrics own`. `--lyrics online` looks them up on
+LRCLIB again and `--lyrics no` removes them.
+
 ### Sending results
 
 It's voluntary: you're asked in every batch. Enter means "yes", but if nobody answers (unattended batch)
@@ -234,6 +243,7 @@ the folder.
 - **Tuning**: E standard, Eb, Drop D, D, Drop C#, C#, Drop C, C, Drop B or BEAD (B standard). It stays in E
   standard unless there are low notes that don't fit. When the song goes below E, the drop and lowered
   tunings that reach its lowest note compete and the fingering decides; BEAD only when that note is B. Rocksmith's tuner asks for the right one.
+  If it gets it wrong, choose it yourself: see *Choosing the tuning yourself*.
 - **5-string bass**: with `five_string = yes`, every song that goes below E comes out in BEAD, which you play
   on your B, E, A and D strings without retuning.
 - **Recording's tuning reference**: many records aren't at A = 440 Hz. If the deviation is large
@@ -395,7 +405,7 @@ and then every 4 bars inside it (whatever comes before the first section without
 ## Retouching a song without analysing it again
 
 Tone, pick, scroll speed, simplified arrangement, starting difficulty, the no-bass version, the guitar
-accompaniment and the reliability tag in the game's title can be changed
+accompaniment, the tuning, the lyrics and the reliability tag in the game's title can be changed
 afterwards in a few seconds, without analysing the audio again. From the interface (**e** on the song) or
 from the command line:
 
@@ -404,7 +414,8 @@ process.bat --regenerate "output\Artist - Title" --tone fuzz --pick yes --scroll
 ```
 
 `all` instead of the folders does it to every song in `output` (the songs that fail are listed and the rest go on);
-with no other option it only brings old songs up to date, such as the tuning's name in the game:
+with no other option it only brings old songs up to date, such as the tuning's name in the game or bands with "The"
+sorted by the next word:
 
 ```
 process.bat --regenerate all
@@ -416,7 +427,7 @@ name), `--pick yes|no`, `--scroll` (0.5–5), `--simple no|bar|half|beat|eighth`
 0.9.2: only songs processed with 0.9.2 or later; the notes keep their string and fret), `--durations on|off` (note
 durations, since 0.9.2: only songs processed with 0.9.2 or later), `--no-bass-version yes|no` and `--guitar
 accompaniment|no` (the guitar accompaniment, see below) and `--bass-notes own|with_guitar|muscriptor` (whose bass notes,
-see *MuScriptor's bass notes*). Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
+see *MuScriptor's bass notes*), `--tuning` and `--lyrics own|online|no` (both since 1.0.4; see below and *Lyrics*). Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
 `.psarc` again; the change is noted at the end of `informe.txt`. `--reliability-mark yes|no` puts or removes the
 reliability tag in the game's title (see "The reliability traffic light"). If the song has viewer corrections not applied
 yet, `--regenerate` with no other options applies them.
@@ -425,7 +436,26 @@ Songs processed before 0.5.1 don't have the saved analysis (`analisis.json`), so
 and speed can be changed.
 
 The same options without `--regenerate` apply to a whole batch and skip those questions:
-`process.bat --tone overdrive --pick no --simple bar`. `--send yes|no` too.
+`process.bat --tone overdrive --pick no --simple bar`. `--send yes|no` too. `--tuning` and `--lyrics` only work with
+`--regenerate`.
+
+### Choosing the tuning yourself
+
+When the tuning detected isn't the song's (usually because of a few low notes that aren't there), choose it in **e**
+(Retouch) > **Tuning**, or from the command line, in seconds:
+
+```
+process.bat --regenerate "output\Artist - Title" --tuning E
+```
+
+It takes `E`, `Eb`, `"Drop D"`, `D`, `"Drop C#"`, `C#`, `"Drop C"`, `C`, `"Drop B"` or `BEAD`; `auto` goes back to the one
+detected, with exactly the tab there was.
+
+- The notes heard are the same: only their strings and frets change. Those below the new lowest string go up an octave,
+  and the change says how many; if there are many, the tuning detected was probably right.
+- Your corrections from the viewer are kept. So is the guitar, which is tuned again like the bass.
+- Songs processed since 1.0.4 remember the notes that had been moved an octave because they didn't fit, and put them
+  back if the new tuning reaches them. For older songs, process them again (`--force`) first if you choose a lower tuning.
 
 ### Guitar accompaniment (experimental)
 
@@ -454,7 +484,7 @@ It is an **accompaniment, not a transcription** of the song's guitar:
   whatever the song's rhythm: that is why it can sound like random chords off the beat. Fixing that is the next work
   on the guitar (roadmap G5).
 - In the game it shows as the Combo arrangement on the Rhythm path, and its tone is called **Accompaniment
-  (experimental)** (since 18-12-2026, in main; a song made before gets it with any `--regenerate`, `--regenerate all`
+  (experimental)** (since 1.0.1; a song made before gets it with any `--regenerate`, `--regenerate all`
   too).
 - It takes about a minute more per song (madmom runs once and is kept in `acordes.json`, so later retouches take
   seconds). The report has a GUITAR ACCOMPANIMENT line.

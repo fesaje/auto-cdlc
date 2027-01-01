@@ -194,7 +194,8 @@ long_lead_in = yes
 # process.bat --regenerate "output\Artist - Title" --reliability-mark yes   (or Retouch, key e)
 reliability_mark = no
 
-# On-screen lyrics while you play, if they're on LRCLIB (free database of synced lyrics).
+# On-screen lyrics while you play: from your own synced .lrc file, if there is one next to the song with the same name
+# (Song.mp3 and Song.lrc), or from LRCLIB (free database of synced lyrics) if they're there.
 # They're synced by line: within each line the words are spread out, not exact.
 lyrics = yes
 

@@ -69,7 +69,9 @@ of the mix. For songs already processed: **e** in the interface, or
 
 ### Rocksmith asks me to retune
 The program detected a tuning other than E standard because it found low notes below E. Sometimes a few
-wrong notes are enough to fool it. Check `informe.txt`; if the band plays in E standard, tell me the song.
+wrong notes are enough to fool it. If the band plays in E standard, choose it yourself, in seconds: **e** (Retouch) >
+**Tuning** in the interface, or `process.bat --regenerate "output\Artist - Title" --tuning E` (since 1.0.4). And tell me
+the song, so the detection can get better.
 If you have a 5-string bass, set `five_string = yes`: songs that go below E then come out in BEAD, which
 you play on your four low strings without retuning.
 
@@ -78,6 +80,14 @@ Songs made with 1.0.0 or earlier in a tuning other than E standard or Drop D sho
 (the tuner still asks for the right notes). Regenerate them with no other option and they get the name:
 `process.bat --regenerate "output\Artist - Title"`, or every song in `output` at once with
 `process.bat --regenerate all`. Songs made from now on already have it.
+
+### The lyrics are wrong, or missing
+Use your own synced `.lrc` file (since 1.0.4): next to the song in `input`, with the same name, before processing it. For a
+song already processed, put it in its folder in `output` and choose **e** (Retouch) > **Lyrics**. See *Lyrics* in the
+usage guide.
+
+### A band with "The" is under T
+Songs made with 1.0.3 or earlier. Run `process.bat --regenerate all` once and the game sorts The Waterboys under W.
 
 ### A song says "no bass"
 The separated bass was almost silent: interludes, intros, acoustic songs… It's not an error. Those songs

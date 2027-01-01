@@ -200,7 +200,8 @@ long_lead_in = yes
 # (o Retocar, tecla e)
 reliability_mark = no
 
-# Letra en pantalla mientras tocas, si está en LRCLIB (base libre de letras sincronizadas).
+# Letra en pantalla mientras tocas: la de tu archivo .lrc sincronizado, si hay uno junto a la canción con el mismo nombre
+# (Cancion.mp3 y Cancion.lrc), o la de LRCLIB (base libre de letras sincronizadas) si está allí.
 # Va sincronizada por líneas: dentro de cada línea las palabras van repartidas, no clavadas.
 lyrics = yes
 

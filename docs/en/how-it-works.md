@@ -70,7 +70,8 @@ rest (decoding, quantising, files, `.psarc`). The bench sums them up over its 20
   penalty, and notes that have to be moved an octave to fit count against it). BEAD is used when the lowest
   note is B (nothing else reaches it); with `five_string = yes` it is the only candidate whenever the song
   goes below E. As pYIN hardly hears the lowest notes (low C# is 35 Hz), if the final notes have plenty (at least 3 %)
-  below the repeated low note, the tunings that reach them compete too.
+  below the repeated low note, the tunings that reach them compete too. It can be changed by hand afterwards (`--tuning`): the same notes are
+  fingered again on the new strings.
 - **Fingering**: dynamic programming over string and fret that minimises hand jumps. Hand positions
   (anchors) are computed afterwards. Since 0.9.1, with `fingering = hand`, an anchor whose notes need the
   pinky one fret beyond the hand is 5 frets wide instead of 4, so the game shows a stretch and not a jump.
@@ -167,7 +168,7 @@ The preview starts 2 s before the first chorus (the length of its fade-in); with
 
 - **Tone**: DLC Builder's database of official tones ([iminashi/tones](https://github.com/iminashi/tones)).
   It looks for the song first, then the artist and otherwise uses one of the reference tones.
-- **Lyrics**: [LRCLIB](https://lrclib.net), only with the same length (±2 s). Words are spread within each
+- **Lyrics**: your own `.lrc` file if there is one; if not, [LRCLIB](https://lrclib.net), only with the same length (±2 s). Words are spread within each
   line, and characters missing from Rocksmith's font are replaced with similar ones.
 - **Simplified arrangement**: the notes up to the chosen rhythmic level, held until the next one, with its
   own dynamic difficulty. It's marked as an alternative arrangement.

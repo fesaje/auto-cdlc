@@ -2438,6 +2438,182 @@ def prueba_wav_con_etiqueta_id3():
             raise AssertionError(nombre + " should fail")
 
 
+def prueba_artista_sin_the():
+    """The game sorts "The Waterboys" under W: no "The" in the project's SortValue nor in the XMLs, also in the songs made
+    before (any regeneration), and the .psarc keeps its name, so the one there was isn't left as a repeated song."""
+    assert [c.orden_artista(x) for x in ("The Waterboys", "THE WHO", "Therapy?", "The", "Los Planetas", "Théa", "Waterboys, The")] \
+        == ["Waterboys", "WHO", "Therapy?", "The", "Los Planetas", "Thea", "Waterboys, The"]
+    d = cancion_de_prueba()
+    pr, xml = d / f"{NOMBRE}.rs2dlc", d / f"{NOMBRE}_bass_RS2.xml"
+
+    def poner(artista, orden):
+        """The song as 1.0.3 left it."""
+        x = json.loads(pr.read_text(encoding="utf-8")); x["ArtistName"] = {"Value": artista, "SortValue": orden}
+        pr.write_text(json.dumps(x), encoding="utf-8")
+        an = json.loads((d / "analisis.json").read_text(encoding="utf-8")); an["meta"]["artista"] = artista
+        (d / "analisis.json").write_text(json.dumps(an), encoding="utf-8")
+        for f in d.glob("*_RS2.xml"):
+            f.write_text(re.sub(r"(<artistName(Sort)?>)[^<]*", lambda m: m.group(1) + artista, f.read_text(encoding="utf-8")),
+                         encoding="utf-8")
+    leer = lambda: (json.loads(pr.read_text(encoding="utf-8"))["ArtistName"],
+                    re.search(r"<artistName>([^<]*)</artistName>\s*<artistNameSort>([^<]*)<", xml.read_text(encoding="utf-8")).groups())
+    bien = ({"Value": "The Waterboys", "SortValue": "Waterboys"}, ("The Waterboys", "Waterboys"))
+    for cambios in ({}, {"correcciones": {}}):                   # editing the project in place, and writing it from scratch
+        poner("The Waterboys", "The Waterboys")
+        assert c._prefijo_psarc(pr) == ""                         # not regenerated yet: cdlc-pack names it with its "The"
+        hechos = regenerar(d, **cambios)
+        assert leer() == bien and any("Waterboys'" in h for h in hechos), (leer(), hechos)
+        assert c._prefijo_psarc(pr) == "The-"
+        assert not any("Waterboys'" in h for h in regenerar(d, **cambios))     # only once
+    poner("The Waterboys", "Fisherman")                            # a name chosen in DLC Builder stays
+    regenerar(d)
+    assert leer()[0]["SortValue"] == "Fisherman" and c._prefijo_psarc(pr) == ""
+    exe = os.environ.get("CDLC_PACK") or str(c.ruta_cdlc_pack())
+    if not Path(exe).exists():
+        return
+    for o in (d / f"{NOMBRE}.ogg", d / f"{NOMBRE}_preview.ogg"):
+        shutil.copy(o, o.with_suffix(".wem"))
+    nombres = []
+    guardado, c.ruta_cdlc_pack = c.ruta_cdlc_pack, lambda: Path(exe)
+    try:
+        poner("The Waterboys", "The Waterboys")
+        for k in range(2):
+            rutas, error = c.compilar_psarc(pr, d.parent / f"psarc{k}")
+            assert rutas and not error, error
+            nombres.append(sorted(x.name for x in (d.parent / f"psarc{k}").iterdir()))
+            assert [Path(x).name for x in rutas] == nombres[-1]
+            regenerar(d)
+    finally:
+        c.ruta_cdlc_pack = guardado
+    assert nombres[0] == nombres[1] and nombres[0][0].startswith("The-Waterboys_"), nombres
+
+
+def prueba_afinacion_a_mano():
+    """L1: --tuning writes the same notes on another tuning's strings; going back to the detected one gives exactly what
+    there was, with the viewer's corrections; a note moved an octave goes back to its pitch where it fits."""
+    d = cancion_de_prueba()
+    xml, xml2, ana = d / f"{NOMBRE}_bass_RS2.xml", d / f"{NOMBRE}_bass2_RS2.xml", d / "analisis.json"
+    leer = lambda: json.loads(ana.read_text(encoding="utf-8"))
+    an0 = leer()
+    assert an0["cuerdas"] == c.E_ESTANDAR
+    suena = lambda an, tab: [list(reversed(an["cuerdas"]))[n[3] - 1] + n[4] for n in tab]
+    # a note corrected by hand (an octave up), another on another string, one removed, a dead one
+    i, j = 5, next(k for k, n in enumerate(an0["tab"]) if k > 8 and c.nota_otra_cuerda(n[2], n[3], an0["cuerdas"], 1))
+    o = c.nota_otra_octava(an0["tab"][i][2], an0["tab"][i][3], an0["tab"][i][4], an0["cuerdas"], 1)
+    m = c.nota_otra_cuerda(an0["tab"][j][2], an0["tab"][j][3], an0["cuerdas"], 1)
+    notas = {str(i): dict(zip("pcf", o)), str(j): dict(zip("pcf", m)), "2": {"borrar": True}, "3": {"muerta": True}}
+    regenerar(d, correcciones={"notas": notas})
+    antes = lineas_xml(xml), lineas_xml(xml2)
+    hechos = regenerar(d, afinacion="drop d")
+    an = leer()
+    assert an["cuerdas"] == [26, 33, 38, 43] and an["cuerdas_auto"] == c.E_ESTANDAR and "Drop D" in hechos[0], hechos
+    assert [n[2] for n in an["tab"]] == [n[2] for n in an0["tab"]] == suena(an, an["tab"])
+    for k in (i, j):
+        e = an["correcciones"]["notas"][str(k)]
+        assert e["p"] == notas[str(k)]["p"] == list(reversed(an["cuerdas"]))[e["c"] - 1] + e["f"], e
+    assert re.search(r'<tuning string0="-2" string1="0"', xml.read_text(encoding="utf-8")) and lineas_xml(xml) != antes[0]
+    pr = json.loads((d / f"{NOMBRE}.rs2dlc").read_text(encoding="utf-8"))
+    assert all(a["Fields"][0]["Tuning"][:4] == [-2, 0, 0, 0] for a in pr["Arrangements"] if a["Case"] == "Instrumental")
+    info = c.leer_cancion(d)
+    assert info["afinacion"]["nombre"] == "Drop D" and info["afinacion_a_mano"]
+    assert json.loads((d / "diagnostico.json").read_text(encoding="utf-8"))["afinacion"]["a_mano"] == "Drop D"
+    import guitarpro
+    gp = guitarpro.parse(str(d / f"{NOMBRE}.gp5")).tracks[0]
+    assert [s.value for s in gp.strings] == [43, 38, 33, 26]
+    fecha = xml.stat().st_mtime_ns
+    assert regenerar(d, afinacion="Drop D") == [c.texto_sin_cambios()] and xml.stat().st_mtime_ns == fecha
+    regenerar(d, afinacion="Eb"); regenerar(d, dd_inicial=10); regenerar(d, dd_inicial=an0.get("dd_inicial") or 0)
+    assert leer()["cuerdas_auto"] == c.E_ESTANDAR
+    for vuelta in ("auto", "E"):
+        regenerar(d, afinacion=vuelta)
+        an = leer()
+        assert an["tab"] == an0["tab"] and an["cuerdas_auto"] is None and an["tab_auto"] is None
+        assert (lineas_xml(xml), lineas_xml(xml2)) == antes
+        assert {k: {x: v for x, v in e.items()} for k, e in an["correcciones"]["notas"].items()} == notas
+        regenerar(d, afinacion="D")
+    regenerar(d, afinacion="auto", correcciones={})
+    # a song detected in Drop D with low notes: in E they go up an octave; back in D or Drop D they are where they were
+    an = leer(); tab = [list(n) for n in an["tab"]]
+    for k in range(0, len(tab), 7):
+        tab[k] = tab[k][:2] + [26, 4, 0]
+    an["tab"], an["cuerdas"], an["tecnicas"] = tab, [26, 33, 38, 43], {str(tab[9][0]): {"slideTo": 5}, str(tab[10][0]): {"mute": 1}}
+    c.guardar_analisis(d, an)
+    hechos = regenerar(d, afinacion="E")
+    an = leer(); n = len(range(0, len(tab), 7))
+    assert f"{n} notes moved" in hechos[0] and all(an["tab"][k][2] == 38 for k in range(0, len(tab), 7)), hechos
+    assert an["tecnicas"] == {str(tab[10][0]): {"mute": 1}} and len(an["alturas"]) == n
+    regenerar(d, afinacion="D")
+    assert [x[2] for x in leer()["tab"]] == [x[2] for x in tab] and not leer()["alturas"]
+    regenerar(d, afinacion="auto")
+    an = leer()
+    assert an["tab"] == tab and an["cuerdas"] == [26, 33, 38, 43] and set(an["tecnicas"]) == {str(tab[9][0]), str(tab[10][0])}
+    # with the other bass kept (J5c): both are written for the new tuning
+    an["bajo_otro"] = {"tab": [list(x) for x in tab], "tecnicas": {}, "correcciones": {}}; an["bajo_notas"] = "muscriptor"
+    c.guardar_analisis(d, an)
+    regenerar(d, afinacion="E"); regenerar(d, bajo="own")
+    an = leer()
+    assert an["bajo_notas"] == "own" and an["cuerdas"] == c.E_ESTANDAR and suena(an, an["tab"]) == [x[2] for x in an["tab"]]
+    regenerar(d, afinacion="auto")
+    assert leer()["tab"] == tab and leer()["bajo_otro"]["tab"] == tab
+    # what the detection keeps for it: the real pitch of the notes it moved
+    q = [[4 * k, 4 * k + 4, 28 + k % 9] for k in range(40)] + [[160, 164, 26]]
+    nombre, cuerdas, tab, movidas, _ = c.elegir_afinacion(q, [x[2] for x in q[:-1]])
+    assert nombre == "E estándar" and movidas == 1 and c.ALTURAS_MOVIDAS == {"160": 26} and tab[-1][2] == 38
+    assert [c.leer_afinacion(a[0]) for a in c.AFINACIONES] == [a[0] for a in c.AFINACIONES] and c.leer_afinacion("F") is None
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert "unknown tuning" in c.regenerar(d, compilar=False, afinacion="F")[1]
+
+
+def prueba_letra_propia():
+    """The user's own .lrc: how it is read, where it is looked for, and --lyrics own / no with --regenerate."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        f = tmp / "Song.lrc"
+        casos = {"[ti:x]\n[00:12.50]Hello there\n[00:15]Second": "[0:12.500]Hello there\n[0:15.000]Second",
+                 "[00:20.1][00:05:25]Twice": "[0:05.250]Twice\n[0:20.100]Twice",
+                 "[offset:+500]\n[01:00.00]<01:00.00>Word <01:00.50>times": "[0:59.500]Word times",
+                 "No times\nat all": "", "[00:01.00]\n[00:02.00]": ""}
+        for entra, sale in casos.items():
+            f.write_text(entra, encoding="utf-8")
+            assert c.leer_lrc(f) == sale, (entra, c.leer_lrc(f))
+        for cod in ("utf-8-sig", "utf-16", "cp1252"):
+            f.write_bytes("[00:01.00]Canción".encode(cod))
+            assert c.leer_lrc(f) == "[0:01.000]Canción", cod
+        assert c.buscar_lrc(tmp / "nada", tmp / "Song.mp3") == f and c.buscar_lrc(tmp / "nada", tmp / "Other.mp3") is None
+        (tmp / "out").mkdir(); shutil.copy(f, tmp / "out" / "any.LRC")
+        assert c.buscar_lrc(tmp / "out", tmp / "Other.mp3") == tmp / "out" / "any.LRC"
+        (tmp / "Song.mp3").write_bytes(b"x")                        # moved to processed with its audio, and found there
+        preguntar = lambda *a, **k: "y"
+        preguntar.desatendido = False
+        with contextlib.redirect_stdout(io.StringIO()):
+            c.mover_entradas(preguntar, [tmp / "Song.mp3"], [])
+        assert sorted(x.name for x in (tmp / "processed").iterdir()) == ["Song.lrc", "Song.mp3"] and not f.exists()
+        assert c.buscar_lrc(tmp / "nada", tmp / "Song.mp3") == tmp / "processed" / "Song.lrc"
+    d = cancion_de_prueba()
+    pr, voces, xml = d / f"{NOMBRE}.rs2dlc", d / f"{NOMBRE}_vocals_RS2.xml", d / f"{NOMBRE}_bass_RS2.xml"
+    casos = lambda: [a["Case"] for a in json.loads(pr.read_text(encoding="utf-8"))["Arrangements"]]
+    regenerar(d, correcciones={})
+    base, sin = casos(), lineas_xml(xml)
+    assert regenerar(d, letra="own") == [c.texto_sin_lrc()] and casos() == base                # none: left as it is
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert c.regenerar(d, compilar=False, letra="own", dd_inicial=10)[1] == c.texto_sin_lrc()
+    (d / "mine.lrc").write_text("no times", encoding="utf-8")
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert "mine.lrc" in c.regenerar(d, compilar=False, letra="own")[1]
+    (d / "mine.lrc").write_text("[00:03.00]Hello there\n[00:06.00]Second line", encoding="utf-8")
+    hechos = regenerar(d, letra="own")
+    an = json.loads((d / "analisis.json").read_text(encoding="utf-8"))
+    v = ET.parse(voces).getroot().findall("vocal")
+    assert "2 lines from mine.lrc" in hechos[0] and casos() == base + ["Vocals"] and an["letra"] == voces.name, hechos
+    assert [x.get("lyric") for x in v] == ["Hello", "there+", "Second", "line+"]
+    assert abs(float(v[0].get("time")) - 3 - an["pad"]) < 0.002 and lineas_xml(xml) == sin        # the bass isn't touched
+    assert c.leer_cancion(d)["letra"]
+    regenerar(d, dd_inicial=5)                                                                   # another change keeps them
+    assert casos() == base + ["Vocals"]
+    regenerar(d, letra="no")
+    assert casos() == base and not voces.exists() and not c.leer_cancion(d)["letra"]
+
+
 def main():
     global ACTUALIZAR
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -2452,6 +2628,7 @@ def main():
     t_total = time.time()
     for nombre, f in pruebas:
         t0 = time.time()
+        c.IDIOMA = "en"                    # a test may have left another language
         try:
             f()
             print(f"ok      {nombre} ({time.time() - t0:.1f} s)", flush=True)

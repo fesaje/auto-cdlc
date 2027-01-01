@@ -69,8 +69,9 @@ de la mezcla. Para canciones ya procesadas: la **e** de la interfaz, o
 
 ### Rocksmith me pide reafinar
 El programa detectó una afinación distinta de Mi estándar porque encontró notas por debajo del Mi grave. A
-veces bastan unas pocas notas mal detectadas para engañarlo. Mira `informe.txt`; si el grupo toca en Mi
-estándar, dime la canción. Si tienes un bajo de 5 cuerdas, pon `five_string = yes`: las canciones que bajan
+veces bastan unas pocas notas mal detectadas para engañarlo. Si el grupo toca en Mi estándar, elígela tú, en unos
+segundos: la **e** (Retocar) > **Afinación** de la interfaz, o `process.bat --regenerate "output\Artista - Título"
+--tuning E` (desde la 1.0.4). Y dime la canción, para mejorar la detección. Si tienes un bajo de 5 cuerdas, pon `five_string = yes`: las canciones que bajan
 de Mi salen entonces en BEAD, que tocas en tus cuatro cuerdas graves sin reafinar.
 
 ### El juego no enseña el nombre de la afinación, o no agrupa las canciones por afinación
@@ -79,6 +80,15 @@ nada al lado (el afinador sí pide las notas buenas). Regenéralas sin más opci
 `process.bat --regenerate "output\Artista - Título"`, o todas las de `output` de una vez con
 `process.bat --regenerate all`. Las que hagas a partir de ahora
 ya lo traen.
+
+### La letra está mal, o no sale
+Usa tu propio archivo `.lrc` sincronizado (desde la 1.0.4): junto a la canción en `input`, con el mismo nombre, antes de
+procesarla. En una canción ya procesada, ponlo en su carpeta de `output` y elige la **e** (Retocar) > **Letra**. Ver
+*Letra* en la guía de uso.
+
+### Un grupo con «The» sale en la T
+Son canciones hechas con la 1.0.3 o antes. Ejecuta una vez `process.bat --regenerate all` y el juego pone a The Waterboys
+en la W.
 
 ### Una canción sale "sin bajo"
 El bajo separado estaba casi en silencio: interludios, intros, canciones acústicas… No es un error. Esas

@@ -73,7 +73,8 @@ así que al total solo suma la espera), la transcripción (la de MDX y, con `aut
   cuando la nota más grave es Si (ninguna otra llega); con `five_string = yes` es la única candidata siempre
   que la canción baja de Mi. Como pYIN apenas oye las notas más graves (Do# grave son 35 Hz), si las notas
   finales tienen muchas (al menos un 3 %) por debajo de la nota grave repetida, compiten también las
-  afinaciones que llegan a ellas.
+  afinaciones que llegan a ellas. Después se puede cambiar a mano (`--tuning`): las mismas notas se vuelven a digitar en
+  las cuerdas nuevas.
 - **Digitación**: programación dinámica sobre cuerda y traste que minimiza los saltos de mano.
   Después se calculan las posiciones de mano (anclas). Desde la 0.9.1, con `fingering = hand`, un ancla cuyas
   notas necesitan el meñique un traste más allá de la mano mide 5 trastes en vez de 4, así el juego enseña un
@@ -176,7 +177,7 @@ en los 28 s con más energía, como antes.
 
 - **Tono**: base de tonos oficiales de DLC Builder ([iminashi/tones](https://github.com/iminashi/tones)).
   Se busca primero la canción, luego el artista y si no, uno de los tonos de referencia.
-- **Letra**: [LRCLIB](https://lrclib.net), solo con la misma duración (±2 s). Las palabras se reparten
+- **Letra**: tu archivo `.lrc` si lo hay; si no, [LRCLIB](https://lrclib.net), solo con la misma duración (±2 s). Las palabras se reparten
   dentro de cada línea y los caracteres que no tiene la fuente de Rocksmith se sustituyen por otros
   parecidos.
 - **Arreglo simplificado**: las notas hasta el nivel rítmico elegido, mantenidas hasta la siguiente, y
