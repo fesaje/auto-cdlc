@@ -7388,6 +7388,24 @@ Q32_RANGOS = {"MANO_CAMBIO": ("log", 0.25, 3.0), "MANO_CAMBIO_TRASTE": ("log", 0
               "MANO_AIRE_ALTA": ("lin", 0.0, 3.0), "MANO_AIRE_BAJA": ("int", 3, 9)}
 Q32_SUBE = 0.03
 
+# Q33, the bass's tuning, chosen by a linear score instead of elegir_afinacion's rule. No audio.
+#   compete    the ten tunings of AFINACIONES, in every song.
+#   measures   (six, Q33_MEDIDAS) of each tuning with the song's final notes (analisis.json's tab; where it keeps the real pitch of a note it moved
+#              an octave, "alturas", that one; the runs of 0.9.3 don't)
+#     cost         of digitar's classic fingering per note, after ajustar_a_rango, as today
+#     moved        share of the notes that don't fit: those under its lowest string (diagnostico.json's notas_mas_graves_finales, the five lowest pitches
+#                  before any was moved) and those over its 20th fret
+#     under_pyin, under_final   log(1 + notes) under its lowest string, as pYIN heard them (notas_mas_graves_pyin, five lowest) and in the final notes
+#     open         share of open strings in the hand fingering
+#     prior        AFINACIONES' own
+#   learning   on the songs whose official tuning, on our cents, is one of the ten: the differences of its measures with those of each of the other nine (and
+#              the opposite ones), divided by each measure's deviation, in a logistic regression without a constant (C = 1). The score is linear, and the
+#              highest wins (a tie: the first of AFINACIONES).
+#   gate       wrong as in P2 (the four strings as they sound aren't the official ones). "decide", with the cross-validation: Q33_PUERTA's right or more put
+#              right and spoiled at most spoiled. "confirm": fewer wrong than today (20 of 71).
+Q33_MEDIDAS = ("cost", "moved", "under_pyin", "under_final", "open", "prior")
+Q33_PUERTA = {"right": 3, "spoiled": 0}
+
 
 def repartir_p1(canciones):
     """{key: 'decide' or 'confirm'} from {key: the official bass's four offsets} (see P1_SEMILLA)."""
@@ -9142,6 +9160,78 @@ def cmd_learn_q32(a):
                              "interval": inter, "lower": bajan, "passes": pasa, "per_song": filas})
 
 
+def medidas_q33(c, an, af):
+    """Q33_MEDIDAS of each tuning of AFINACIONES for a song: analisis.json and diagnostico.json's afinacion."""
+    midi = {c._nombre_nota(p): p for p in range(0, 128)}
+    graves = lambda k: {midi[n]: int(v) for n, v in (af.get(k) or {}).items() if n in midi}
+    pyin, finales, alturas = graves("notas_mas_graves_pyin"), graves("notas_mas_graves_finales"), an.get("alturas") or {}
+    q = [[int(n[0]), int(n[1]), int(alturas.get(str(int(n[0])), n[2]))] for n in an["tab"]]
+    c.ENLACES.clear(); c.TRASTEADAS.clear()
+    out = []
+    for _, cuerdas, prior in c.AFINACIONES:
+        qa, _ = c.ajustar_a_rango(q, cuerdas)
+        alta = list(reversed(cuerdas))
+        bajo = lambda d: sum(v for p, v in d.items() if p < cuerdas[0])
+        movidas = bajo(finales) + sum(n[2] > cuerdas[-1] + c.TRASTE_MAX for n in q)
+        out.append([c.digitar(qa, alta)[1] / len(qa), movidas / len(qa), float(np.log1p(bajo(pyin))), float(np.log1p(bajo(finales))),
+                    float(np.mean([n[4] == 0 for n in c.digitar(qa, alta, "hand")[0]])), float(prior)])
+    return out
+
+
+def notas_q33(x):
+    """A canciones_p song for Q33: {song, x (measures of each tuning), now, right (their place in AFINACIONES, or None), wrong (today)}."""
+    c = auto_cdlc()
+    _, _, bajo, of, mal = afinacion_p(x)
+    an = json.loads((x["folder"] / "analisis.json").read_text(encoding="utf-8"))
+    sitio = lambda offsets: next((k for k, (_, cs, _) in enumerate(c.AFINACIONES) if list(cs) == [e + o for e, o in zip(ESTANDAR, offsets)]), None)
+    return {"song": x["song"], "x": medidas_q33(c, an, x["diag"].get("afinacion") or {}), "now": sitio(bajo), "right": sitio(of), "wrong": mal}
+
+
+def aprender_q33(ds):
+    """The weights of Q33's linear score, in the measures' own units."""
+    from sklearn.linear_model import LogisticRegression
+    desv = np.std(np.concatenate([np.array(d["x"]) for d in ds]), axis=0)
+    desv[desv < 1e-9] = 1.0
+    difs = np.concatenate([np.delete(np.array(d["x"])[d["right"]] - np.array(d["x"]), d["right"], axis=0) for d in ds if d["right"] is not None]) / desv
+    m = LogisticRegression(C=1.0, fit_intercept=False, max_iter=1000).fit(np.concatenate([difs, -difs]), [1] * len(difs) + [0] * len(difs))
+    return m.coef_[0] / desv
+
+
+def cmd_learn_q33(a):
+    """Q33: a linear score that chooses the bass's tuning, learned from the official ones (see Q33_MEDIDAS)."""
+    exigir_grupo(a, "q33")
+    c = auto_cdlc()
+    ds = en_paralelo(notas_q33, canciones_p(a, "decide")[0])
+    elegir = lambda pesos, d: int(np.argmax(np.round(np.array(d["x"]) @ pesos, 9)))
+    if a.group == "decide":
+        nuevas, elegidas = ds, cruzada(ds, aprender_q33, elegir)[0]
+    else:
+        nuevas = en_paralelo(notas_q33, canciones_p(a, "confirm")[0])
+        elegidas = sin_su_artista(ds, nuevas, aprender_q33, elegir)
+    filas = [{"song": d["song"], "now": d["now"], "new": k, "right": d["right"], "ok_now": d["wrong"] is None, "ok_new": k == d["right"]}
+             for d, k in zip(nuevas, elegidas)]
+    arregla = sum(f["ok_new"] and not f["ok_now"] for f in filas)
+    estropea = sum(f["ok_now"] and not f["ok_new"] for f in filas)
+    mal = {v: sum(not f[f"ok_{v}"] for f in filas) for v in ("now", "new")}
+    print("\n" + "-" * 100 + f"\nQ33, written before the data ({a.group}, {len(filas)} songs): the tuning of the bass by a learned linear score")
+    print(f"  Wrong today {mal['now']}, with the score {mal['new']}: put right {arregla}, spoiled {estropea}; official tuning not listed in "
+          f"{sum(f['right'] is None for f in filas)}")
+    if a.group == "decide":
+        nombre = lambda k: "another" if k is None else c.AFINACIONES[k][0]
+        for f in filas:
+            if not (f["ok_now"] and f["ok_new"]):
+                print(f"    {f['song'][:46]:46} today {nombre(f['now'])}, score {nombre(f['new'])}, official {nombre(f['right'])}: "
+                      f"{'right' if f['ok_now'] else 'wrong'} -> {'right' if f['ok_new'] else 'wrong'}")
+    pesos = dict(zip(Q33_MEDIDAS, np.round(aprender_q33(ds), 3).tolist()))
+    print("  Data, the weights learned on all of decide: " + ", ".join(f"{k} {v:+.3g}" for k, v in pesos.items()))
+    g = Q33_PUERTA
+    pasa = arregla >= g["right"] and estropea <= g["spoiled"] if a.group == "decide" else mal["new"] < mal["now"]
+    print("  Gate: " + (f"{g['right']} or more put right, {g['spoiled']} spoiled at most" if a.group == "decide" else f"fewer wrong than today's {mal['now']}")
+          + " -> " + ("PASSES" if pasa else "DOES NOT PASS"))
+    guardar_grupo(a, "q33", {"group": a.group, "songs_n": len(filas), "wrong": mal, "put_right": arregla, "spoiled": estropea, "weights": pesos,
+                             "passes": pasa, "per_song": filas})
+
+
 def cmd_learn(a):
     """What the official arrangements can teach (committee of 1-1-2027): the stages Q9 and Q31 to Q34, no audio is separated."""
     a.label = a.label or a.stage
@@ -9661,8 +9751,9 @@ def main():
     s.add_argument("--run", default="0.9.3-b2", help="the old songs' bench run (default: 0.9.3-b2)")
     s.add_argument("--new-run", default="p2", help="the new songs' run in datos/rs1 (default: p2)")
     s = sub.add_parser("learn", help="what the official arrangements can teach (P1's groups of songs, from what the runs kept). Q9: the pick "
-                       "index of today against the official bassPick; q31: which of our notes are right; q32: the costs of the hand fingering")
-    s.add_argument("--stage", choices=["q9", "q31", "q32"], default="q9")
+                       "index of today against the official bassPick; q31: which of our notes are right; q32: the costs of the hand fingering; q33: the bass's "
+                       "tuning by a linear score")
+    s.add_argument("--stage", choices=["q9", "q31", "q32", "q33"], default="q9")
     s.add_argument("--group", choices=["decide", "confirm"], default="decide", help="confirm: once, in totals only, if decide passes")
     s.add_argument("--run", default="0.9.3-b2", help="the old songs' bench run (default: 0.9.3-b2)")
     s.add_argument("--new-run", default="p2", help="the new songs' run in datos/rs1 (default: p2)")

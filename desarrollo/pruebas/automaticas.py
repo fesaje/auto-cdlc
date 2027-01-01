@@ -2378,6 +2378,45 @@ def prueba_q32_costes_de_la_mano():
                 assert d["change"] == 0.0 and d["official_now"] == 1.0, texto
 
 
+def prueba_q33_afinacion_lineal():
+    """Q33: a song's measures by hand, and the stage end to end: songs with low notes that today's rule left in E standard are put right with what
+    the others teach; when the official tuning is always today's, nothing is put right and "confirm" isn't opened."""
+    try:
+        import sklearn            # noqa: F401
+    except ImportError:
+        raise Saltada("scikit-learn isn't here")
+    nombres = [n for n, _, _ in c.AFINACIONES]
+    an = {"tab": [[0, 2, 38, 4, 10], [4, 6, 40, 4, 12], [8, 10, 64, 1, 21], [12, 14, 28, 4, 0]], "alturas": {"0": 26}}
+    m = dict(zip(nombres, b.medidas_q33(c, an, {"notas_mas_graves_pyin": {"D1": 3, "E1": 9}, "notas_mas_graves_finales": {"D1": 1, "E1": 1}})))
+    e, re = (dict(zip(b.Q33_MEDIDAS, m[k])) for k in ("E estándar", "Drop D"))
+    assert e["moved"] == 0.5 and re["moved"] == 0.25 and re["under_pyin"] == re["under_final"] == 0.0, (e, re)
+    assert abs(e["under_pyin"] - 1.3863) < 1e-3 and abs(e["under_final"] - 0.6931) < 1e-3 and re["prior"] == 0.05 and re["open"] == 0.25, (e, re)
+    nota = [("decide", k % 2 == 0, f"Band{k} - Tune", 5.0, False) for k in range(12)] + [
+        ("confirm", k % 2 == 0, f"Group{k} - Secret", 5.0, False) for k in range(4)]
+    for bajas in (True, False):
+        with banco_temporal() as datos, en_un_proceso():
+            banco_grupos(datos, nota)
+            for f in datos.rglob("references/*.json"):
+                baja = int(re_num(f.stem)) % 2 == 1 and bajas
+                ref = json.loads(f.read_text(encoding="utf-8"))
+                f.write_text(json.dumps({**ref, "tuning": [-2 if baja else 0, 0, 0, 0, 0, 0]}), encoding="utf-8")
+                d = next(datos.rglob(f"outputs/*/{ref['song']}/diagnostico.json"))
+                diag = json.loads(d.read_text(encoding="utf-8"))
+                af = {"notas_mas_graves_finales": {"D1": 3, "E1": 20} if baja else {"E1": 20},
+                      "notas_mas_graves_pyin": {"D1": 2, "E1": 20} if baja else {"E1": 20}}
+                d.write_text(json.dumps({**diag, "afinacion": {**(diag.get("afinacion") or {}), **af}}), encoding="utf-8")
+            texto, d = etapa_learn(datos, "q33")
+            assert (d["songs_n"], d["wrong"]["now"], d["spoiled"]) == (12, 6 if bajas else 0, 0), texto
+            assert d["passes"] is bajas and d["put_right"] == (6 if bajas else 0), texto
+            if bajas:
+                texto, v = etapa_learn(datos, "q33", "confirm")
+                assert v["wrong"] == {"now": 2, "new": 0} and v["passes"] is True and "Secret" not in texto + json.dumps(v), texto
+
+
+def re_num(texto):
+    return re.search(r"\d+", texto).group()
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""
