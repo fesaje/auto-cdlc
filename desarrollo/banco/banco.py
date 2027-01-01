@@ -7295,6 +7295,8 @@ R1_VARIANTES = {"R": "g6s"}
 #   As data, they decide nothing: official notes no longer played, the guitar score, and the official notes left in a gap (no guitar
 #   note of ours within S1_HUECO_S seconds), before and after.
 # No other way of joining the two ears, no other tolerance and no other gate is tried. If it doesn't pass, Riley is closed here too.
+# Measured on 1-1-2027: right 48.4 -> 65.5 %, ch_f 0.5048 -> 0.2438, jumps 3.92 -> 1.57 a minute, official notes in a gap 1.3 -> 28.7 %.
+#   DOES NOT PASS (the chords), closed; validation wasn't measured.
 S1_HUECO_S = 2.0
 
 

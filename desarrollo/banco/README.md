@@ -1092,6 +1092,24 @@ guardado. Criterios encima de `R1_VARIANTES` en `banco.py`.
 
   Las notas de MuScriptor en que coinciden los dos aciertan el 74,1 % en vez del 49,8 %, pero se pierde el 52,6 % de las buenas.
 
+**S1, una guitarra segura: solo las notas en que coinciden MuScriptor y Riley (1-1-2027; escrito antes de los datos): no pasa en
+desarrollo, cerrada; validación no se ha medido.** `muscriptor --stage s1 --set dev` (`segura_s1.bat`; deja `s1-dev.txt`; unos 40
+minutos). La idea sale de las seis canciones de R1, así que se mide en las otras 14, con la puerta de G2. Criterios encima de
+`S1_HUECO_S` en `banco.py`.
+
+  | 14 canciones | Hoy | S1 | Cambio | Puerta |
+  | --- | --- | --- | --- | --- |
+  | Buenas, de las notas escritas | 48,4 % | 65,5 % | +17,2 [+7,1, +26,9] | 60 % o más |
+  | `ch_f` | 0,5048 | 0,2438 | -0,261 [-0,416, -0,145] | -0,02 como mucho |
+  | Saltos de 5 trastes o más por minuto | 3,92 | 1,57 | -2,35 | que no suban |
+  | Nota de guitarra | 47,63 | 26,11 | -21,5 | |
+  | Notas escritas | 39683 | 13010 | | |
+  | Notas oficiales que tenemos | 19249 | 8525 | 10724 se dejan de tocar | |
+  | Notas oficiales en un hueco | 1,3 % | 28,7 % | | |
+
+  Como dato, visto después: Riley casi no oye nada en Don't Look Back in Anger (44 notas) ni en You Really Got Me (53), con el stem
+  a un volumen normal y los dos oídos a tiempo.
+
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo
 8): su primera nota pasa de 2,900 a 10,000 s, F 1,000, mismas cuerdas, trastes y técnicas, tiempos a 1,0 ms como mucho y

@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5, P1 to P3, B2, G2, D1 and R1, 23-12-2026 to 1-1-2027).
+- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5, P1 to P3, B2, G2, D1, R1 and S1, 23-12-2026 to 1-1-2027).
   - If Wwise is missing, the interface says so when you press Start, and lets you cancel or go on without a `.psarc`; the
     console says it again right before "Start?". It used to appear only on opening the program, and some people analysed
     songs they couldn't play.
@@ -75,6 +75,9 @@ files: code, configuration, README and installers.
   - Bench (development only): `muscriptor --stage r1` measures Riley's guitar model (hf_midi_transcription) in the same way as
     Dettato. On its own it scores 37.8 against MuScriptor's 58.5, and as a second opinion it reaches an AUC of 0.65, with a gate of
     0.80. Closed. Nothing changes in the program.
+  - Bench (development only): `muscriptor --stage s1` measures a guitar with only the notes that MuScriptor and Riley agree on, on
+    the other 14 development songs. 66 of each 100 notes written are right, instead of 48, but the chords fall by half (`ch_f` 0.50
+    to 0.24) and 29 % of the official notes are left in a gap. It doesn't pass. Nothing changes in the program.
   - The README now lists the audio formats it takes: `.mp3`, `.flac`, `.wav`, `.ogg`, `.opus`, `.m4a`, `.aac` and `.wma`.
     Nothing changes in the program.
 
