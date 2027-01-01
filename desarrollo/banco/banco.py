@@ -7336,6 +7336,40 @@ Q9_MIN = 8
 Q9_AUC = 0.80
 
 
+# ---- Q31 to Q34, learning from the official arrangements (1-1-2027, committee of that day; each line's text written before any data of
+# it). Common to all four. Only the 45 songs of "decide" (canciones_p) are learned from, in Q31_PARTES parts grouped by artist (the
+# part of the song's name before " - ", as normal() writes it; GroupKFold, shuffled with Q31_SEMILLA): every figure of a "decide" song
+# comes from what was learned without its part. "confirm" is opened at the end of each line, once, only if "decide" passes, in totals: what
+# is learned from the whole of "decide", and for a song whose artist is in "decide" too, learned again without that artist. So no figure
+# comes from a song by an artist seen while learning. Nothing by song goes into the repository. auto_cdlc.py isn't touched.
+Q31_SEMILLA = 20270101
+Q31_PARTES = 5
+# Q31, which of our notes are right. Each written bass note of the bench runs, in the stretch the reference covers:
+#   label     right if pares_medir pairs it: an official note within TOL_NOTA with the same sounding pitch, one to one, as medir does.
+#   measures  (fifteen, Q31_MEDIDAS; times in beats are our sixteenths / 4, and capped at 8 beats; semitones capped at 24)
+#     pitch_ok      muertas.json: the larger of pyin_ok and crepe_ok; 1 for the notes it doesn't list (both trust them)
+#     length        log2 of the beats it lasts as written          since, until  log2 of the beats from the onset before and to the next
+#     rest          beats of silence before it                      decay         duraciones.json: how much of it goes by before it is 20 dB
+#                                                                                 down (n20), 0 to 1; 1 if it never is
+#     jump_in, jump_out  semitones from the note before and to the next
+#     same_near     share of our other notes within 4 beats with its pitch
+#     metric        0 on the beat, 1 on the eighth, 2 on the other sixteenths     bar_start  1 on the first sixteenth of a bar
+#     rise          subida_db of the kept bass stem under 400 Hz (B15's rise_db)  drums_rise the same of the drums under 150 Hz (stem_resto)
+#     level         the bass's loudest in its first 0.1 s, in dB from the 95th percentile of that figure over the song's notes
+#     pitch         its MIDI pitch
+#   models    two, standardized: logistic regression (C = 1) and boosted trees (depth 2, 50 of them, sklearn's defaults otherwise). The one
+#             with the higher AUC over all the notes of the cross-validation; with less than Q31_EMPATE between them, the logistic.
+#   use       the notes with a probability under a threshold go, and the rest is written with reescribir_bajo. The threshold is the one of
+#             Q31_UMBRALES (0: none goes) with the best mean notes F. For each part of "decide" it is chosen on the other parts' notes;
+#             for "confirm", on all of them. A song that would be left with fewer than J5B_MIN_NOTAS notes stays as it is.
+#   gate      AUC Q31_PUERTA's or more, and the mean bass score up score or more in "decide" and not lower in "confirm".
+Q31_MEDIDAS = ("pitch_ok", "length", "since", "until", "rest", "decay", "jump_in", "jump_out", "same_near", "metric", "bar_start", "rise",
+               "drums_rise", "level", "pitch")
+Q31_UMBRALES = [round(0.05 * k, 2) for k in range(15)]
+Q31_EMPATE = 0.01
+Q31_PUERTA = {"auc": 0.80, "score": 1.0}
+
+
 def repartir_p1(canciones):
     """{key: 'decide' or 'confirm'} from {key: the official bass's four offsets} (see P1_SEMILLA)."""
     import random
@@ -8786,6 +8820,226 @@ def cmd_learn_q9(a):
     guardar_grupo(a, "q9", out)
 
 
+def artista_de(cancion):
+    return normal(cancion.split(" - ")[0])
+
+
+def partes_q31(canciones):
+    """The part (0 to Q31_PARTES - 1) of each song of this list of names, all the songs of an artist in the same one."""
+    from sklearn.model_selection import GroupKFold
+    grupos, parte = [artista_de(x) for x in canciones], np.zeros(len(canciones), int)
+    corte = GroupKFold(min(Q31_PARTES, len(set(grupos))), shuffle=True, random_state=Q31_SEMILLA)
+    for k, (_, fuera) in enumerate(corte.split(grupos, groups=grupos)):
+        parte[fuera] = k
+    return [int(k) for k in parte]
+
+
+def en_paralelo(f, xs):
+    """[f(x) for x in xs] in a few processes of one command (light work: notes and kept stems, no models)."""
+    from concurrent.futures import ProcessPoolExecutor
+    n = min(int(os.environ.get("AUTO_CDLC_PROCESOS") or 4), len(xs))
+    if n < 2:
+        return [f(x) for x in xs]
+    with ProcessPoolExecutor(n) as ex:
+        return list(ex.map(f, xs))
+
+
+def medidas_q31(an, muertas, duraciones, subidas, subidas_resto, niveles):
+    """Q31_MEDIDAS of each note of analisis.json's tab: [[...]]. muertas, duraciones: those files; the last three, a value (or None) a note."""
+    tab = [[int(x) for x in n[:3]] for n in an["tab"]]
+    dudosas = {int(x["slot"]): max(x.get("pyin_ok") or 0.0, x.get("crepe_ok") or 0.0) for x in muertas.get("candidatas") or []
+               if x.get("slot") is not None and x.get("vivo", True)}
+    dura = {int(x["slot"]): x for x in duraciones.get("notas") or []}
+    inicios = {4 * int(m[0]) - 16 for m in an["compases"]}       # bars: [first beat, beats], the count-in bar first
+    fuertes = [x for x in niveles if x is not None]
+    alto = float(np.percentile(fuertes, 95)) if fuertes else 0.0
+    lg = lambda slots: float(np.log2(min(max(slots, 1), 32) / 4))
+    out = []
+    for k, (s0, s1, p) in enumerate(tab):
+        antes, sigue = tab[k - 1] if k else None, tab[k + 1] if k + 1 < len(tab) else None
+        cerca = [n[2] for n in tab[max(0, k - 32):k + 33] if n[0] != s0 and abs(n[0] - s0) <= 16]
+        d = dura.get(s0) or {}
+        decae = (d["n20"] - s0) / max(d["fin"] - s0, 1e-6) if d.get("n20") is not None and d.get("fin") is not None else 1.0
+        out.append([dudosas.get(s0, 1.0), lg(s1 - s0), lg(s0 - antes[0]) if antes else 3.0, lg(sigue[0] - s0) if sigue else 3.0,
+                    min(max(s0 - antes[1], 0) / 4, 8.0) if antes else 8.0, min(max(decae, 0.0), 1.0),
+                    float(min(abs(p - antes[2]), 24)) if antes else 0.0, float(min(abs(sigue[2] - p), 24)) if sigue else 0.0,
+                    sum(x == p for x in cerca) / len(cerca) if cerca else 0.0, {0: 0.0, 2: 1.0}.get(s0 % 4, 2.0), float(s0 in inicios),
+                    subidas[k] or 0.0, subidas_resto[k] or 0.0, (niveles[k] if niveles[k] is not None else alto - 60.0) - alto, float(p)])
+    return out
+
+
+def notas_q31(x):
+    """A canciones_p song for Q31: {song, slots, x (its measures), y (right or not), inside (in the stretch medir counts)}."""
+    c = auto_cdlc()
+    d, diag = x["folder"], x["diag"]
+    leer = lambda f: json.loads((d / f).read_text(encoding="utf-8")) if (d / f).exists() else {}
+    an, pad = leer("analisis.json"), silencio_inicial(d, diag)
+    rejilla = np.array(an["completo"], float) - pad
+    slots = [int(n[0]) for n in an["tab"]]
+    ts = [c.tiempo_de_slot(rejilla, s) for s in slots]
+    sb, sr_ = stem_bajo(d, diag), stem_resto(d)
+    eb, er = energia_db(sb, 400.0) if sb else None, energia_db(sr_, 150.0) if sr_ else None
+    fps = B15_SR / B15_HOP
+    nivel = lambda t: float(eb[max(0, int(t * fps)):int((t + 0.1) * fps) + 1].max()) if eb is not None and 0 <= int(t * fps) < len(eb) else None
+    medidas = medidas_q31(an, leer("muertas.json"), leer("duraciones.json"), [subida_db(eb, t) if eb is not None else None for t in ts],
+                          [subida_db(er, t) if er is not None else None for t in ts], [nivel(t) for t in ts])
+    escritas = leer_xml(x["xml"], pad)[0]
+    dentro, pares = pares_medir(x["ref"], escritas, (afinacion_xml(x["xml"])[1] - cents_de_referencia(x["ref"])) / 100.0)
+    de_slot = lambda t: int(np.argmin(np.abs(np.array(ts) - t)))
+    idx = [de_slot(n["t"]) for n in dentro]
+    y, hay = np.zeros(len(slots), int), np.zeros(len(slots), int)
+    hay[idx] = 1
+    y[[idx[j] for _, j in pares]] = 1
+    return {"song": x["song"], "slots": slots, "x": medidas, "y": y.tolist(), "inside": hay.tolist(), "official": len(x["ref"]["notes"])}
+
+
+def datos_q31(a, grupo):
+    """(canciones_p's songs with official notes, their notas_q31), the second kept in datos/learn/q31."""
+    base = [x for x in canciones_p(a, grupo)[0] if x["ref"].get("notes")]
+    ruta = lambda x: DATOS / "learn" / "q31" / f"{grupo}-{nombre_archivo(x['song'])}.json"
+    faltan = [x for x in base if not ruta(x).exists()]
+    for x, d in zip(faltan, en_paralelo(notas_q31, faltan)):
+        ruta(x).parent.mkdir(parents=True, exist_ok=True)
+        ruta(x).write_text(json.dumps(d), encoding="utf-8")
+    return base, [json.loads(ruta(x).read_text(encoding="utf-8")) for x in base]
+
+
+def modelo_q31(nombre):
+    from sklearn.ensemble import GradientBoostingClassifier
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+    return make_pipeline(StandardScaler(), LogisticRegression(C=1.0, max_iter=1000) if nombre == "logistic" else
+                         GradientBoostingClassifier(max_depth=2, n_estimators=50, random_state=Q31_SEMILLA))
+
+
+def aprender_q31(nombre, ds):
+    """The model on the notes inside the stretch of these songs."""
+    x = np.concatenate([np.array(d["x"])[np.array(d["inside"]) > 0] for d in ds])
+    y = np.concatenate([np.array(d["y"])[np.array(d["inside"]) > 0] for d in ds])
+    return modelo_q31(nombre).fit(x, y)
+
+
+def cruzada(ds, aprender, aplicar):
+    """Cross-validation over the songs: [aplicar(what was learned without its part, d) for each d], and each one's part."""
+    partes = partes_q31([d["song"] for d in ds])
+    sabido = {k: aprender([d for d, q in zip(ds, partes) if q != k]) for k in sorted(set(partes))}
+    return [aplicar(sabido[k], d) for d, k in zip(ds, partes)], partes
+
+
+def sin_su_artista(ds, nuevas, aprender, aplicar):
+    """For "confirm": [aplicar(what was learned from ds without d's artist, d) for d in nuevas]."""
+    suyos, sabido = {artista_de(d["song"]) for d in ds}, {}
+    out = []
+    for d in nuevas:
+        quien = artista_de(d["song"]) if artista_de(d["song"]) in suyos else None
+        if quien not in sabido:
+            sabido[quien] = aprender([x for x in ds if artista_de(x["song"]) != quien])
+        out.append(aplicar(sabido[quien], d))
+    return out
+
+
+def auc_notas(ds, ps):
+    dentro = [(y, v) for d, p in zip(ds, ps) for y, v, h in zip(d["y"], p, d["inside"]) if h]
+    return auc_de([v for y, v in dentro if y], [v for y, v in dentro if not y])
+
+
+def umbral_q31(ds, ps):
+    """The threshold of Q31_UMBRALES with the best mean notes F (the lowest of a tie)."""
+    def f(u):
+        fs = []
+        for d, p in zip(ds, ps):
+            queda = [(y, h) for y, v, h in zip(d["y"], p, d["inside"]) if v >= u]
+            queda = queda if len(queda) >= J5B_MIN_NOTAS else list(zip(d["y"], d["inside"]))
+            fs.append(f1(d["official"], sum(h for _, h in queda), sum(y for y, _ in queda)))
+        return float(np.mean(fs))
+    return max(Q31_UMBRALES, key=lambda u: (round(f(u), 9), -u))
+
+
+def medir_lineas(x_qs):
+    """(x, {name: notes [start, end, MIDI] or None (as it is)}, {name: MANO_* costs}) -> {name: medir's columns}, each line written by
+    reescribir_bajo."""
+    import tempfile
+    x, lineas, costes = x_qs
+    c, out = auto_cdlc(), {}
+    pad = silencio_inicial(x["folder"], x["diag"])
+    an = json.loads((x["folder"] / "analisis.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(prefix="auto-cdlc-q3-", ignore_cleanup_errors=True) as tmp:
+        for v, q in lineas.items():
+            antes = {k: getattr(c, k) for k in costes.get(v, {})}
+            try:
+                for k, valor in costes.get(v, {}).items():
+                    setattr(c, k, valor)
+                xml = reescribir_bajo(c, x["folder"], Path(tmp) / v / x["folder"].name, [[int(n) for n in m[:3]] for m in (q or an["tab"])])[0]
+            finally:
+                for k, valor in antes.items():
+                    setattr(c, k, valor)
+            m = medir_xml_bajo(x["ref"], xml, pad, x["diag"])
+            out[v] = {k: m[k] for k in (*J5B_COLUMNAS, "bars_f", "techniques", "est_notes")}
+    return out
+
+
+def media_columnas(filas, v):
+    xs = lambda k: [f[v][k] for f in filas if f[v][k] is not None]
+    return {k: round(float(np.mean(xs(k))), 4) if xs(k) else None for k in (*J5B_COLUMNAS, "bars_f", "techniques", "est_notes")}
+
+
+def tabla_columnas(t):
+    for v, m in t.items():
+        print(f"  {v:10} " + ", ".join(f"{k} {m[k]:.4g}" for k in m if m[k] is not None))
+
+
+def cmd_learn_q31(a):
+    """Q31: which of our notes are right, learned from the official charts (see Q31_MEDIDAS)."""
+    exigir_grupo(a, "q31")
+    base, ds = datos_q31(a, "decide")
+    aprender = {m: (lambda quienes, m=m: aprender_q31(m, quienes)) for m in ("logistic", "trees")}
+    aplicar = lambda modelo, d: modelo.predict_proba(np.array(d["x"]))[:, 1].tolist()
+    ps, aucs = {}, {}
+    for m in aprender:
+        ps[m], partes = cruzada(ds, aprender[m], aplicar)
+        aucs[m] = auc_notas(ds, ps[m])
+    gana = "trees" if aucs["trees"] - aucs["logistic"] >= Q31_EMPATE - 1e-12 else "logistic"
+    final = umbral_q31(ds, ps[gana])
+    print("\n" + "-" * 100 + f"\nQ31, written before the data ({a.group}): which of our notes are right")
+    buenas, todas = sum(sum(d["y"]) for d in ds), sum(sum(d["inside"]) for d in ds)
+    if a.group == "decide":
+        p = ps[gana]
+        umbrales = {k: umbral_q31([d for d, q in zip(ds, partes) if q != k], [v for v, q in zip(p, partes) if q != k]) for k in sorted(set(partes))}
+        us, auc = [umbrales[k] for k in partes], aucs[gana]
+        print(f"  {len(ds)} songs, {todas} notes, right {buenas / todas:.1%}; AUC of the cross-validation: "
+              + ", ".join(f"{m} {v:.3f}" for m, v in aucs.items()) + f" -> {gana}")
+        print(f"  Thresholds of the parts: {list(umbrales.values())}; of all: {final}")
+    else:
+        nuevos, dn = datos_q31(a, "confirm")
+        p = sin_su_artista(ds, dn, aprender[gana], aplicar)
+        base, ds, us, auc = nuevos, dn, [final] * len(dn), auc_notas(dn, p)
+        print(f"  {len(ds)} songs, {gana}, threshold {final}: AUC {auc:.3f} (data)")
+    tareas = []
+    for x, d, v, u in zip(base, ds, p, us):
+        an = json.loads((x["folder"] / "analisis.json").read_text(encoding="utf-8"))
+        queda = [n for n, z in zip(an["tab"], v) if z >= u]
+        tareas.append((x, {"now": None, "new": queda if len(queda) >= J5B_MIN_NOTAS else None}, {}))
+    filas = [{"song": x["song"], **m} for x, m in zip(base, en_paralelo(medir_lineas, tareas))]
+    t = {v: media_columnas(filas, v) for v in ("now", "new")}
+    tabla_columnas(t)
+    dif = [[f["new"]["score"] - f["now"]["score"]] for f in filas]
+    sube, inter = float(np.mean(dif)), intervalo_canciones(dif, lambda v: v.mean())
+    print(f"  Score {sube:+.2f} {inter}; up in {sum(x[0] > 1e-9 for x in dif)} songs, down in {sum(x[0] < -1e-9 for x in dif)}")
+    g = Q31_PUERTA
+    pasa = bool(auc >= g["auc"] - 1e-9 and sube >= g["score"] - 1e-9) if a.group == "decide" else sube >= -1e-9
+    print("  Gate: " + (f"AUC {g['auc']:.2f} or more and score up {g['score']} or more" if a.group == "decide" else "score not lower")
+          + " -> " + ("PASSES" if pasa else "DOES NOT PASS"))
+    out = {"group": a.group, "songs_n": len(ds), "auc_cv": {k: round(v, 4) for k, v in aucs.items()}, "model": gana, "auc": round(auc, 4),
+           "threshold": final, "totals": t, "score_change": round(sube, 4), "interval": inter, "passes": pasa, "per_song": filas}
+    if gana == "logistic" or a.group == "decide":
+        m = aprender_q31("logistic", datos_q31(a, "decide")[1])
+        out["logistic_weights"] = dict(zip(Q31_MEDIDAS, np.round(m[-1].coef_[0], 3).tolist()))
+        print("  Data, the logistic's weights on all of decide: " + ", ".join(f"{k} {v:+.2f}" for k, v in
+              sorted(out["logistic_weights"].items(), key=lambda z: -abs(z[1]))))
+    guardar_grupo(a, "q31", out)
+
+
 def cmd_learn(a):
     """What the official arrangements can teach (committee of 1-1-2027): the stages Q9 and Q31 to Q34, no audio is separated."""
     a.label = a.label or a.stage
@@ -9304,8 +9558,9 @@ def main():
     s.add_argument("--group", choices=["decide", "confirm"], default="decide", help="confirm: totals only")
     s.add_argument("--run", default="0.9.3-b2", help="the old songs' bench run (default: 0.9.3-b2)")
     s.add_argument("--new-run", default="p2", help="the new songs' run in datos/rs1 (default: p2)")
-    s = sub.add_parser("learn", help="Q9: the pick index of today against the official bassPick (no audio; P1's groups of songs)")
-    s.add_argument("--stage", choices=["q9"], default="q9")
+    s = sub.add_parser("learn", help="what the official arrangements can teach (P1's groups of songs, from what the runs kept). Q9: the pick "
+                       "index of today against the official bassPick; q31: which of our notes are right")
+    s.add_argument("--stage", choices=["q9", "q31"], default="q9")
     s.add_argument("--group", choices=["decide", "confirm"], default="decide", help="confirm: once, in totals only, if decide passes")
     s.add_argument("--run", default="0.9.3-b2", help="the old songs' bench run (default: 0.9.3-b2)")
     s.add_argument("--new-run", default="p2", help="the new songs' run in datos/rs1 (default: p2)")

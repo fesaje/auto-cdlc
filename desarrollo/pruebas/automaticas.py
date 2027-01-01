@@ -2263,6 +2263,71 @@ def prueba_q9_pua():
         assert d["decidable"] is False and "auc" not in d and "CAN'T BE DECIDED" in texto, texto
 
 
+def poner_bajo_oficial(datos, dudosas_mal=True):
+    """Gives every song of banco_grupos an official bass: ours without the notes of unreliable pitch (or, with dudosas_mal False, without
+    one of every five, whatever they are)."""
+    import numpy as np
+    _, x, _ = b.carpeta_cancion(FIXTURE)
+    an = json.loads((FIXTURE / "analisis.json").read_text(encoding="utf-8"))
+    malos = {k["slot"] for k in json.loads((FIXTURE / "muertas.json").read_text(encoding="utf-8"))["candidatas"] if k["vivo"]}
+    escritas, compases, _ = b.leer_xml(x, an["pad"])
+    ts = [c.tiempo_de_slot(np.array(an["completo"]) - an["pad"], n[0]) for n in an["tab"]]
+    slot = lambda t: an["tab"][int(np.argmin(np.abs(np.array(ts) - t)))][0]
+    notas = [n for k, n in enumerate(escritas) if (slot(n["t"]) not in malos if dudosas_mal else k % 5)]
+    for f in datos.rglob("references/*.json"):
+        f.write_text(json.dumps({**json.loads(f.read_text(encoding="utf-8")), "notes": notas, "bars": compases}), encoding="utf-8")
+
+
+@contextlib.contextmanager
+def en_un_proceso():
+    """The bench's light pools in this process, where the temporary bench is."""
+    antes = os.environ.get("AUTO_CDLC_PROCESOS")
+    os.environ["AUTO_CDLC_PROCESOS"] = "1"
+    try:
+        yield
+    finally:
+        os.environ.pop("AUTO_CDLC_PROCESOS") if antes is None else os.environ.__setitem__("AUTO_CDLC_PROCESOS", antes)
+
+
+def prueba_q31_notas_buenas():
+    """Q31: the fifteen measures of a note by hand, parts that don't share artists, and the stage end to end: when the wrong notes are the ones of
+    unreliable pitch it learns it and takes them out; when they are any notes, it doesn't pass and "confirm" isn't opened."""
+    try:
+        import sklearn            # noqa: F401
+    except ImportError:
+        raise Saltada("scikit-learn isn't here")
+    an = {"tab": [[0, 4, 40, 4, 12], [8, 10, 43, 3, 10], [16, 32, 40, 4, 12]], "compases": [[0, 4], [4, 4], [8, 4]]}
+    m = b.medidas_q31(an, {"candidatas": [{"slot": 8, "vivo": True, "pyin_ok": 0.1, "crepe_ok": 0.4}]},
+                      {"notas": [{"slot": 16, "fin": 32.0, "n20": 24.0}]}, [5.0, None, 7.0], [1.0, 2.0, 3.0], [-10.0, -20.0, -10.0])
+    d = [dict(zip(b.Q31_MEDIDAS, x)) for x in m]
+    assert [x["pitch_ok"] for x in d] == [1.0, 0.4, 1.0] and [x["bar_start"] for x in d] == [1.0, 0.0, 1.0]
+    assert (d[1]["length"], d[1]["since"], d[1]["until"], d[1]["rest"]) == (-1.0, 1.0, 1.0, 1.0), d[1]
+    assert (d[1]["jump_in"], d[1]["jump_out"], d[0]["same_near"], d[2]["decay"]) == (3.0, 3.0, 0.5, 0.5), d
+    assert (d[1]["rise"], d[2]["rise"], d[1]["drums_rise"], d[1]["level"], d[2]["pitch"]) == (0.0, 7.0, 2.0, -10.0, 40.0), d
+    nombres = [f"{x} - {k}" for x in ("The One", "Two", "Three", "Four", "Five", "Six") for k in range(3)] + ["One - 9"]
+    partes = b.partes_q31(nombres)
+    assert partes == b.partes_q31(nombres) and len(set(partes)) == 5
+    assert all(len({q for n, q in zip(nombres, partes) if b.artista_de(n) == x}) == 1 for x in map(b.artista_de, nombres))
+    canciones = [("decide", k % 2 == 0, f"Band{k} - Tune", 5.0, False) for k in range(5)] + [
+        ("confirm", False, "Band1 - Secret", 5.0, False), ("confirm", True, "Group - Secret 2", 5.0, False)]
+    for bien in (True, False):
+        with banco_temporal() as datos, en_un_proceso():
+            banco_grupos(datos, canciones)
+            poner_bajo_oficial(datos, bien)
+            texto, d = etapa_learn(datos, "q31")
+            assert d["passes"] is bien and d["songs_n"] == 5, texto
+            if not bien:
+                try:
+                    etapa_learn(datos, "q31", "confirm")
+                    raise AssertionError("confirm was opened though decide doesn't pass")
+                except SystemExit:
+                    assert not list((datos / "learn" / "q31").glob("confirm-*"))
+                continue
+            assert d["auc"] == 1.0 and d["threshold"] > 0 and d["totals"]["new"]["notes_f"] == 1.0 > d["totals"]["now"]["notes_f"], texto
+            texto, v = etapa_learn(datos, "q31", "confirm")
+            assert v["passes"] is True and v["songs_n"] == 2 and "Secret" not in texto + json.dumps(v), texto
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""
