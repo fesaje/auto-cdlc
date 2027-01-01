@@ -1412,15 +1412,18 @@ def prueba_bajo_muscriptor():
     an = leer()
     assert an["tab"] == an0["tab"] and an["correcciones"]["notas"] == {"3": {"borrar": True}}, an["correcciones"]
     assert lineas_xml(xml) == propio and lineas_xml(d / f"{NOMBRE}_bass2_RS2.xml") == simple
-    # the guitar brings the bass unless bass_notes = own
+    # by default the guitar doesn't bring the bass (own, since 1.0.5); with bass_notes = with_guitar it does
     regenerar(d, correcciones={}); regenerar(d, guitarra="no")
     guardado = c.BAJO_NOTAS, c.GUITARRA_ACOMP
     try:
-        c.BAJO_NOTAS = "own"
+        c.BAJO_NOTAS = c.leer_bajo_notas("auto")
+        assert c.BAJO_NOTAS == "own"
         regenerar(d, guitarra="muscriptor")
-        assert leer()["bajo_notas"] == "own"
-        c.BAJO_NOTAS = c.BAJO_NOTAS_POR_DEFECTO
-        assert c.BAJO_NOTAS == "with_guitar"
+        assert c.modo_guitarra(d, NOMBRE) == "muscriptor" and leer()["bajo_notas"] == "own"
+        c.GUITARRA_ACOMP = "muscriptor"                                  # the same in a batch
+        assert c.bajo_en_tanda(d, NOMBRE, an0["tab"], an0["completo"], an0["cuerdas"], 0.0, "hand")[0] is None
+        assert c.DIAG["bajo"] == {"notas_de": "own", "modo": "own"}, c.DIAG["bajo"]
+        c.BAJO_NOTAS, c.GUITARRA_ACOMP = "with_guitar", guardado[1]
         regenerar(d, guitarra="muscriptor")
         assert leer()["bajo_notas"] == "muscriptor"
         # MuScriptor hardly hears any bass: its guitar is added all the same and our bass stays

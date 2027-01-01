@@ -168,11 +168,12 @@ no_bass_version = no
 guitar_accompaniment = no
 
 # Whose bass notes (experimental, roadmap J5c). On the bench MuScriptor's bass is clearly better than auto-cdlc's
-# (score 78 against 73, and 78 against 68 on the validation songs), though worse on about one song in seven.
+# (score 78 against 73, and 78 against 68 on the validation songs), though worse on about one song in seven, and it
+# sometimes leaves long stretches without notes.
 #   own         -> auto-cdlc's notes
 #   with_guitar -> MuScriptor's on the songs with the MuScriptor guitar (no extra time); auto-cdlc's on the rest
 #   muscriptor  -> MuScriptor's always (without that guitar, about 15 minutes more per song on the CPU)
-#   auto        -> the recommended one (with_guitar since 1.0.3)
+#   auto        -> the recommended one (own since 1.0.5; with_guitar in 1.0.3 and 1.0.4)
 # Beats, bars and tuning are always auto-cdlc's, and so are the notes if MuScriptor fails. For a song already processed:
 # process.bat --regenerate "output\Artist - Title" --bass-notes muscriptor   (own gives back the notes there were)
 bass_notes = auto

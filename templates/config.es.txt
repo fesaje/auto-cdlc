@@ -172,11 +172,11 @@ guitar_accompaniment = no
 
 # De quién son las notas del bajo (experimental, roadmap J5c). En el banco, el bajo de MuScriptor es claramente mejor que
 # el de auto-cdlc (score 78 frente a 73, y 78 frente a 68 en las canciones de validación), aunque sale peor en más o
-# menos una canción de cada siete.
+# menos una canción de cada siete y a veces deja tramos largos sin notas.
 #   own         -> las notas de auto-cdlc
 #   with_guitar -> las de MuScriptor en las canciones con la guitarra de MuScriptor (sin tiempo extra); si no, las de auto-cdlc
 #   muscriptor  -> siempre las de MuScriptor (sin esa guitarra, unos 15 minutos más por canción en la CPU)
-#   auto        -> la recomendada (with_guitar desde la 1.0.3)
+#   auto        -> la recomendada (own desde la 1.0.5; with_guitar en la 1.0.3 y la 1.0.4)
 # El pulso, los compases y la afinación son siempre de auto-cdlc, y también las notas si MuScriptor falla. Para una
 # canción ya procesada:
 # process.bat --regenerate "output\Artista - Título" --bass-notes muscriptor   (own devuelve las notas que había)

@@ -810,9 +810,9 @@ CAMPOS = [  # key, kind, choices, label (es, en)
       "MuScriptor, about 15 minutes more per song")),
     ("bass_notes", "select", ["auto", "own", "with_guitar", "muscriptor"],
      ("Notas del bajo (experimental): own = las de auto-cdlc; with_guitar = las de MuScriptor si la canción lleva su "
-      "guitarra; muscriptor = siempre, unos 15 minutos más por canción (auto = with_guitar)",
+      "guitarra; muscriptor = siempre, unos 15 minutos más por canción (auto = own)",
       "Bass notes (experimental): own = auto-cdlc's; with_guitar = MuScriptor's if the song has its guitar; muscriptor "
-      "= always, about 15 minutes more per song (auto = with_guitar)")),
+      "= always, about 15 minutes more per song (auto = own)")),
     ("guitar_join_anchors", "bool", None,
      ("Guitarra de MuScriptor: menos cambios de mano (experimental; mismas notas)",
       "MuScriptor guitar: fewer hand moves (experimental; same notes)")),

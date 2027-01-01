@@ -108,7 +108,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `simple_arrangement` | `beat`, `half`, `bar`, `eighth`, `no` | Segundo arreglo simplificado. Se pregunta en cada tanda. |
 | `no_bass_version` | `yes` / `no` (`no`) | Crear también un `.psarc` con la canción sin bajo (ver abajo). |
 | `guitar_accompaniment` | `yes` / `no` / `muscriptor` (`no`) | Experimental: una guitarra rítmica (acordes de la mezcla, un rasgueo por tiempo) en el `.psarc` de cada canción, en el camino Rítmica. No es una transcripción de la guitarra de la canción (ver abajo). Un minuto más por canción. `muscriptor`: en su lugar, la guitarra transcrita por MuScriptor (unos 15 minutos más por canción; ver abajo). También `--guitar accompaniment\|muscriptor\|no`. |
-| `bass_notes` | `auto` / `own` / `with_guitar` / `muscriptor` | De quién son las notas del bajo (experimental): de auto-cdlc (`own`), de MuScriptor en las canciones con la guitarra de MuScriptor (`with_guitar`) o siempre (`muscriptor`, unos 15 minutos más por canción sin esa guitarra). `auto` = la recomendada (`with_guitar` desde la 1.0.3). Ver *Las notas de bajo de MuScriptor* |
+| `bass_notes` | `auto` / `own` / `with_guitar` / `muscriptor` | De quién son las notas del bajo (experimental): de auto-cdlc (`own`), de MuScriptor en las canciones con la guitarra de MuScriptor (`with_guitar`) o siempre (`muscriptor`, unos 15 minutos más por canción sin esa guitarra). `auto` = la recomendada (`own` desde la 1.0.5). Ver *Las notas de bajo de MuScriptor* |
 | `guitar_join_anchors` | `yes` / `no` (`yes`) | Experimental, solo para la guitarra de MuScriptor: la mano se queda quieta mientras los trastes que se tocan caben en cuatro (en el banco, la mitad de cambios de mano o menos; mismas notas y acordes). Las canciones que ya la llevan lo toman al regenerarlas. `no` = como antes. |
 | `long_lead_in` | `yes` / `no` (`yes`) | Si la primera nota del bajo cae antes del segundo 8, añadir silencio para que caiga en el 10 (las notas siguen a tiempo con la música). Solo al procesar: para cambiar una canción que ya tienes, vuelve a procesarla. Mira las notas de bajo de auto-cdlc, así que una guitarra, o el bajo de MuScriptor, pueden empezar antes. También `--long-lead-in yes\|no`. |
 | `reliability_mark` | `yes` / `no` (`no`) | Marcar en el título del juego las canciones cuya tablatura puede no ser fiable: `Título [?]` (media) o `Título [??]` (baja); la fiabilidad alta no lleva marca. No cambian de sitio en la lista alfabética del juego. También `--reliability-mark yes\|no`, y por canción con Retocar (ver "El semáforo de fiabilidad"). |
@@ -584,15 +584,17 @@ sueltas digitadas en las seis cuerdas por posición de la mano, como el bajo.
 
 MuScriptor oye todos los instrumentos de la mezcla, así que su bajo puede ocupar el sitio del de auto-cdlc en la
 tablatura. En el banco (arreglos de bajo oficiales, 22-12-2026) es claramente mejor: score del bajo 78 frente a 73, y 78
-frente a 68 en las canciones de validación, aunque sale peor en más o menos una canción de cada siete. Desde la 1.0.3,
-**las canciones hechas con la guitarra de MuScriptor llevan también su bajo** (sin tiempo extra: es la misma pasada); las
-que no llevan esa guitarra siguen con el bajo de auto-cdlc, salvo que pidas el de MuScriptor.
+frente a 68 en las canciones de validación, aunque sale peor en más o menos una canción de cada siete y a veces
+deja tramos largos sin ninguna nota. Por eso **solo se usa si lo pides**: desde la 1.0.5 todas las canciones llevan el bajo
+de auto-cdlc, también las que se hacen con la guitarra de MuScriptor (en la 1.0.3 y la 1.0.4, esas llevaban el de
+MuScriptor). Las canciones ya hechas se quedan con el bajo que tienen.
 
 - **En una canción ya procesada**: `--regenerate "output\Artista - Título" --bass-notes muscriptor`, o **e** (Retocar) >
   **Notas del bajo**. Segundos si la canción lleva la guitarra de MuScriptor; si no, MuScriptor se ejecuta una vez (unos 15
   minutos, y tiene que estar configurado: ver arriba). `--regenerate all --bass-notes with_guitar` cambia solo las
   canciones con esa guitarra.
-- **En una tanda**: por defecto sigue a la guitarra. Para cambiarlo, `bass_notes` en `config.txt` (o en **Ajustes**), **Notas del bajo** en la pestaña Tanda, o
+- **En una tanda**: `with_guitar` (solo en las canciones con la guitarra de MuScriptor, sin tiempo extra: es la misma
+  pasada) o `muscriptor` (siempre). Se elige con `bass_notes` en `config.txt` (o en **Ajustes**), **Notas del bajo** en la pestaña Tanda, o
   `--bass-notes`.
 - **Para volver**: `--bass-notes own` (o Retocar). Las notas de auto-cdlc se guardan en la carpeta de la canción y vuelven
   exactamente como estaban.

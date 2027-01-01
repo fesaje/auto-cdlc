@@ -442,7 +442,7 @@ CINCO_CUERDAS = False      # 5-string bass: BEAD whenever the song goes below E1
 VERSION_SIN_BAJO = False   # extra .psarc with the song without bass, to play along with it; config.txt: no_bass_version
 GUITARRA_ACOMP = False     # roadmap C1: guitar accompaniment in each song's .psarc: False, "chords" (G1's chords) or
                            # "muscriptor" (G4, I8); config.txt: guitar_accompaniment = no / yes / muscriptor
-BAJO_NOTAS_POR_DEFECTO = "with_guitar"   # roadmap J5c: what bass_notes = auto means (since 1.0.3)
+BAJO_NOTAS_POR_DEFECTO = "own"           # roadmap J5c: what bass_notes = auto means (with_guitar in 1.0.3 and 1.0.4)
 BAJO_NOTAS = BAJO_NOTAS_POR_DEFECTO     # whose bass notes: "own", "with_guitar" or "muscriptor"; config.txt: bass_notes
 MARCA_FIABILIDAD = False   # roadmap C3 (A16): medium/low reliability marked in the game's title; config.txt: reliability_mark
 SUFIJO_SIN_BAJO = "_nobass"   # its audio and project in the song's folder: <name>_nobass.ogg / .rs2dlc
@@ -6511,9 +6511,11 @@ def texto_guitarra_muscriptor(c, con_nombre=True):
 # grid, takes the bass score from 73.0 to 78.2 on the development songs and from 68.1 to 77.8 on the validation ones
 # (notes F 0.655 -> 0.751 and 0.590 -> 0.761); it is worse on 5 of the 20 development songs. bass_notes in config.txt,
 # --bass-notes, Settings, Batch and Retouch:
-#   own          our notes
+#   own          our notes; what "auto" means since 1.0.5: MuScriptor can leave long stretches without a note (seen on
+#                01-01-2027 in a song with a near-silent start: none until second 62, where we write 165), so its bass
+#                is only used when asked for
 #   with_guitar  MuScriptor's bass on the songs whose guitar is MuScriptor's (same muscriptor.json: no extra time), ours
-#                on the rest; what "auto" means since 1.0.3, once the user had played it in the game
+#                on the rest; what "auto" meant in 1.0.3 and 1.0.4
 #   muscriptor   MuScriptor's bass always (about 15 minutes more per song on the CPU without that guitar)
 # Beats, bars, tuning, cents, pick and tone are always ours, and so are the notes when MuScriptor fails or writes fewer
 # than BAJO_MUSC_MIN bass notes. The bench's V4 calls bajo_de_muscriptor and bajo_en_slots, so it measures this code.

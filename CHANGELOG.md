@@ -8,6 +8,10 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 files: code, configuration, README and installers.
 
 - **Unreleased** (roadmap D1, R1 and S1, 29-12-2026 to 1-1-2027).
+  - MuScriptor's bass is now **only an option**: `bass_notes = auto` means `own` (auto-cdlc's notes), also on the songs with the
+    MuScriptor guitar, which took its bass in 1.0.3 and 1.0.4. It scores better on average on the bench, but it can leave long
+    stretches without a single note. To have it as before, `bass_notes = with_guitar` (`config.txt` or Settings). Songs already
+    made don't change.
   - Bench (development only): `muscriptor --stage d1` measures another transcriber, Dettato 2.0.1, on the guitar of six development
     songs, with the gates written before the data. On its own it scores 53.3 at best against MuScriptor's 58.5, and its agreement
     doesn't tell right notes from wrong ones well enough (AUC 0.68, with a gate of 0.80). Closed. Nothing changes in the program.
