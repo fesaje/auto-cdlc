@@ -678,6 +678,23 @@ class Retocar(ModalScreen):
                          + ([] if completo else [(mantener, "")]),
                          value=(f["info"].get("bajo_notas") or "own") if completo else "", id="bajo_notas",
                          allow_blank=False, disabled=not completo)
+            # roadmap L1: the tuning chosen by hand, and back to the one detected
+            afin = (f["info"].get("afinacion") or {}).get("nombre") or ""
+            a_mano = bool(f["info"].get("afinacion_a_mano"))
+            yield Label(T("Afinación", "Tuning") + (T("  (ahora: a mano)", "  (now: by hand)") if a_mano else "") + aviso
+                        + "\n[dim]" + T("mismas notas en otros trastes; si no caben, octava arriba",
+                                        "same notes on other frets; an octave up if they don't fit") + "[/dim]")
+            yield Select(([(T("la detectada", "the one detected"), "auto")] if a_mano else [])
+                         + [(c.afin_txt(a[0]), a[0]) for a in c.AFINACIONES]
+                         + ([] if completo and afin else [(mantener, "")]),
+                         value=afin if completo else "", id="afinacion", allow_blank=False, disabled=not completo)
+            yield Label(T("Letra", "Lyrics") + f"  ({T('ahora', 'now')}: "
+                        + (T("sí", "yes") if f["info"].get("letra") else "no") + ")" + aviso + "\n[dim]"
+                        + T("tu .lrc: junto al audio, con su nombre, o en output\\<canción>",
+                            "your .lrc: next to the audio, same name, or in output\\<song>") + "[/dim]")
+            yield Select([(mantener, ""), (T("la de mi archivo .lrc", "from my .lrc file"), "own"),
+                          (T("buscarla en LRCLIB", "look it up on LRCLIB"), "online"), (T("sin letra", "no lyrics"), "no")],
+                         value="", id="letra", allow_blank=False, disabled=not completo)
             # roadmap C3: the reliability tag at the end of the title in the game
             niv = f["info"].get("fiabilidad")
             yield Label(T("Marca de fiabilidad en el título del juego", "Reliability tag in the game's title") + "\n[dim]"
@@ -749,6 +766,12 @@ class Retocar(ModalScreen):
             grado = self.query_one("#dd_grado", Select).value
             if grado and grado != (f["info"].get("dd_grado") or "notes"):
                 cambios["dd"] = grado
+            afin = self.query_one("#afinacion", Select).value
+            if afin and afin != (f["info"].get("afinacion") or {}).get("nombre"):
+                cambios["afinacion"] = afin
+            letra = self.query_one("#letra", Select).value
+            if letra and not (letra == "no" and not f["info"].get("letra")):
+                cambios["letra"] = letra
             bajo = self.query_one("#bajo_notas", Select).value
             if bajo and (bajo != (f["info"].get("bajo_notas") or "own") or cambios.get("guitarra") == "muscriptor"):
                 cambios["bajo"] = bajo

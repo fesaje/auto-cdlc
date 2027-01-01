@@ -112,7 +112,7 @@ los archivos de la tanda de `input` (a `input\processed` y `input\discarded`).
 | `guitar_join_anchors` | `yes` / `no` (`yes`) | Experimental, solo para la guitarra de MuScriptor: la mano se queda quieta mientras los trastes que se tocan caben en cuatro (en el banco, la mitad de cambios de mano o menos; mismas notas y acordes). Las canciones que ya la llevan lo toman al regenerarlas. `no` = como antes. |
 | `long_lead_in` | `yes` / `no` (`yes`) | Si la primera nota del bajo cae antes del segundo 8, añadir silencio para que caiga en el 10 (las notas siguen a tiempo con la música). Solo al procesar: para cambiar una canción que ya tienes, vuelve a procesarla. Mira las notas de bajo de auto-cdlc, así que una guitarra, o el bajo de MuScriptor, pueden empezar antes. También `--long-lead-in yes\|no`. |
 | `reliability_mark` | `yes` / `no` (`no`) | Marcar en el título del juego las canciones cuya tablatura puede no ser fiable: `Título [?]` (media) o `Título [??]` (baja); la fiabilidad alta no lleva marca. No cambian de sitio en la lista alfabética del juego. También `--reliability-mark yes\|no`, y por canción con Retocar (ver "El semáforo de fiabilidad"). |
-| `lyrics` | `yes` / `no` | Letra en pantalla desde LRCLIB. |
+| `lyrics` | `yes` / `no` | Letra en pantalla: la de tu archivo `.lrc` si lo hay (ver *Letra*) o la de LRCLIB. |
 | `question_timeout` | segundos (60) | Tiempo sin respuesta antes de arrancar con los valores por defecto. |
 | `language` | `es` / `en` | Idioma de menús, preguntas e informes. Lo pregunta `install.bat`. |
 | `check_updates` | `yes` / `no` | Buscar versiones nuevas al empezar y ofrecer instalarlas. |
@@ -196,6 +196,16 @@ Se busca en [LRCLIB](https://lrclib.net) y solo se usa si la duración coincide 
 (±2 s). LRCLIB da el momento en que empieza cada línea: las palabras de la línea se reparten de forma
 aproximada.
 
+**Tu propia letra** (desde la 1.0.4): pon un archivo `.lrc` sincronizado junto a la canción en `input`, con el mismo
+nombre (`Cancion.mp3` y `Cancion.lrc`). Se usa en lugar de la de LRCLIB, también sin internet, y no se comprueba la
+duración: sus tiempos tienen que ser los de tu archivo de audio. Necesita un tiempo en cada línea, como `[01:23.45]La
+línea`; si no los tiene no se usa, y `informe.txt` lo dice. Los tiempos palabra por palabra no se tienen en cuenta (solo
+los de las líneas).
+
+En una canción ya procesada, pon el `.lrc` ahí o en la carpeta de la canción en `output` (ahí, con cualquier nombre) y usa
+la **e** (Retocar) > **Letra**, o `--regenerate "output\Artista - Título" --lyrics own`. `--lyrics online` vuelve a buscarla
+en LRCLIB y `--lyrics no` la quita.
+
 ### Envío de resultados
 
 Es voluntario: en cada tanda se pregunta. Intro equivale a "sí", pero si nadie contesta (tanda
@@ -238,7 +248,7 @@ solo se guarda en la carpeta.
 - **Afinación**: E estándar, Eb, Drop D, D, Drop C#, C#, Drop C, C, Drop B o BEAD (B estándar). Se queda en E
   estándar salvo que haya notas graves que no quepan. Cuando la canción baja de Mi, compiten las
   afinaciones drop y las bajadas que llegan a su nota más grave y decide la digitación; BEAD, solo si esa nota
-  es Si. El afinador de Rocksmith te pide la correcta.
+  es Si. El afinador de Rocksmith te pide la correcta. Si se equivoca, elígela tú: ver *Elegir la afinación a mano*.
 - **Bajo de 5 cuerdas**: con `five_string = yes`, toda canción que baje de Mi sale en BEAD, que tocas en tus
   cuerdas B, E, A y D sin reafinar.
 - **Referencia de afinación de la grabación**: muchos discos no están a La = 440 Hz. Si el desvío es
@@ -406,7 +416,7 @@ como "riff").
 ## Retocar una canción sin volver a analizarla
 
 Tono, púa, velocidad de scroll, arreglo simplificado, dificultad inicial, la versión sin bajo, la guitarra de
-acompañamiento y la marca de fiabilidad en el título del juego se pueden cambiar después en unos segundos, sin volver a analizar el audio. Desde la interfaz (**e** sobre la
+acompañamiento, la afinación, la letra y la marca de fiabilidad en el título del juego se pueden cambiar después en unos segundos, sin volver a analizar el audio. Desde la interfaz (**e** sobre la
 canción) o desde la línea de comandos:
 
 ```
@@ -415,7 +425,7 @@ process.bat --regenerate "output\Artista - Título" --tone fuzz --pick yes --scr
 
 `all` (o `todas`) en vez de las carpetas lo hace con todas las canciones de `output` (las que fallen salen en la
 lista y las demás siguen); sin más opciones solo pone al día las canciones viejas, como el nombre de la afinación en el
-juego:
+juego o los grupos con «The», que se ordenan por la palabra siguiente:
 
 ```
 process.bat --regenerate all
@@ -427,7 +437,7 @@ oficial), `--pick yes|no`, `--scroll` (0,5–5), `--simple no|bar|half|beat|eigh
 desde la 0.9.2: solo canciones procesadas con la 0.9.2 o posterior; las notas se quedan en su cuerda y traste),
 `--durations on|off` (duración de las notas, desde la 0.9.2: solo canciones procesadas con la 0.9.2 o posterior),
 `--no-bass-version yes|no`, `--guitar accompaniment|no` (la guitarra de acompañamiento, ver abajo) y `--bass-notes
-own|with_guitar|muscriptor` (de quién son las notas del bajo, ver *Las notas de bajo de MuScriptor*). Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
+own|with_guitar|muscriptor` (de quién son las notas del bajo, ver *Las notas de bajo de MuScriptor*), `--tuning` y `--lyrics own|online|no` (las dos desde la 1.0.4; ver abajo y *Letra*). Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
 el `.psarc`; el cambio queda apuntado al final de `informe.txt`. `--reliability-mark yes|no` pone o quita la marca
 de fiabilidad en el título del juego (ver "El semáforo de fiabilidad"). Si la canción tiene correcciones del visor
 sin aplicar, `--regenerate` sin más opciones las aplica.
@@ -436,7 +446,27 @@ Las canciones procesadas antes de la 0.5.1 no tienen el análisis guardado (`ana
 ellas solo se pueden cambiar tono, púa y velocidad.
 
 Las mismas opciones sin `--regenerate` valen para toda una tanda y se saltan esas preguntas:
-`process.bat --tone overdrive --pick no --simple bar`. También `--send yes|no`.
+`process.bat --tone overdrive --pick no --simple bar`. También `--send yes|no`. `--tuning` y `--lyrics` solo valen con
+`--regenerate`.
+
+### Elegir la afinación a mano
+
+Cuando la afinación detectada no es la de la canción (casi siempre por unas pocas notas graves que no existen), elígela
+en la **e** (Retocar) > **Afinación**, o desde la línea de comandos, en unos segundos:
+
+```
+process.bat --regenerate "output\Artista - Título" --tuning E
+```
+
+Vale `E`, `Eb`, `"Drop D"`, `D`, `"Drop C#"`, `C#`, `"Drop C"`, `C`, `"Drop B"` o `BEAD`; con `auto` vuelve la detectada, con
+la tablatura exacta que había.
+
+- Las notas oídas son las mismas: solo cambian de cuerda y traste. Las que quedan por debajo de la cuerda más grave
+  suben una octava, y el cambio dice cuántas son; si son muchas, seguramente la afinación detectada era la buena.
+- Se conservan tus correcciones del visor. También la guitarra, que se afina otra vez como el bajo.
+- Las canciones procesadas desde la 1.0.4 recuerdan las notas que se habían cambiado de octava porque no cabían, y las
+  devuelven a su sitio si la afinación nueva llega. En las anteriores, si eliges una más grave, procésalas antes otra vez
+  (`--force`).
 
 ### Guitarra de acompañamiento (experimental)
 

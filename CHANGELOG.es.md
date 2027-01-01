@@ -7,7 +7,15 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
 0.1.3.1, 0.2.3, 0.2.3.2, 0.2.4, 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 y 0.2.9.1. Las de antes de la
 0.2.9.1 solo tienen los archivos de texto: código, configuración, LEEME e instaladores.
 
-- **Sin publicar** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5, N1 a N5, P1 a P3, B2 y G2, 23 a 28-12-2026).
+- **Sin publicar** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5, N1 a N5, P1 a P3, B2 y G2, 23 a 28-12-2026; L1, 01-01-2027).
+  - **Elegir la afinación a mano** cuando la detectada no es la buena: la **e** (Retocar) > Afinación, o `--regenerate …
+    --tuning E` (`Eb`, `"Drop D"`, `D`…). Tarda segundos: las mismas notas pasan a otras cuerdas y trastes, y las que no caben
+    suben una octava. `auto` devuelve exactamente la tablatura que había. Se conservan las correcciones del visor.
+  - **Tu propia letra**: un archivo `.lrc` sincronizado junto a la canción, con el mismo nombre, se usa en lugar de la de
+    LRCLIB, también sin internet. En las canciones ya procesadas, la **e** (Retocar) > Letra o `--regenerate … --lyrics
+    own|online|no`.
+  - Corregido: el juego ponía en la T los grupos con «The». Ahora The Waterboys sale en la W. Las canciones ya hechas lo toman
+    con cualquier `--regenerate` (`--regenerate all` las hace todas); su `.psarc` conserva el nombre y no se repite ninguna.
   - Si falta Wwise, la interfaz lo avisa al pulsar Empezar y deja cancelar o seguir sin `.psarc`; en la consola sale otra vez
     justo antes de «¿Empezar?». Antes solo salía al abrir el programa y había quien analizaba canciones que no podía jugar.
   - Corregido: un WAV renombrado a `.mp3` con una etiqueta ID3 delante no se podía abrir ("invalid start code ID3 in RIFF

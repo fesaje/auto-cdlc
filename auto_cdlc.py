@@ -596,6 +596,16 @@ def afinacion_cancion(carpeta, analisis=None, diag=None):
             "orden": round(-(sum(cuerdas) + 4 * cents / 100), 2)}
 
 
+def leer_afinacion(texto):
+    """--tuning's (or Retouch's, a full name) value -> the AFINACIONES name, or "auto" (the one detected). Short names as the interface
+    shows them, in any case ('E', 'drop d', 'dropd', 'Db', 'BEAD'). None if it isn't one."""
+    v = re.sub(r"(standard|estándar|estandar|[\s_-])", "", str(texto or "").strip().lower())
+    v = {"b": "bead", "d#": "eb", "db": "c#", "dropdb": "dropc#"}.get(v, v)
+    if v == "auto":
+        return "auto"
+    return next((a[0] for a in AFINACIONES if AFIN_CORTA.get(a[0], a[0]).lower().replace(" ", "") == v), None)
+
+
 MARGEN_CENTS = 10   # D8: tunings this close in cents count as one (no one retunes the bass for 3 cents)
 
 
@@ -1075,6 +1085,18 @@ def a_ascii(texto):
     """'Luces de neón' -> 'Luces de neon' (para nombres de archivo y orden en el juego)."""
     import unicodedata
     return unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode()
+
+
+def _articulo(artista):
+    """The leading "The " of an artist ('The Waterboys' -> 'The '), or '' ('Therapy?', 'The' alone...)."""
+    m = re.match(r"(the\s+)(?=\S)", a_ascii(artista), flags=re.I)
+    return m.group(1) if m else ""
+
+
+def orden_artista(artista):
+    """The name the game sorts an artist by: without accents and without a leading "The", as its own songs do (up to
+    1.0.3 The Waterboys were under T). Only English "The": Los Planetas stay under L."""
+    return a_ascii(artista)[len(_articulo(artista)):]
 
 
 def mmss(segundos):
@@ -2971,6 +2993,15 @@ def _nombre_nota(midi):
     return f"{nombres[int(midi) % 12]}{int(midi) // 12 - 1}"
 
 
+ALTURAS_MOVIDAS = {}       # {slot: real pitch} of the notes the last tab moved an octave to fit its tuning (kept in analisis.json)
+
+
+def alturas_movidas(q, qa):
+    """{str(slot): real pitch} of the notes of q that ajustar_a_rango moved an octave in qa: if the tuning is changed by
+    hand later, they go back to where they really are."""
+    return {str(int(a[0])): int(a[2]) for a, b in zip(q, qa) if int(a[2]) != int(b[2])}
+
+
 def ajustar_a_rango(q, cuerdas):
     """Sube/baja de octava las notas que no caben en el mástil con esta afinación (cuerdas de grave a aguda)."""
     out, movidas = [], 0
@@ -3025,6 +3056,7 @@ def elegir_afinacion(q, pitches_pyin):
     if DIGITACION == "hand":       # B6: the tuning is chosen with the classic cost (calibrated), then refingered
         qa, _ = ajustar_a_rango(q, cuerdas)
         tab, _ = digitar(qa, list(reversed(cuerdas)), "hand")
+    ALTURAS_MOVIDAS.clear(); ALTURAS_MOVIDAS.update(alturas_movidas(q, ajustar_a_rango(q, cuerdas)[0]))
     graves_vistas = {_nombre_nota(p): cuenta[p] for p in sorted(cuenta)[:5]}
     trastes = [t[4] for t in tab]
     finales = np.array([p for _, _, p in q])
@@ -4193,7 +4225,7 @@ def escribir_xml_rs(ruta, completo, compases, tab, cuerdas, cents, pua, meta, du
     w('  <tuning ' + ' '.join(f'string{i}="{o}"' for i, o in enumerate(afinacion_bajo6(offsets))) + ' />')
     w("  <capo>0</capo>")
     w(f"  <artistName>{E(meta['artista'])}</artistName>")
-    w(f"  <artistNameSort>{E(meta['artista'])}</artistNameSort>")
+    w(f"  <artistNameSort>{E(meta['artista'][len(_articulo(meta['artista'])):])}</artistNameSort>")
     w(f"  <albumName>{E(meta['album'])}</albumName>")
     w(f"  <albumYear>{meta['year']}</albumYear>")
     w("  <crowdSpeed>1</crowdSpeed>")
@@ -4497,6 +4529,92 @@ def _limpiar_letra(palabra):
     return out
 
 
+def leer_lrc(ruta):
+    """A .lrc file of the user's as plain "[m:ss.mmm]text" lines sorted by time, or "" if it has no times (a .lrc without
+    them can't be placed in the song). Takes UTF-8, UTF-16 and Windows-1252, [mm:ss:xx] and [mm:ss,xx], several times in
+    one line, the [offset:ms] tag (positive = earlier) and word times (<mm:ss.xx>, left out: only the lines' are used)."""
+    datos = Path(ruta).read_bytes()
+    if datos[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        texto = datos.decode("utf-16", "replace")
+    else:
+        try:
+            texto = datos.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            texto = datos.decode("cp1252", "replace")
+    m = re.search(r"\[offset:\s*([+-]?\d+)\s*\]", texto, flags=re.I)
+    antes = int(m.group(1)) / 1000 if m else 0.0
+    lineas = []
+    for l in texto.splitlines():
+        marcas = re.findall(r"\[(\d+):(\d+)(?:[.:,](\d+))?\]", l)
+        frase = re.sub(r"<\d+:\d+(?:[.:,]\d+)?>", " ", re.sub(r"\[[^\]]*\]", "", l))
+        for mm, ss, dec in marcas:
+            lineas.append((max(0.0, int(mm) * 60 + int(ss) + float(f"0.{dec or 0}") - antes), " ".join(frase.split())))
+    if not any(x for _, x in lineas):
+        return ""
+    return "\n".join(f"[{int(s // 60)}:{s % 60:06.3f}]{x}" for s, x in sorted(lineas, key=lambda y: y[0]))
+
+
+def buscar_lrc(carpeta, audio=None, archivo=None):
+    """The user's own lyrics for a song: a .lrc with the audio's name next to it (or, without the audio, with the name
+    `archivo` in the input folder), or any .lrc in the song's own folder. Path or None."""
+    sitios = [Path(audio)] if audio else []
+    if archivo:
+        sitios.append(AQUI / "input" / archivo)
+    sitios += [x.parent / "processed" / x.name for x in sitios]      # where mover_entradas puts the audio
+    for s in sitios:
+        for ext in (".lrc", ".LRC", ".Lrc"):
+            if s.with_suffix(ext).is_file():
+                return s.with_suffix(ext)
+    suyas = [x for x in Path(carpeta).glob("*") if x.suffix.lower() == ".lrc" and x.is_file()] if Path(carpeta).is_dir() else []
+    return max(suyas, key=lambda x: x.stat().st_mtime) if suyas else None
+
+
+def texto_sin_lrc():
+    return T("la letra no cambia: no hay ningún .lrc con el nombre del archivo de audio junto a él, ni en la carpeta de la "
+             "canción", "lyrics unchanged: there's no .lrc with the audio file's name next to it, nor in the song's folder")
+
+
+def cambiar_letra(carpeta, nombre, an, quiere, diag):
+    """--regenerate --lyrics: "own" (the user's .lrc, buscar_lrc), "online" (LRCLIB again) or "no". Writes or removes the
+    vocals XML and puts it in an (not saved here). Returns the text of the change; raises RuntimeError with the reason
+    when there is nothing to put."""
+    carpeta = Path(carpeta)
+    xml = carpeta / f"{nombre}_vocals_RS2.xml"
+    if quiere == "no":
+        an["letra"] = None                 # regenerar removes the XML once the project doesn't name it
+        _anotar_diag(carpeta, letra={"origen": "no"})
+        return T("letra: no", "lyrics: no")
+    if an.get("pad") is None:
+        raise RuntimeError(T("esta canción se procesó antes de la 0.7: para cambiar la letra hay que volver a procesarla "
+                             "(--force)", "this song was processed before 0.7: to change its lyrics it has to be "
+                             "processed again (--force)"))
+    pad, fin, meta = float(an["pad"]), float(an["duracion_ogg"]), an.get("meta") or {}
+    if quiere == "own":
+        ruta = buscar_lrc(carpeta, an.get("entrada"), (diag or {}).get("archivo"))
+        if ruta is None:
+            raise RuntimeError(texto_sin_lrc())
+        lrc, info, de = leer_lrc(ruta), {"origen": "lrc", "archivo": ruta.name}, ruta.name
+        if not lrc:
+            raise RuntimeError(T(f"{ruta.name} no tiene tiempos ([mm:ss.xx]): no se puede usar",
+                                 f"{ruta.name} has no times ([mm:ss.xx]): it can't be used"))
+    else:
+        if SIN_INTERNET:
+            raise RuntimeError(T("sin internet no se puede buscar la letra", "the lyrics can't be looked up offline"))
+        duracion = ((diag or {}).get("entrada") or {}).get("duracion_s") or fin - pad - 3      # the .ogg has 3 s more
+        rec, _ = buscar_letra(meta.get("artista"), meta.get("titulo"), meta.get("album"), float(duracion))
+        if not rec:
+            raise RuntimeError(T("letra no encontrada en LRCLIB con la misma duración",
+                                 "lyrics not found on LRCLIB with the same length"))
+        lrc, de = rec["syncedLyrics"], "LRCLIB"
+        info = {"origen": "lrclib", "lrclib_id": rec.get("id"), "album": rec.get("albumName"), "duracion": rec.get("duration")}
+    n = escribir_letra(xml, lrc, pad, fin)
+    if not n:
+        raise RuntimeError(T(f"la letra de {de} está vacía", f"the lyrics from {de} are empty"))
+    an["letra"] = xml.name
+    _anotar_diag(carpeta, letra={**info, "lineas": n})
+    return T(f"letra: {n} líneas de {de}", f"lyrics: {n} lines from {de}")
+
+
 def buscar_letra(artista, titulo, album, duracion):
     """Letra sincronizada por líneas (formato LRC) de LRCLIB, una base libre de letras. Solo vale si la
     duración coincide con la del mp3 (+-2 s): cada versión de una canción tiene sus tiempos."""
@@ -4676,7 +4794,7 @@ def escribir_proyecto(ruta, meta, xml, ogg, preview, inicio_preview, portada, cu
     proyecto = {
         "Version": "1",
         "DLCKey": clave,
-        "ArtistName": {"Value": meta["artista"], "SortValue": a_ascii(meta["artista"])},
+        "ArtistName": {"Value": meta["artista"], "SortValue": orden_artista(meta["artista"])},
         "Title": {"Value": meta["titulo"], "SortValue": a_ascii(meta["titulo"])},
         "AlbumName": {"Value": meta["album"], "SortValue": a_ascii(meta["album"])},
         "Year": int(meta["year"]),
@@ -4794,6 +4912,28 @@ def afinacion_con_nombre(carpeta, proyecto_path):
     if tocado:
         Path(proyecto_path).write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
     return cambiado or tocado
+
+
+def artista_ordenado(carpeta, proyecto_path):
+    """Songs written before 1.0.4: "The ..." out of the name the game sorts the artist by, in the project and in the
+    arrangement XMLs (orden_artista). Nothing else changes, not even the .psarc's name (compilar_psarc). True if changed."""
+    import json
+    try:
+        datos = json.loads(Path(proyecto_path).read_text(encoding="utf-8-sig"))
+        artista = datos["ArtistName"]
+        quiere = orden_artista(artista["Value"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    if not _articulo(artista["Value"]) or artista.get("SortValue") != a_ascii(artista["Value"]):
+        return False                       # no "The", already right, or a name somebody chose in DLC Builder
+    artista["SortValue"] = quiere
+    Path(proyecto_path).write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
+    for xml in sorted(Path(carpeta).glob("*_RS2.xml")):
+        texto = xml.read_text(encoding="utf-8")
+        nuevo = re.sub(r"(<artistNameSort>)the\s+(?=\S)", r"\1", texto, count=1, flags=re.I)
+        if nuevo != texto:
+            xml.write_text(nuevo, encoding="utf-8")
+    return True
 
 
 def afinacion_guitarra(offsets_bajo):
@@ -6038,20 +6178,25 @@ def muscriptor_listo():
         return False
 
 
+def _eventos_muscriptor_guardados(ogg, cache):
+    """What MuScriptor wrote for this audio, if the cache has it (same audio and version), or None. Never runs it."""
+    import json
+    try:
+        d = json.loads(cache.read_text(encoding="utf-8"))
+        if d.get("huella") == [ogg.stat().st_size, int(ogg.stat().st_mtime)] and d.get("version") == MUSC_VERSION:
+            return d["eventos"]
+    except Exception:
+        pass
+    return None
+
+
 def notas_muscriptor_cancion(ogg, cache):
     """MuScriptor's notes [(start, end, MIDI pitch, instrument)] of the song's audio, in its own time, run once with uv
     and kept in cache (with the audio's size and date: a new audio runs it again). Raises RuntimeError with what to do
     when it can't run."""
     import json, subprocess, tempfile
     huella = [ogg.stat().st_size, int(ogg.stat().st_mtime)]
-    eventos = None
-    if cache.exists():
-        try:
-            d = json.loads(cache.read_text(encoding="utf-8"))
-            if d.get("huella") == huella and d.get("version") == MUSC_VERSION:
-                eventos = d["eventos"]
-        except Exception:
-            eventos = None
+    eventos = _eventos_muscriptor_guardados(ogg, cache)
     if eventos is None:
         uvx = orden_uvx()
         if uvx is None:
@@ -6377,7 +6522,7 @@ def texto_guitarra_muscriptor(c, con_nombre=True):
 # back gives exactly what there was. Named sections belong to the song and stay.
 BAJOS_MUSC = ("acoustic_bass", "electric_bass", "contrabass")     # exact names: "bass" alone also takes bassoon
 BAJO_MUSC_MIN = 8
-BAJO_CLAVES = ("tab", "tecnicas", "tecnicas_modo", "micro", "muertas_modo", "duraciones_modo")
+BAJO_CLAVES = ("tab", "tecnicas", "tecnicas_modo", "micro", "muertas_modo", "duraciones_modo", "alturas", "tab_auto")
 BAJO_CORRECCIONES = ("notas", "mover", "mal")
 
 
@@ -6430,6 +6575,7 @@ def tab_de_muscriptor(carpeta, nombre, completo, cuerdas, cents, digitacion):
         raise RuntimeError(T(f"MuScriptor casi no oye bajo en esta canción ({len(q)} notas)",
                              f"MuScriptor hardly hears any bass in this song ({len(q)} notes)"))
     qa, movidas = ajustar_a_rango(q, cuerdas)
+    ALTURAS_MOVIDAS.clear(); ALTURAS_MOVIDAS.update(alturas_movidas(q, qa))
     tab, _ = digitar(qa, list(reversed(cuerdas)), digitacion)
     return [[int(x) for x in n] for n in tab], {"notas": len(tab), "movidas": int(movidas), "fuera_de_rejilla": fuera}
 
@@ -6483,7 +6629,7 @@ def cambiar_bajo(carpeta, nombre, an, quiere, diag):
         digitacion = ((diag or {}).get("afinacion") or {}).get("digitacion") or "classic"
         tab, cuenta = tab_de_muscriptor(carpeta, nombre, an["completo"], an["cuerdas"], an.get("cents"), digitacion)
         otro = {"tab": tab, "tecnicas": {}, "tecnicas_modo": "off", "micro": None, "muertas_modo": "off",
-                "duraciones_modo": "off"}
+                "duraciones_modo": "off", "alturas": dict(ALTURAS_MOVIDAS)}
     for k in BAJO_CLAVES:
         an[k] = otro.get(k)
     # sections stay with the song; the corrections of notes and bars go with the notes they were made on
@@ -6502,6 +6648,83 @@ def cambiar_bajo(carpeta, nombre, an, quiere, diag):
         texto += T(" [las correcciones hechas a mano se guardan con las notas de antes]",
                    " [the corrections made by hand are kept with the notes there were]")
     return info, texto
+
+
+# ---------------- tuning chosen by hand (roadmap L1, asked for by a user on 01-01-2027) ----------------
+# --regenerate --tuning and Retouch. The notes heard stay; only where they are played changes: a note under the new lowest
+# string goes up an octave, and one that had been moved because it didn't fit goes back to its real pitch ("alturas", kept
+# since 1.0.4; for songs from before, MuScriptor's come from its cache and auto-cdlc's stay moved). In analisis.json
+# "cuerdas" is always the tuning in use; "cuerdas_auto" is the one detected, only while another is set. Both basses
+# (J5c) are written again, and "tab_auto" keeps each one's tab in the detected tuning, so "auto" gives back what there was.
+def _reafinar_notas(conj, detectada, antes, nuevas, digitacion):
+    """One set of notes (analisis.json itself or its "bajo_otro") from the tuning `antes` to `nuevas`. Returns how many
+    notes had to move an octave."""
+    tab = [[int(x) for x in n] for n in conj["tab"]]
+    alturas = {int(k): int(v) for k, v in (conj.get("alturas") or {}).items()}
+    q = [[n[0], n[1], alturas.get(n[0], n[2])] for n in tab]
+    qa, _ = ajustar_a_rango(q, nuevas)
+    abiertas = list(reversed(nuevas))
+    guardado = conj.get("tab_auto") if nuevas == detectada else None
+    if antes == detectada and not conj.get("tab_auto"):
+        conj["tab_auto"] = {"tab": conj["tab"], "tecnicas": conj.get("tecnicas") or {}}
+    if guardado:
+        conj["tab"], conj["tecnicas"] = guardado["tab"], guardado["tecnicas"]
+    else:
+        conj["tab"] = digitar(qa, abiertas, digitacion)[0]
+        # slides, hammer-ons and bends belong to strings and frets that are no longer these; a dead note stays dead
+        conj["tecnicas"] = {k: v for k, v in (conj.get("tecnicas") or {}).items() if v.get("mute")}
+    if nuevas == detectada:
+        conj["tab_auto"] = None
+    conj["alturas"] = alturas_movidas(q, conj["tab"])
+    # the notes corrected by hand in the viewer: their pitch is kept (p0 while it doesn't fit) and they are fingered again
+    notas = (conj.get("correcciones") or {}).get("notas") or {}
+    tocadas = {int(k): e for k, e in notas.items() if "p" in e and int(k) < len(q)}
+    if tocadas:
+        reales = {i: int(e.get("p0", e["p"])) for i, e in tocadas.items()}
+        q2 = [[s0, s1, reales.get(i, p)] for i, (s0, s1, p) in enumerate(q)]
+        tab2 = digitar(ajustar_a_rango(q2, nuevas)[0], abiertas, digitacion)[0]
+        for i, e in tocadas.items():
+            if antes == detectada:
+                e["auto"] = [e["p"], e["c"], e["f"]]
+            e["p"], e["c"], e["f"] = (int(x) for x in tab2[i][2:5])
+            if nuevas == detectada and e.get("auto"):
+                e["p"], e["c"], e["f"] = e.pop("auto")
+            e.pop("p0", None)
+            if e["p"] != reales[i]:
+                e["p0"] = reales[i]
+    return len(conj["alturas"])
+
+
+def cambiar_afinacion(carpeta, nombre, an, quiere, diag):
+    """Puts the tuning `quiere` (an AFINACIONES name, or "auto" for the one detected) in an (analisis.json's contents, not
+    saved here). Returns the text of the change, or None if the song already has it."""
+    antes = [int(x) for x in an["cuerdas"]]
+    detectada = [int(x) for x in an.get("cuerdas_auto") or antes]
+    nuevas = detectada if quiere == "auto" else next(list(a[1]) for a in AFINACIONES if a[0] == quiere)
+    if nuevas == antes:
+        return None
+    digitacion = ((diag or {}).get("afinacion") or {}).get("digitacion") or "classic"
+    otro = an.get("bajo_otro")
+    de_musc = an if an.get("bajo_notas") == "muscriptor" else otro
+    if de_musc and de_musc.get("alturas") is None:      # from before 1.0.4: MuScriptor's real pitches are in its cache
+        ogg = Path(carpeta) / f"{nombre}.ogg"
+        ev = _eventos_muscriptor_guardados(ogg, Path(carpeta) / SUFIJO_MUSCRIPTOR) if ogg.exists() else None
+        if ev is not None:
+            q, _ = bajo_en_slots(bajo_de_muscriptor(notas_muscriptor_cancion(ogg, Path(carpeta) / SUFIJO_MUSCRIPTOR)),
+                                 np.array(an["completo"], float), float(an.get("cents") or 0))
+            real = {x[0]: x[2] for x in q}
+            de_musc["alturas"] = {str(n[0]): real[n[0]] for n in de_musc["tab"]
+                                  if n[0] in real and real[n[0]] != n[2] and (real[n[0]] - n[2]) % 12 == 0}
+    movidas = _reafinar_notas(an, detectada, antes, nuevas, digitacion)
+    if otro:
+        _reafinar_notas(otro, detectada, antes, nuevas, digitacion)
+    an["cuerdas"], an["cuerdas_auto"] = nuevas, None if nuevas == detectada else detectada
+    nom = lambda cs: next((afin_txt(a[0]) for a in AFINACIONES if list(a[1]) == cs), " ".join(NOTAS_AFIN[p % 12] for p in cs))
+    return (T(f"afinación: {nom(nuevas)} ", f"tuning: {nom(nuevas)} ")
+            + (T("(la detectada)", "(the one detected)") if nuevas == detectada else
+               T(f"(a mano; la detectada era {nom(detectada)})", f"(by hand; the one detected was {nom(detectada)})"))
+            + (T(f", {movidas} notas cambiadas de octava para que quepan", f", {movidas} notes moved an octave to fit")
+               if movidas else ""))
 
 
 def _anotar_diag(carpeta, **campos):
@@ -7150,6 +7373,7 @@ def procesar(ruta, salida, forzar):
         resto_graves = graves_del_resto(resto_mezcla)
         notas, q, desfase, ambiguas, afin_nombre, cuerdas, tab, movidas, nota_grave = tab_desde_notas(
             notas, grid, pitches_pyin, contorno, resto_graves)
+        alturas = dict(ALTURAS_MOVIDAS)          # real pitches of the notes moved an octave: for --tuning
         guardar_muertas(dest / "muertas.json")
         guardar_duraciones(dest / "duraciones.json")
         if TECNICAS_MODO != "off" and contorno is not None:
@@ -7195,7 +7419,8 @@ def procesar(ruta, salida, forzar):
             bajo_otro = {"tab": tab, "tecnicas": {str(k): dict(v) for k, v in TECNICAS.items()},
                          "tecnicas_modo": TECNICAS_MODO,
                          "micro": {str(k): v for k, v in MICRO.items()} if CUANTIZACION == "soft" else None,
-                         "muertas_modo": MUERTAS_MODO, "duraciones_modo": DURACIONES_MODO}
+                         "muertas_modo": MUERTAS_MODO, "duraciones_modo": DURACIONES_MODO, "alturas": alturas}
+            alturas = dict(ALTURAS_MOVIDAS)      # MuScriptor's, from tab_de_muscriptor
             tab, movidas = tab_musc, DIAG["bajo"]["movidas"]
             TECNICAS.clear(); MICRO.clear(); DURACIONES.clear()     # they are measures of our notes
             DURACIONES_MODO = "off"                                 # for this song: the batch puts it back
@@ -7233,7 +7458,32 @@ def procesar(ruta, salida, forzar):
         # letra (arreglo de voz) de LRCLIB
         lineas_letra = None
         xml_letra, txt_letra = None, T("no (desactivada en la configuración)", "no (disabled in the configuration)")
-        if LETRA and SIN_INTERNET:
+        # the user's own .lrc goes before LRCLIB, also offline; one without times is left out, and the report says so
+        propia, lrc_propio, aviso_lrc = buscar_lrc(dest, ruta) if LETRA else None, "", ""
+        if propia is not None:
+            try:
+                lrc_propio = leer_lrc(propia)
+            except OSError:
+                pass
+            if lrc_propio:
+                xml_letra = dest / f"{nombre}_vocals_RS2.xml"
+                n_lineas = escribir_letra(xml_letra, lrc_propio, pad, duracion_ogg)
+                if n_lineas:
+                    lineas_letra = lineas_de_lrc(lrc_propio, pad)
+                    DIAG["letra"] = {"origen": "lrc", "archivo": propia.name, "lineas": n_lineas}
+                    txt_letra = T(f"sí, {n_lineas} líneas de tu archivo {propia.name}. Sincronizada por líneas: dentro de "
+                                  "cada línea las palabras van repartidas, no clavadas",
+                                  f"yes, {n_lineas} lines from your file {propia.name}. Synced by line: words within each "
+                                  "line are spread out, not exact")
+                else:
+                    xml_letra, lrc_propio = None, ""
+            if not lrc_propio:
+                aviso_lrc = T(f" [{propia.name} no se ha usado: no tiene tiempos ([mm:ss.xx]) o está vacío]",
+                              f" [{propia.name} wasn't used: it has no times ([mm:ss.xx]) or it's empty]")
+                log("  " + aviso_lrc.strip(" []"))
+        if lrc_propio:
+            pass
+        elif LETRA and SIN_INTERNET:
             txt_letra = T("no (sin internet)", "no (offline)")
         elif LETRA:
             rec, intentos = buscar_letra(meta["artista"], meta["titulo"], meta.get("album"), duracion)
@@ -7253,6 +7503,7 @@ def procesar(ruta, salida, forzar):
                     xml_letra, txt_letra = None, T("no: la letra encontrada está vacía", "no: the lyrics found are empty")
             else:
                 txt_letra = T("no encontrada en LRCLIB con la misma duración", "not found on LRCLIB with the same length")
+        txt_letra += aviso_lrc
         # song structure (A12): named sections, phrases at their starts and the preview at the first chorus
         estructura = None
         if SECCIONES_MODO == "named":
@@ -7328,7 +7579,7 @@ def procesar(ruta, salida, forzar):
         proyecto_sb = escribir_proyecto_sin_bajo(dest / f"{nombre}.rs2dlc") if ogg_sin_bajo.exists() else None
         guardar_analisis(dest, {
             "version": VERSION, "nombre": nombre, "completo": completo, "compases": compases, "tab": tab,
-            "cuerdas": cuerdas, "cents": cents_aplicado, "indice_pua": pua, "pua": con_pua, "meta": meta,
+            "cuerdas": cuerdas, "alturas": alturas, "cents": cents_aplicado, "indice_pua": pua, "entrada": str(Path(ruta).resolve()), "pua": con_pua, "meta": meta,
             "duracion_ogg": duracion_ogg, "bpm": bpm, "inicio_preview": inicio_prev,
             "portada": Path(portada).name, "letra": xml_letra.name if xml_letra else None,
             "tono": tono, "origen_tono": origen_tono, "velocidad": velocidad,
@@ -8100,14 +8351,28 @@ def _sufijo_psarc(proyecto):
     return ""
 
 
+def _prefijo_psarc(proyecto):
+    """cdlc-pack names the .psarc after the name the artist is sorted by. Without its "The" (orden_artista) the file
+    would change its name and the one built by an earlier version would stay in the game's folder as a repeated song:
+    'The-' is put back, so 'The-Waterboys_Title_v1_p.psarc' is still called the same."""
+    import json
+    try:
+        a = json.loads(Path(proyecto).read_text(encoding="utf-8-sig"))["ArtistName"]
+        articulo = _articulo(a["Value"])
+        return articulo.strip() + "-" if articulo and a["SortValue"] == orden_artista(a["Value"]) else ""
+    except Exception:
+        return ""
+
+
 def compilar_psarc(proyecto, carpeta, wwise=None):
     """Converts the audio with Wwise, generates the DD and packs the song. Returns (psarc_paths, error)."""
     import tempfile
     exe = ruta_cdlc_pack()
     if not exe.exists():
         return [], T(f"no encuentro {exe}", f"{exe} not found")
-    sufijo = _sufijo_psarc(proyecto)
-    destino_final, carpeta = Path(carpeta), (Path(tempfile.mkdtemp(prefix="auto-cdlc-psarc-")) if sufijo else carpeta)
+    sufijo, prefijo = _sufijo_psarc(proyecto), _prefijo_psarc(proyecto)
+    aparte = bool(sufijo or prefijo)
+    destino_final, carpeta = Path(carpeta), (Path(tempfile.mkdtemp(prefix="auto-cdlc-psarc-")) if aparte else carpeta)
     args = [str(exe), str(proyecto), "--salida", str(carpeta)]
     if wwise:
         args += ["--wwise", wwise]
@@ -8118,13 +8383,14 @@ def compilar_psarc(proyecto, carpeta, wwise=None):
     t0 = time.time()
     r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
     rutas = [l.split("PSARC:", 1)[1].strip() for l in r.stdout.splitlines() if l.startswith("PSARC:")]
-    if sufijo:      # built apart so it can't overwrite the other song's file; moved in under its own name
+    if aparte:      # built apart so it can't overwrite another song's file; moved in under its own name
         movidas = []
         for x in rutas:
             x = Path(x)
             if x.exists():
                 base, _, plataforma = x.stem.rpartition("_")
-                nuevo = destino_final / f"{base}{sufijo}_{plataforma}{x.suffix}"
+                destino_final.mkdir(parents=True, exist_ok=True)
+                nuevo = destino_final / f"{prefijo}{base}{sufijo}_{plataforma}{x.suffix}"
                 shutil.move(str(x), str(nuevo))
                 movidas.append(str(nuevo))
         rutas = movidas
@@ -9095,6 +9361,14 @@ def main():
                         "MuScriptor's on songs with the MuScriptor guitar (with_guitar) or always (muscriptor, about 15 "
                         "minutes per song on the CPU without that guitar). With --regenerate it changes them without "
                         "analysing again, and 'own' gives back exactly the notes there were")
+    g.add_argument("--tuning", metavar="TUNING",
+                   help="only with --regenerate: the song's tuning, chosen by hand: E, Eb, \"Drop D\", D, \"Drop C#\", C#, "
+                        "\"Drop C\", C, \"Drop B\" or BEAD; auto = the one detected. The same notes on other strings and "
+                        "frets, without analysing again; those that don't fit go up an octave")
+    g.add_argument("--lyrics", choices=["own", "online", "no"],
+                   help="only with --regenerate: the song's lyrics: your own synced .lrc file (with the audio file's name next "
+                        "to it, or in the song's folder in 'output'), LRCLIB's, or none. In a batch the .lrc next to the "
+                        "audio is used by itself")
     g.add_argument("--reliability-mark", choices=["yes", "no"],
                    help="tag the songs of medium or low reliability at the end of their title in the game: "
                         "'Title [?]' (medium) or 'Title [??]' (low); the alphabetical order doesn't change (see "
@@ -9125,6 +9399,10 @@ def main():
     INTERACTIVO = not getattr(a, "sin_preguntas", False) and bool(sys.stdin and sys.stdin.isatty())
     if a.setup is not None:
         sys.exit(preparar_instalacion(a.setup))
+    if (a.tuning or a.lyrics) and not a.regenerar:
+        ap.error("--tuning and --lyrics only work with --regenerate")
+    if a.tuning and leer_afinacion(a.tuning) is None:
+        ap.error('--tuning: E, Eb, "Drop D", D, "Drop C#", C#, "Drop C", C, "Drop B", BEAD or auto')
     if a.find_rocksmith:
         entorno_basico()
         elegir_carpeta_psarc()
@@ -9329,7 +9607,8 @@ def main():
                 log("  " + "; ".join(cambios))
             for r in rutas:
                 log(f"  -> {r}")
-            if not error and not rutas and cambios in ([texto_sin_cambios()], [texto_sin_cambios(vieja=True)]):
+            if not error and not rutas and cambios in ([texto_sin_cambios()], [texto_sin_cambios(vieja=True)],
+                                                         [texto_sin_lrc()]):
                 iguales += 1
                 viejas += cambios == [texto_sin_cambios(vieja=True)]
             if error and (COMPILAR or not cambios):
@@ -9555,7 +9834,8 @@ def regenerar_desde_linea(a, e, simple):
                      (DURACIONES_POR_DEFECTO if a.durations == "auto" else a.durations),
                      guitarra="chords" if a.guitar == "accompaniment" else a.guitar,
                      marca=None if a.reliability_mark is None else a.reliability_mark == "yes",
-                     bajo=None if a.bass_notes is None else leer_bajo_notas(a.bass_notes))
+                     bajo=None if a.bass_notes is None else leer_bajo_notas(a.bass_notes),
+                     afinacion=a.tuning, letra=a.lyrics)
 
 
 def leer_cancion(carpeta):
@@ -9592,6 +9872,9 @@ def leer_cancion(carpeta):
                                    and (analisis or {}).get("bajo_notas") != "muscriptor"),
             "tono": (analisis or {}).get("origen_tono") or (diag.get("tono") or {}).get("elegido"),
             "completo": analisis is not None,
+            "afinacion": afinacion_cancion(carpeta, analisis or {}, diag),
+            "afinacion_a_mano": bool((analisis or {}).get("cuerdas_auto")),
+            "letra": bool((analisis or {}).get("letra")),
             "sin_bajo": pr.with_name(pr.stem + SUFIJO_SIN_BAJO + ".rs2dlc").exists(),
             "guitarra": (carpeta / f"{pr.stem}{SUFIJO_GUITARRA}").exists(),
             "guitarra_modo": modo_guitarra(carpeta, pr.stem),
@@ -9790,7 +10073,7 @@ def enviar_correcciones(carpeta):
 
 def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_inicial=None, compilar=True,
               sin_bajo=None, correcciones=None, dd=None, muertas=None, duraciones=None, guitarra=None, cents=None,
-              marca=None, bajo=None):
+              marca=None, bajo=None, afinacion=None, letra=None):
     """Rewrites a processed song's arrangement and project with other settings and rebuilds its .psarc,
     without analysing the audio again (seconds instead of minutes).
       tono:       bass_tone value (auto, clean, overdrive... or an official tone name)
@@ -9819,6 +10102,9 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                   "with_guitar" (MuScriptor's if the song has or gets its guitar, ours if not; a song with notes
                   corrected by hand stays as it is). None keeps the song's, except when the MuScriptor guitar is being
                   added and bass_notes says it brings the bass            [needs analisis.json]
+      afinacion:  tuning chosen by hand (leer_afinacion: "E", "Drop D"...), or "auto" for the one detected: the same notes
+                  on other strings and frets (cambiar_afinacion). None keeps the song's      [needs analisis.json]
+      letra:      "own" (the user's .lrc, see buscar_lrc), "online" (LRCLIB) or "no"; None keeps them [needs analisis.json]
     Returns (psarc_paths, error, changes)."""
     import json, re as _re
     global PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO, DURACIONES_MODO
@@ -9831,6 +10117,15 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                      "simplificado o la dificultad hay que volver a procesarla (--force)",
                      "this song was processed with a version older than 0.5.1: to change the simplified "
                      "arrangement or the difficulty it has to be processed again (--force)"), []
+    if (afinacion is not None or letra is not None) and an is None:
+        return [], T("esta canción se procesó con una versión anterior a la 0.5.1: para cambiar la afinación o la letra "
+                     "hay que volver a procesarla (--force)",
+                     "this song was processed with a version older than 0.5.1: to change its tuning or its lyrics it has "
+                     "to be processed again (--force)"), []
+    if afinacion is not None:
+        quiere_afin = leer_afinacion(afinacion)
+        if quiere_afin is None:
+            return [], T(f"afinación desconocida: {afinacion}", f"unknown tuning: {afinacion}"), []
     cambios = []
     DIAG.clear()
     if correcciones is not None:
@@ -9838,8 +10133,10 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         an["correcciones"] = {**corr, "sin_aplicar": True} if corr else None
         cambios.append(T("correcciones: ", "corrections: ") + texto_correcciones(corr))
     nombre = info["proyecto"].stem
-    solo_bajo = bajo is not None and simple == "igual" and all(x is None for x in (
+    nada_mas = simple == "igual" and all(x is None for x in (
         tono, pua, velocidad, dd_inicial, sin_bajo, correcciones, dd, muertas, duraciones, guitarra, cents, marca))
+    solo_bajo = bajo is not None and nada_mas and afinacion is None and letra is None
+    info_afin = txt_letra = None
     info_bajo, otro_bajo = None, (an or {}).get("bajo_otro")
     if bajo == "with_guitar" and an is None and (guitarra or modo_guitarra(carpeta, nombre)) != "muscriptor":
         bajo = None                     # an old song without that guitar: its bass stays, nothing to say no to
@@ -9876,7 +10173,23 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         # "--regenerate all --bass-notes with_guitar": the songs it doesn't change aren't written or built again
         if solo_bajo and not info_bajo and not (an.get("correcciones") or {}).get("sin_aplicar"):
             return [], None, [texto_sin_cambios()]
-    corregir = an is not None and bool(info_bajo or (an.get("correcciones") or {}).get("sin_aplicar") or correcciones is not None)
+        if afinacion is not None:
+            info_afin = cambiar_afinacion(carpeta, nombre, an, quiere_afin, info["diag"])
+            if info_afin:
+                cambios.append(info_afin)
+        if letra is not None:
+            try:
+                txt_letra = cambiar_letra(carpeta, nombre, an, letra, info["diag"])
+                cambios.append(txt_letra)
+            except RuntimeError as ex:
+                # alone ("--regenerate all --lyrics own"), a song without its .lrc is just left as it is
+                if str(ex) == texto_sin_lrc() and nada_mas and bajo is None and not info_afin:
+                    return [], None, [texto_sin_lrc()]
+                return [], str(ex), []
+        if nada_mas and bajo is None and afinacion is not None and not info_afin and letra is None \
+                and not (an.get("correcciones") or {}).get("sin_aplicar"):
+            return [], None, [texto_sin_cambios()]      # "--regenerate all --tuning E": the songs already in E
+    corregir = an is not None and bool(info_bajo or info_afin or (an.get("correcciones") or {}).get("sin_aplicar") or correcciones is not None)
     if an is not None:
         disco = None
         if cents is None and CENTS_DISCO:
@@ -9896,6 +10209,9 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             _poner_cents_diag(carpeta, an["cents"])
     marca_antes = marca_de_cancion(carpeta, an, proyecto)
     titulo_antes = (proyecto.get("Title") or {}).get("Value")
+    # written from scratch below when the XMLs are: then artista_ordenado finds nothing left to do
+    artista_pr = proyecto.get("ArtistName") or {}
+    orden_antes = bool(_articulo(artista_pr.get("Value") or "")) and artista_pr.get("SortValue") == a_ascii(artista_pr["Value"])
     meta = (an or {}).get("meta") or {"artista": proyecto["ArtistName"]["Value"],
                                       "titulo": quitar_marca_fiabilidad(proyecto["Title"]["Value"])}
     if pua is None:
@@ -9932,7 +10248,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                      "this song was processed before 0.9.2 (it has no duraciones.json): for the note durations it has "
                      "to be processed again (--force)"), []
     if an is not None and (simple != "igual" or dd_inicial is not None or pua != info["pua"] or corregir
-                           or dd is not None or muertas is not None or duraciones is not None or cents is not None):
+                           or dd is not None or muertas is not None or duraciones is not None or cents is not None
+                           or txt_letra):
         # rewrite the XMLs from the saved analysis with the new settings
         guardados = PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO, DURACIONES_MODO
         try:
@@ -9962,6 +10279,10 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
                 _anotar_diag(carpeta, bajo=info_bajo, tablatura=resumen_tablatura(tab, compases, info_xml),
                              jugabilidad=guardada or jugabilidad(tab, compases, completo, info_xml, set(),
                                                                  float(an.get("pad") or 0)))
+            if info_afin:                        # L1: the tab's numbers, and that the tuning was chosen by hand
+                _anotar_diag(carpeta, tablatura=resumen_tablatura(tab, compases, info_xml),
+                             afinacion={**((info["diag"] or {}).get("afinacion") or {}),
+                                        "a_mano": afinacion_cancion(carpeta, an)["nombre"] if an.get("cuerdas_auto") else None})
             if corregir or muertas is not None:
                 tempos = [int(round(60 / np.mean(np.diff(completo[b:b + n + 1])))) for b, n in compases]
                 try:
@@ -10022,6 +10343,8 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
             if velocidad is not None:
                 an["velocidad"] = velocidad
             guardar_analisis(carpeta, an)
+            if letra == "no":
+                (carpeta / f"{nombre}_vocals_RS2.xml").unlink(missing_ok=True)
         finally:
             PUA_FORZADA, DD_INICIAL, ARREGLO_SIMPLE, DD_GRADO, DURACIONES_MODO = guardados
     else:
@@ -10060,6 +10383,9 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         _anotar_analisis(carpeta, marca_fiabilidad=marca_ahora)
     if afinacion_con_nombre(carpeta, info["proyecto"]):     # songs made before strings 5 and 6 went like the 4th
         cambios.append(T("afinación con su nombre en el juego", "tuning with its name in the game"))
+    if artista_ordenado(carpeta, info["proyecto"]) or orden_antes:     # songs made before 1.0.4
+        cambios.append(T(f"el artista se ordena por «{orden_artista(meta['artista'])}» en el juego",
+                         f"the game sorts the artist by '{orden_artista(meta['artista'])}'"))
     # G0 / G1 / C1: the guitar, rewritten after the bass (the bass project may have been written from scratch)
     if guitarra == "accompaniment":          # C1's name for G1's chords
         guitarra = "chords"
@@ -10398,7 +10724,10 @@ def mover_entradas(preguntar, hechas, descartadas):
                 k = 2
                 while dest.exists():
                     dest = dest_dir / f"{r.stem} ({k}){r.suffix}"; k += 1
+                propia = buscar_lrc(r.parent / r.stem, r) if r.suffix.lower() != ".lrc" else None
                 shutil.move(str(r), str(dest)); movidas += 1
+                if propia is not None and propia.parent == r.parent:        # the song's own lyrics go with it
+                    shutil.move(str(propia), str(dest.with_suffix(propia.suffix)))
             except Exception as ex:
                 log(T(f"  No se pudo mover {r.name}: {ex}", f"  Couldn't move {r.name}: {ex}"))
     log(T(f"Movidos {movidas} archivos (subcarpetas 'processed' y 'discarded' de input).",

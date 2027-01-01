@@ -7,7 +7,14 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5, P1 to P3, B2 and G2, 23 to 28-12-2026).
+- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5, P1 to P3, B2 and G2, 23 to 28-12-2026; L1, 01-01-2027).
+  - **Choose the tuning yourself** when the one detected is wrong: **e** (Retouch) > Tuning, or `--regenerate … --tuning E`
+    (`Eb`, `"Drop D"`, `D`…). It takes seconds: the same notes go to other strings and frets, and those that don't fit go up
+    an octave. `auto` gives back exactly the tab there was. Viewer corrections are kept.
+  - **Your own lyrics**: a synced `.lrc` file next to the song, with the same name, is used instead of LRCLIB's, also offline.
+    For songs already processed, **e** (Retouch) > Lyrics or `--regenerate … --lyrics own|online|no`.
+  - Fixed: the game sorted bands with "The" under T. Now The Waterboys are under W. Songs already made get it with any
+    `--regenerate` (`--regenerate all` does them all); their `.psarc` keeps its name, so none is repeated.
   - If Wwise is missing, the interface says so when you press Start, and lets you cancel or go on without a `.psarc`; the
     console says it again right before "Start?". It used to appear only on opening the program, and some people analysed
     songs they couldn't play.
