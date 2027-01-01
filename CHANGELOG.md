@@ -14,6 +14,9 @@ files: code, configuration, README and installers.
     made don't change.
   - **Viewer: go to a time** (roadmap Q3). **t**, then the time as the game shows it (`2:14`), and the cursor goes to the
     nearest bar. The silence at the start is counted. The top line shows the time of the cursor's bar.
+  - The author of the `.psarc` files is now `auto-cdlc` (it was the program's old name), also on the songs already made, when they
+    are regenerated (roadmap Q7). And a **regenerated** `.psarc` **keeps its date**, so retouching songs doesn't shuffle a folder
+    sorted by date. New songs, and those processed again, have their own.
   - Bench (development only): `muscriptor --stage d1` measures another transcriber, Dettato 2.0.1, on the guitar of six development
     songs, with the gates written before the data. On its own it scores 53.3 at best against MuScriptor's 58.5, and its agreement
     doesn't tell right notes from wrong ones well enough (AUC 0.68, with a gate of 0.80). Closed. Nothing changes in the program.

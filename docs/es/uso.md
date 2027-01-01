@@ -440,7 +440,7 @@ desde la 0.9.2: solo canciones procesadas con la 0.9.2 o posterior; las notas se
 `--durations on|off` (duración de las notas, desde la 0.9.2: solo canciones procesadas con la 0.9.2 o posterior),
 `--no-bass-version yes|no`, `--guitar accompaniment|no` (la guitarra de acompañamiento, ver abajo) y `--bass-notes
 own|with_guitar|muscriptor` (de quién son las notas del bajo, ver *Las notas de bajo de MuScriptor*), `--tuning` y `--lyrics own|online|no` (las dos desde la 1.0.4; ver abajo y *Letra*). Lo que no pases se queda como está. Reescribe los XML y el proyecto de DLC Builder y vuelve a compilar
-el `.psarc`; el cambio queda apuntado al final de `informe.txt`. `--reliability-mark yes|no` pone o quita la marca
+el `.psarc`, que conserva su fecha; el cambio queda apuntado al final de `informe.txt`. `--reliability-mark yes|no` pone o quita la marca
 de fiabilidad en el título del juego (ver "El semáforo de fiabilidad"). Si la canción tiene correcciones del visor
 sin aplicar, `--regenerate` sin más opciones las aplica.
 

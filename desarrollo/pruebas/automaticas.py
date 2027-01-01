@@ -2815,6 +2815,67 @@ def prueba_artista_sin_the():
     assert nombres[0] == nombres[1] and nombres[0][0].startswith("The-Waterboys_"), nombres
 
 
+def textos_psarc(ruta):
+    """The short texts inside a .psarc: its blocks are plain zlib (only the table of contents is encrypted)."""
+    import zlib
+    datos, textos = Path(ruta).read_bytes(), []
+    for m in re.finditer(rb"\x78[\x01\x5e\x9c\xda]", datos):
+        try:
+            x = zlib.decompressobj().decompress(datos[m.start():m.start() + 70000], 70000)
+        except zlib.error:
+            continue
+        if x and len(x) < 2000 and all(y in (9, 10, 13) or 32 <= y < 127 for y in x):
+            textos.append(x.decode("ascii"))
+    return textos
+
+
+def prueba_q7_autor_y_fecha():
+    """Q7: the package's author is auto-cdlc, also in the projects made before and in the no-bass version, unless another was
+    put by hand; a .psarc built again with the same name keeps its date, and a new one has its own."""
+    d = cancion_de_prueba()
+    pr = d / f"{NOMBRE}.rs2dlc"
+    leer = lambda: json.loads(pr.read_text(encoding="utf-8"))
+    regenerar(d, correcciones={})                                    # written from scratch
+    assert leer()["Author"] == "auto-cdlc"
+    viejo = {k: v for k, v in leer().items() if k != "Author"}
+    pr.write_text(json.dumps(viejo), encoding="utf-8")
+    assert c.poner_autor(pr) and leer() == {**viejo, "Author": "auto-cdlc"} and not c.poner_autor(pr)
+    pr.write_text(json.dumps({**viejo, "Author": "Somebody"}), encoding="utf-8")
+    assert not c.poner_autor(pr) and leer()["Author"] == "Somebody"
+    assert not c.poner_autor(d / "nothing.rs2dlc") and not (d / "nothing.rs2dlc").exists()
+    exe = os.environ.get("CDLC_PACK") or str(c.ruta_cdlc_pack())
+    if not Path(exe).exists():
+        raise Saltada("the project is right; no cdlc-pack here to build it (CDLC_PACK, or tools/cdlc-pack)")
+    pr.write_text(json.dumps(viejo), encoding="utf-8")
+    for o in (d / f"{NOMBRE}.ogg", d / f"{NOMBRE}_preview.ogg"):
+        shutil.copy(o, o.with_suffix(".wem"))
+    destino = d.parent / "psarc"
+    guardado = c.ruta_cdlc_pack, c.CARPETA_PSARC
+    c.ruta_cdlc_pack, c.CARPETA_PSARC = lambda: Path(exe), destino
+
+    def rehacer(**cambios):
+        with contextlib.redirect_stdout(io.StringIO()):
+            rutas, error, _ = c.regenerar(d, compilar=True, **cambios)
+        assert rutas and not error, error
+        return Path(rutas[0])
+    try:
+        t0 = time.time()
+        p = rehacer()
+        assert abs(p.stat().st_mtime - t0) < 120                     # new: its own date
+        textos = [x for x in textos_psarc(p) if "author" in x.lower()]
+        assert textos and "auto-cdlc" in textos[0] and "cdlc-bajo" not in textos[0], textos
+        vieja, otra = 1_700_000_000, destino / "Another_Song_v1_p.psarc"
+        os.utime(p, (vieja, vieja)); otra.write_bytes(b"x"); os.utime(otra, (vieja + 9, vieja + 9))
+        antes = p.read_bytes()
+        assert rehacer(velocidad=2.2) == p and p.stat().st_mtime == vieja and p.read_bytes() != antes
+        assert otra.stat().st_mtime == vieja + 9 and otra.read_bytes() == b"x"
+        # processed again (not regenerated), it is a new one
+        rutas, error = c.compilar_psarc(pr, destino)
+        assert not error and abs(Path(rutas[0]).stat().st_mtime - time.time()) < 120
+    finally:
+        c.ruta_cdlc_pack, c.CARPETA_PSARC = guardado
+
+
 def prueba_afinacion_a_mano():
     """L1: --tuning writes the same notes on another tuning's strings; going back to the detected one gives exactly what
     there was, with the viewer's corrections; a note moved an octave goes back to its pitch where it fits."""

@@ -14,6 +14,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     (`config.txt` o Ajustes). Las canciones ya hechas no cambian.
   - **Visor: ir a un tiempo** (hoja de ruta Q3). **t** y el tiempo como sale en el juego (`2:14`), y el cursor va al compás más
     cercano. El silencio del principio ya está contado. La línea de arriba dice el tiempo del compás del cursor.
+  - El autor de los `.psarc` es ahora `auto-cdlc` (era el nombre antiguo del programa), también en las canciones ya hechas, al
+    regenerarlas (hoja de ruta Q7). Y un `.psarc` **regenerado conserva su fecha**, así que retocar canciones no descoloca una
+    carpeta ordenada por fecha. Las nuevas, y las que se vuelven a procesar, llevan la suya.
   - Banco (solo desarrollo): `muscriptor --stage d1` mide otro transcriptor, Dettato 2.0.1, en la guitarra de seis canciones de
     desarrollo, con las puertas escritas antes de los datos. Solo, saca como mucho 53,3 frente a los 58,5 de MuScriptor, y su
     acuerdo no distingue bastante bien las notas buenas de las malas (AUC 0,68, con la puerta en 0,80). Cerrado. No cambia nada

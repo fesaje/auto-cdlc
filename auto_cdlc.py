@@ -445,6 +445,7 @@ GUITARRA_ACOMP = False     # roadmap C1: guitar accompaniment in each song's .ps
 BAJO_NOTAS_POR_DEFECTO = "own"           # roadmap J5c: what bass_notes = auto means (with_guitar in 1.0.3 and 1.0.4)
 BAJO_NOTAS = BAJO_NOTAS_POR_DEFECTO     # whose bass notes: "own", "with_guitar" or "muscriptor"; config.txt: bass_notes
 MARCA_FIABILIDAD = False   # roadmap C3 (A16): medium/low reliability marked in the game's title; config.txt: reliability_mark
+AUTOR_PSARC = "auto-cdlc"     # the package's author (toolkit.version in the .psarc), written in the .rs2dlc (roadmap Q7)
 SUFIJO_SIN_BAJO = "_nobass"   # its audio and project in the song's folder: <name>_nobass.ogg / .rs2dlc
 # Índice de púa (contraste agudo ataque/sostenido, dB). Umbral calibrado con canciones conocidas:
 # con púa 'Qué puedo hacer' 10.3 y 'Un buen día' 7.1 (Los Planetas); con dedos 'Me agarraste' 6.3 (Quique González).
@@ -4785,6 +4786,21 @@ def avisar_claves_repetidas(salida):
           "    process.bat --regenerate \"output\\<folder>\"   (or key e in auto-cdlc.bat)"))
 
 
+def poner_autor(ruta):
+    """Writes the package's author in a project that doesn't have one (roadmap Q7): without it cdlc-pack writes its own
+    default, the program's old name. An author put by hand (DLC Builder) stays. Returns True if it wrote it."""
+    import json
+    try:
+        pr = json.loads(Path(ruta).read_text(encoding="utf-8-sig"))
+        if pr.get("Author"):
+            return False
+        pr = {"Version": pr.pop("Version", "1"), "Author": AUTOR_PSARC, **{k: v for k, v in pr.items() if k != "Author"}}
+        Path(ruta).write_text(json.dumps(pr, ensure_ascii=False, indent=2), encoding="utf-8")
+        return True
+    except Exception:
+        return False                    # a project that can't be read: cdlc-pack says why
+
+
 def escribir_proyecto(ruta, meta, xml, ogg, preview, inicio_preview, portada, cuerdas, cents, pua, tono=None,
                       xml_simple=None, xml_letra=None, velocidad=None):
     import json, uuid, zlib
@@ -4793,6 +4809,7 @@ def escribir_proyecto(ruta, meta, xml, ogg, preview, inicio_preview, portada, cu
     offsets = afinacion_bajo6([c - base for c, base in zip(cuerdas, [28, 33, 38, 43])])
     proyecto = {
         "Version": "1",
+        "Author": AUTOR_PSARC,
         "DLCKey": clave,
         "ArtistName": {"Value": meta["artista"], "SortValue": orden_artista(meta["artista"])},
         "Title": {"Value": meta["titulo"], "SortValue": a_ascii(meta["titulo"])},
@@ -6766,7 +6783,7 @@ def escribir_proyecto_sin_bajo(proyecto_path):
     return destino
 
 
-def compilar_sin_bajo(proyecto_sb):
+def compilar_sin_bajo(proyecto_sb, conservar_fecha=False):
     """Builds the no-bass version's .psarc, keeping the main one's build details in DIAG['psarc']."""
     if proyecto_sb is None:
         return [], None
@@ -6777,7 +6794,7 @@ def compilar_sin_bajo(proyecto_sb):
         return [], T("el proyecto tiene problemas: ", "the project has problems: ") + "; ".join(problemas)
     principal = DIAG.get("psarc")
     log(T("  Compilando la versión sin bajo...", "  Building the no-bass version..."))
-    rutas, error = compilar_psarc(proyecto_sb, CARPETA_PSARC, WWISE)
+    rutas, error = compilar_psarc(proyecto_sb, CARPETA_PSARC, WWISE, conservar_fecha)
     DIAG["psarc_sin_bajo"] = DIAG.pop("psarc", None)
     if principal is not None:
         DIAG["psarc"] = principal
@@ -8366,14 +8383,24 @@ def _prefijo_psarc(proyecto):
         return ""
 
 
-def compilar_psarc(proyecto, carpeta, wwise=None):
-    """Converts the audio with Wwise, generates the DD and packs the song. Returns (psarc_paths, error)."""
+def compilar_psarc(proyecto, carpeta, wwise=None, conservar_fecha=False):
+    """Converts the audio with Wwise, generates the DD and packs the song. Returns (psarc_paths, error).
+    conservar_fecha: a .psarc that replaces one with the same name keeps that one's date (roadmap Q7: the songs that are
+    only regenerated don't go to the top of a folder sorted by date); one that wasn't there gets its own."""
     import tempfile
     exe = ruta_cdlc_pack()
     if not exe.exists():
         return [], T(f"no encuentro {exe}", f"{exe} not found")
     sufijo, prefijo = _sufijo_psarc(proyecto), _prefijo_psarc(proyecto)
     aparte = bool(sufijo or prefijo)
+    poner_autor(proyecto)
+    fechas = {}
+    if conservar_fecha and Path(carpeta).is_dir():
+        for x in Path(carpeta).glob("*.psarc"):
+            try:
+                fechas[x.name.lower()] = x.stat()
+            except OSError:
+                pass
     destino_final, carpeta = Path(carpeta), (Path(tempfile.mkdtemp(prefix="auto-cdlc-psarc-")) if aparte else carpeta)
     args = [str(exe), str(proyecto), "--salida", str(carpeta)]
     if wwise:
@@ -8397,6 +8424,13 @@ def compilar_psarc(proyecto, carpeta, wwise=None):
                 movidas.append(str(nuevo))
         rutas = movidas
         shutil.rmtree(carpeta, ignore_errors=True)
+    for x in rutas if r.returncode == 0 else []:
+        antes = fechas.get(Path(x).name.lower())
+        if antes is not None:
+            try:
+                os.utime(x, ns=(antes.st_atime_ns, antes.st_mtime_ns))
+            except OSError:
+                pass                    # only the date: the .psarc is fine
     DIAG["psarc"] = {"codigo_salida": r.returncode, "segundos": round(time.time() - t0, 1),
                      "salida": r.stdout.strip().splitlines()[-15:], "errores": r.stderr.strip().splitlines()[-15:],
                      "tamaño_kb": [round(Path(x).stat().st_size / 1024) for x in rutas if Path(x).exists()]}
@@ -10461,9 +10495,9 @@ def regenerar(carpeta, tono=None, pua=None, velocidad=None, simple="igual", dd_i
         return [], T("el proyecto tiene problemas: ", "the project has problems: ") + "; ".join(problemas), cambios
     if not compilar:
         return [], None, cambios
-    rutas, error = compilar_psarc(info["proyecto"], CARPETA_PSARC, WWISE)
+    rutas, error = compilar_psarc(info["proyecto"], CARPETA_PSARC, WWISE, conservar_fecha=True)
     if proyecto_sb is not None:
-        rutas_sb, error_sb = compilar_sin_bajo(proyecto_sb)
+        rutas_sb, error_sb = compilar_sin_bajo(proyecto_sb, conservar_fecha=True)
         rutas = list(rutas) + list(rutas_sb)
         if error_sb and not error:
             error = T("versión sin bajo: ", "no-bass version: ") + error_sb
@@ -10702,7 +10736,7 @@ def reempaquetar(entradas, salida=None):
     bien = 0
     for k, pr in enumerate(proyectos, 1):
         log(T(f"[{k}/{len(proyectos)}] Empaquetando {pr.stem}...", f"[{k}/{len(proyectos)}] Packing {pr.stem}..."))
-        rutas, error = compilar_psarc(pr, CARPETA_PSARC, WWISE)
+        rutas, error = compilar_psarc(pr, CARPETA_PSARC, WWISE, conservar_fecha=True)
         if rutas:
             bien += 1
             for r in rutas:

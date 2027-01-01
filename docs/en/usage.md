@@ -429,7 +429,7 @@ name), `--pick yes|no`, `--scroll` (0.5–5), `--simple no|bar|half|beat|eighth`
 durations, since 0.9.2: only songs processed with 0.9.2 or later), `--no-bass-version yes|no` and `--guitar
 accompaniment|no` (the guitar accompaniment, see below) and `--bass-notes own|with_guitar|muscriptor` (whose bass notes,
 see *MuScriptor's bass notes*), `--tuning` and `--lyrics own|online|no` (both since 1.0.4; see below and *Lyrics*). Whatever you don't pass is kept. It rewrites the XMLs and the DLC Builder project and builds the
-`.psarc` again; the change is noted at the end of `informe.txt`. `--reliability-mark yes|no` puts or removes the
+`.psarc` again, which keeps the date it had; the change is noted at the end of `informe.txt`. `--reliability-mark yes|no` puts or removes the
 reliability tag in the game's title (see "The reliability traffic light"). If the song has viewer corrections not applied
 yet, `--regenerate` with no other options applies them.
 
