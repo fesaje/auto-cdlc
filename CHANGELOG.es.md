@@ -37,6 +37,12 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
     notas puestas ahí son buenas, con la puerta en 50. Cerrado. No cambia nada en el programa.
   - Banco (solo desarrollo): `learn --stage q9` compara la púa que detecta el programa con la de los arreglos oficiales. No distingue la púa
     de los dedos (AUC 0,44, con la puerta en 0,80; acierta en 23 de 45 canciones). No cambia nada en el programa.
+  - Banco (solo desarrollo): `learn --stage q31` aprende de los arreglos oficiales cuáles de nuestras notas de bajo son buenas. **Pasa**: quitando las
+    dudosas, la nota del bajo sube 2,8 puntos en las 45 canciones que deciden y en las 71 que confirman, con artistas que no ha visto al
+    aprender. Se van tres de cada diez notas, entre ellas algunas repetidas buenas. Todavía no cambia nada en el programa.
+  - Banco (solo desarrollo): `learn --stage q32`, `q33` y `q34` aprenden de los mismos arreglos los costes de la mano, la afinación y la púa. Ninguna
+    pasa: cuerda y traste +0,029 (puerta 0,03), 3 afinaciones arregladas pero 1 estropeada (puerta: ninguna), AUC de la púa 0,27 (puerta 0,80).
+    Cerradas.
 
 - **1.0.4** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5, N1 a N5, P1 a P3, B2 y G2, 23 a 28-12-2026; L1, 01-01-2027).
   - **Elegir la afinación a mano** cuando la detectada no es la buena: la **e** (Retocar) > Afinación, o `--regenerate …

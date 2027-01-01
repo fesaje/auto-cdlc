@@ -7366,6 +7366,7 @@ Q31_PARTES = 5
 #             Q31_UMBRALES (0: none goes) with the best mean notes F. For each part of "decide" it is chosen on the other parts' notes;
 #             for "confirm", on all of them. A song that would be left with fewer than J5B_MIN_NOTAS notes stays as it is.
 #   gate      AUC Q31_PUERTA's or more, and the mean bass score up score or more in "decide" and not lower in "confirm".
+# Measured on 1-1-2027: passes. "decide", AUC 0.849 (trees) and score +2.76 [1.85, 3.58]; "confirm", +2.80 [2.04, 3.47].
 Q31_MEDIDAS = ("pitch_ok", "length", "since", "until", "rest", "decay", "jump_in", "jump_out", "same_near", "metric", "bar_start", "rise",
                "drums_rise", "level", "pitch")
 Q31_UMBRALES = [round(0.05 * k, 2) for k in range(15)]
@@ -7381,6 +7382,7 @@ Q31_PUERTA = {"auc": 0.80, "score": 1.0}
 #              part of "decide", those learned without it; for "confirm", from all of "decide", without the song's artist.
 #   gate       in both groups: mean string_fret up Q32_SUBE or more, and none of the other columns lower (score, notes F, onsets F, repeated, bars, techniques).
 # The costs of the guitar aren't touched. If it passes it is proposed, not built.
+# Measured on 1-1-2027: doesn't pass (string_fret +0.029 [-0.006, 0.073] in "decide"); closed, "confirm" not measured.
 Q32_SEMILLA = 20270102
 Q32_N = 200
 Q32_RANGOS = {"MANO_CAMBIO": ("log", 0.25, 3.0), "MANO_CAMBIO_TRASTE": ("log", 0.02, 0.5), "MANO_ESTIRAR": ("log", 0.2, 3.0),
@@ -7403,6 +7405,7 @@ Q32_SUBE = 0.03
 #              highest wins (a tie: the first of AFINACIONES).
 #   gate       wrong as in P2 (the four strings as they sound aren't the official ones). "decide", with the cross-validation: Q33_PUERTA's right or more put
 #              right and spoiled at most spoiled. "confirm": fewer wrong than today (20 of 71).
+# Measured on 1-1-2027: doesn't pass ("decide": 3 put right, 1 spoiled); closed, "confirm" not measured.
 Q33_MEDIDAS = ("cost", "moved", "under_pyin", "under_final", "open", "prior")
 Q33_PUERTA = {"right": 3, "spoiled": 0}
 
@@ -7415,6 +7418,7 @@ Q33_PUERTA = {"right": 3, "spoiled": 0}
 #     peak_ms    milliseconds from there to the loudest of its first 0.1 s (all the band)
 #   learning   logistic regression (C = 1), standardized, one value a song, the same parts by artist.
 #   gate       AUC Q9_AUC or more in both groups, and in both higher than the index's alone on the same songs.
+# Measured on 1-1-2027: doesn't pass (AUC 0.271 [0.128, 0.423] in "decide", the index alone 0.435); closed, "confirm" not measured.
 Q34_MEDIDAS = ("index", "click", "bright", "peak_ms")
 
 

@@ -506,6 +506,38 @@ goes quiet for 4 s or more, our notes. Criteria above `Q1_JUEZ` in `banco.py`.
 [0.271, 0.603], with a gate of 0.80: the index doesn't tell a pick from fingers. Today's threshold (7 dB) is right in 23 of 45 songs and saying
 always "fingers" in 22. "confirm" wasn't measured.
 
+**Q31, which of our notes are right (1-1-2027; written before the data): PASSES, in both groups.** `learn --stage q31`
+(`aprender_q31.bat`, three minutes a group; caches only). Learned from the official charts of the 45 songs of "decide", in five parts by
+artist: no figure comes from a song by an artist seen while learning. Fifteen measures of each note, and the ones with a low probability
+of being right go. Criteria above `Q31_SEMILLA` in `banco.py`.
+
+  | | Decide (45 songs) | Confirm (71) | Gate |
+  | --- | --- | --- | --- |
+  | AUC, right notes against wrong ones | 0.849 (trees; logistic 0.830) | 0.854 | 0.80 or more in "decide" |
+  | Bass score | 69.33 → 72.10: **+2.76** [1.85, 3.58], up in 38, down in 7 | 68.55 → 71.35: **+2.80** [2.04, 3.47], up in 61, down in 9 | +1 or more in "decide", not lower in "confirm" |
+  | Notes F | 0.601 → 0.652 | 0.600 → 0.650 | |
+  | Onsets F | 0.727 → 0.760 | 0.740 → 0.767 | |
+  | String and fret | 0.722 → 0.721 | 0.687 → 0.690 | |
+  | Repeated notes recalled | 0.765 → **0.692** | 0.797 → **0.704** | |
+  | Notes per song | 740 → 537 | 795 → 554 | |
+
+  Probability under 0.4: the note goes. The price is in two rows: three in ten notes go, and with them some good repeated ones. What says
+  the most is how much the bass stem rises at the note (+), its place in the beat (off the beat, worse), its loudness and whether pYIN and
+  CREPE agree with its pitch. Nothing was built: whether and how is to be decided.
+
+**Q32, the costs of the hand learned from the official lines (1-1-2027; written before the data): doesn't pass, closed.** `learn --stage
+q32` (`aprender_q32.bat`, three minutes). 200 combinations at random of `MANO_*`. On our notes of "decide", the official string and fret go
+from 0.722 to 0.750: **+0.029** [-0.006, +0.073], with a gate of +0.03, up in 18 songs and down in 18, and no other column lower. On the
+official lines themselves, 0.751 with today's costs and 0.014 more out of each part. "confirm" wasn't measured.
+
+**Q33, the tuning by a learned linear score (1-1-2027; written before the data): doesn't pass, closed.** `learn --stage q33`
+(`aprender_q33.bat`, seconds). In "decide" it puts right **3** of the 8 songs that are wrong today (the 3 the gate asked for) but **spoils 1**
+(the gate: none). "confirm" wasn't measured.
+
+**Q34, the pick by four measures (1-1-2027; written before the data): doesn't pass, closed.** `learn --stage q34` (`aprender_q34.bat`, a
+minute). Measured because Q9 failed for its AUC. AUC **0.271** [0.128, 0.423] in "decide", with a gate of 0.80, and worse than the index alone
+(0.435). Each measure on its own is between 0.43 and 0.50: none of them tells a pick from fingers. "confirm" wasn't measured.
+
 **L2, more time before the first note (26-12-2026).** Gate: the same notes and the same timing as without the option,
 the added silence aside. **Passes** on R.E.M. (the only development song that starts before second 8): its first note
 goes from 2.900 to 10.000 s, F 1.000, same strings, frets and techniques, times within 1.0 ms and bars within 0.0 ms. **Correction (27-12-2026):** that first note
@@ -1149,6 +1181,38 @@ o más, nuestras notas. Criterios encima de `Q1_JUEZ` en `banco.py`.
 Criterios encima de `Q9_MIN` en `banco.py`. Con púa y sin ella: 23 y 22 canciones para decidir, 33 y 38 para confirmar, así que se puede
 decidir. AUC **0,435** [0,271, 0,603], con la puerta en 0,80: el índice no distingue la púa de los dedos. El umbral de hoy (7 dB) acierta en 23 de
 45 canciones y decir siempre «dedos», en 22. "confirm" no se ha medido.
+
+**Q31, cuáles de nuestras notas son buenas (1-1-2027; escrito antes de los datos): PASA, en los dos grupos.** `learn --stage q31`
+(`aprender_q31.bat`, tres minutos por grupo; solo cachés). Aprende de los arreglos oficiales de las 45 canciones de "decide", en cinco partes
+por artista: ninguna cifra sale de una canción de un artista visto al aprender. Quince medidas de cada nota, y se van las que tienen poca
+probabilidad de ser buenas. Criterios encima de `Q31_SEMILLA` en `banco.py`.
+
+  | | Decide (45 canciones) | Confirma (71) | Puerta |
+  | --- | --- | --- | --- |
+  | AUC, notas buenas frente a malas | 0,849 (árboles; logística 0,830) | 0,854 | 0,80 o más en "decide" |
+  | Nota del bajo | 69,33 → 72,10: **+2,76** [1,85, 3,58], sube en 38, baja en 7 | 68,55 → 71,35: **+2,80** [2,04, 3,47], sube en 61, baja en 9 | +1 o más en "decide", que no baje en "confirma" |
+  | F de las notas | 0,601 → 0,652 | 0,600 → 0,650 | |
+  | F de los ataques | 0,727 → 0,760 | 0,740 → 0,767 | |
+  | Cuerda y traste | 0,722 → 0,721 | 0,687 → 0,690 | |
+  | Notas repetidas recuperadas | 0,765 → **0,692** | 0,797 → **0,704** | |
+  | Notas por canción | 740 → 537 | 795 → 554 | |
+
+  Con probabilidad por debajo de 0,4, la nota se va. El precio está en dos filas: se van tres de cada diez notas, y con ellas algunas
+  repetidas buenas. Lo que más dice es cuánto sube el stem de bajo en la nota (+), su sitio en el pulso (fuera de él, peor), su volumen y si
+  pYIN y CREPE están de acuerdo con su tono. No se ha construido nada: falta decidir si se hace y cómo.
+
+**Q32, los costes de la mano aprendidos de las líneas oficiales (1-1-2027; escrito antes de los datos): no pasa, cerrada.** `learn --stage
+q32` (`aprender_q32.bat`, tres minutos). 200 combinaciones al azar de `MANO_*`. En nuestras notas de "decide", la cuerda y el traste oficiales
+pasan de 0,722 a 0,750: **+0,029** [-0,006, +0,073], con la puerta en +0,03; sube en 18 canciones y baja en 18, y no baja ninguna otra columna.
+En las propias líneas oficiales, 0,751 con los costes de hoy y 0,014 más fuera de cada parte. "confirma" no se ha medido.
+
+**Q33, la afinación con una puntuación lineal aprendida (1-1-2027; escrito antes de los datos): no pasa, cerrada.** `learn --stage q33`
+(`aprender_q33.bat`, segundos). En "decide" arregla **3** de las 8 canciones que hoy están mal (las 3 que pedía la puerta), pero **estropea 1** (la
+puerta: ninguna). "confirma" no se ha medido.
+
+**Q34, la púa con cuatro medidas (1-1-2027; escrito antes de los datos): no pasa, cerrada.** `learn --stage q34` (`aprender_q34.bat`, un
+minuto). Se midió porque Q9 falló por su AUC. AUC **0,271** [0,128, 0,423] en "decide", con la puerta en 0,80, y peor que el índice solo (0,435).
+Cada medida por su cuenta queda entre 0,43 y 0,50: ninguna distingue la púa de los dedos. "confirma" no se ha medido.
 
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo
