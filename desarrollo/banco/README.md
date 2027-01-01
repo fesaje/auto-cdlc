@@ -1077,6 +1077,21 @@ guitarra. B: el stem de guitarra guardado, con todas sus notas. Criterios encima
   Con B, las notas de MuScriptor en que coinciden los dos aciertan el 65,4 % en vez del 49,8 %, pero se pierde el 19,8 % de las
   buenas. Ninguna de las seis canciones llega a la puerta del AUC. Las otras 14 no se miden.
 
+**R1, el modelo de guitarra de Riley como otro oído (1-1-2027; escrito antes de los datos): no pasa ni solo ni como segunda opinión,
+cerrado.** `muscriptor --stage r1 --set dev` (`riley_r1.bat`; deja `r1-dev.txt`; unos 20 minutos). El piloto de D1 con las mismas
+canciones y puertas, y una sola variante: `guitar-gaps.pth` de hf_midi_transcription, en su propio entorno, sobre el stem de guitarra
+guardado. Criterios encima de `R1_VARIANTES` en `banco.py`.
+
+  | Seis canciones | MuScriptor | Riley | Puerta |
+  | --- | --- | --- | --- |
+  | Nota de guitarra | 58,45 | 37,77 | 61,45 o más |
+  | `ch_f` | 0,6623 | 0,3258 | 0,6523 o más |
+  | Buenas, de las notas oídas | 49,8 % | 55,6 % | |
+  | Notas oficiales oídas | 70,8 % | 38,8 % | |
+  | Segunda opinión, AUC | | 0,650 | 0,80 o más |
+
+  Las notas de MuScriptor en que coinciden los dos aciertan el 74,1 % en vez del 49,8 %, pero se pierde el 52,6 % de las buenas.
+
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo
 8): su primera nota pasa de 2,900 a 10,000 s, F 1,000, mismas cuerdas, trastes y técnicas, tiempos a 1,0 ms como mucho y

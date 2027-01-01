@@ -7277,6 +7277,8 @@ D1_PUERTA = {"score": 3.0, "ch_f_baja": 0.01, "auc": 0.80, "min": 10, "songs": 4
 #   R  the kept guitar stem (g6s), every note is guitar: the model is made for a guitar on its own, so the mix isn't tried
 # No threshold of it is touched, its other guitar models aren't tried and its times aren't corrected. If one question passes, the
 # other 14 development songs, with the same gates; nothing is turned on. If neither does, Riley closes for the guitar.
+# Measured on 1-1-2027: score 58.45 now, 37.77 R; ch_f 0.6623, 0.3258; double check, AUC 0.650, no song at the gate. NEITHER PASSES:
+#   Riley is closed for the guitar, and the other 14 songs aren't run.
 RILEY_SHA256 = "65483e7c0e340a90415b15b520687587698c8c728f5fa470a205f13ee45c6513"
 R1_VARIANTES = {"R": "g6s"}
 
