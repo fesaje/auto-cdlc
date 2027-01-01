@@ -2207,6 +2207,62 @@ def prueba_q1_dos_oidos():
         assert (d["own_output"]["songs"], d["own_output"]["with_gaps"]) == (2, 1), d["own_output"]
 
 
+def banco_grupos(datos, canciones):
+    """A bench made in datos with P1's groups: canciones = [(group, new?, song, its pick index, official pick?)]; every song is the fixture."""
+    an = json.loads((FIXTURE / "analisis.json").read_text(encoding="utf-8"))
+    reparto = {}
+    for grupo, nueva, nombre, indice, pua in canciones:
+        raiz = datos / "rs1" if nueva else datos if grupo == "decide" else datos / "validation"
+        base = datos / "rs1" if nueva else datos
+        carpeta = base / "outputs" / ("p2" if nueva else "0.9.3-b2") / nombre
+        shutil.copytree(FIXTURE, carpeta)
+        (carpeta / "analisis.json").write_text(json.dumps({**an, "indice_pua": indice}), encoding="utf-8")
+        (raiz / "references").mkdir(parents=True, exist_ok=True)
+        (raiz / "references" / f"{nombre}.json").write_text(json.dumps(
+            {"song": nombre, "folder": nombre, "dlc_key": nombre, "tuning": [0] * 6, "cents": 0, "notes": []}), encoding="utf-8")
+        (base / "extracted" / nombre).mkdir(parents=True, exist_ok=True)
+        (base / "extracted" / nombre / "bass_RS2.xml").write_text(
+            f'<song><arrangementProperties bassPick="{int(pua)}" /></song>', encoding="utf-8")
+        reparto[nombre] = grupo
+    (datos / "rs1").mkdir(exist_ok=True)
+    (datos / "rs1" / "split.json").write_text(json.dumps(reparto), encoding="utf-8")
+
+
+def etapa_learn(datos, etapa, grupo="decide", **otros):
+    """Runs 'learn --stage <etapa>': (what it prints, its result)."""
+    import argparse
+    texto = io.StringIO()
+    with contextlib.redirect_stdout(texto):
+        b.cmd_learn(argparse.Namespace(**{"stage": etapa, "group": grupo, "run": "0.9.3-b2", "new_run": "p2", "label": None, **otros}))
+    f = datos / "results" / (etapa + ("" if grupo == "decide" else "-confirm") + ".json")
+    return texto.getvalue(), json.loads(f.read_text(encoding="utf-8"))[etapa]
+
+
+def prueba_q9_pua():
+    """Q9: the classes are counted first, "confirm" waits for "decide", its songs aren't named, and few songs of a class stop it."""
+    grupos = lambda sube: [(g, k % 2 == 0, f"{'Secret' if g == 'confirm' else 'Band'} - {g} {k}", 5.0 + (k % 4 >= 2) * sube + k / 100, k % 4 >= 2)
+                           for g in ("decide", "confirm") for k in range(8)]
+    with banco_temporal(Q9_MIN=4) as datos:
+        banco_grupos(datos, grupos(3.0))
+        try:
+            etapa_learn(datos, "q9", "confirm")
+            raise AssertionError("confirm was measured before decide")
+        except SystemExit:
+            pass
+        texto, d = etapa_learn(datos, "q9")
+        assert d["classes"]["confirm"] == {"pick": 4, "fingers": 4, "left_out": 0} and d["auc"] == 1.0 and d["passes"], texto
+        assert (d["right_today"], d["right_always_fingers"]) == (8, 4), d
+        texto, v = etapa_learn(datos, "q9", "confirm")
+        assert v["passes"] is True and "Secret" not in texto + json.dumps(v), texto
+    with banco_temporal(Q9_MIN=4) as datos:
+        banco_grupos(datos, grupos(-3.0))
+        assert etapa_learn(datos, "q9")[1]["passes"] is False
+    with banco_temporal(Q9_MIN=5) as datos:
+        banco_grupos(datos, grupos(3.0))
+        texto, d = etapa_learn(datos, "q9")
+        assert d["decidable"] is False and "auc" not in d and "CAN'T BE DECIDED" in texto, texto
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""

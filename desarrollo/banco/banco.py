@@ -7323,6 +7323,19 @@ Q1_CALLA_S = 4.0
 Q1_PUERTA = {"recovered": 0.50, "right": 0.50, "score_baja": 0.3}
 
 
+# ---- Q9, today's pick index (1-1-2027, committee of that day; written before any data of it). One value a song, the indice_pua kept
+# in its analisis.json (today: 7 dB or more is a pick, PUA_UMBRAL_DB), against bassPick of the official bass arrangement
+# (extracted/<key>/bass_RS2.xml). The songs are P1's groups (canciones_p): "decide" decides, "confirm" confirms, in totals only.
+#   count  first of all, how many songs of each class there are in the two groups. With fewer than Q9_MIN of a class in either of them it
+#          CAN'T BE DECIDED, and nothing else is looked at. A song with no index (fewer than 20 notes long enough) or no official XML is
+#          left out, and counted.
+#   gate   AUC (auc_de) of the picked songs over the others: Q9_AUC or more in both groups. "confirm" is measured once, only if "decide"
+#          passes.
+#   data   how many songs today's threshold gets right, and how many saying always fingers does. The program isn't changed.
+Q9_MIN = 8
+Q9_AUC = 0.80
+
+
 def repartir_p1(canciones):
     """{key: 'decide' or 'confirm'} from {key: the official bass's four offsets} (see P1_SEMILLA)."""
     import random
@@ -8690,6 +8703,95 @@ def cmd_muscriptor_q1(a):
     guardar_m(a, "q1", out)
 
 
+def pua_oficial(x):
+    """bassPick of a canciones_p song's official bass XML (True, False; None if there isn't one)."""
+    clave = str(x["ref"].get("dlc_key") or "")
+    for nombre in (nombre_archivo(clave), clave):
+        f = (DATOS / "rs1" if x["new"] else DATOS) / "extracted" / nombre / "bass_RS2.xml"
+        if clave and f.exists():
+            p = ET.parse(f).getroot().find("arrangementProperties")
+            return None if p is None or p.get("bassPick") is None else p.get("bassPick") != "0"
+    return None
+
+
+def exigir_grupo(a, clave):
+    """"confirm" is measured only if "decide" passes (the result file of its label)."""
+    if a.group == "decide":
+        return
+    try:
+        pasa = json.loads((DATOS / "results" / f"{a.label}.json").read_text(encoding="utf-8"))[clave]["passes"]
+    except (OSError, KeyError, ValueError):
+        pasa = None
+    if not pasa:
+        raise SystemExit(f"{clave.upper()}: \"decide\" " + ("hasn't been measured" if pasa is None else "doesn't pass")
+                         + ": \"confirm\" isn't measured.")
+
+
+def guardar_grupo(a, clave, out):
+    """A result of a 'learn' stage; of "confirm", without anything song by song."""
+    salida = DATOS / "results" / (a.label + ("" if a.group == "decide" else "-confirm") + ".json")
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    salida.write_text(json.dumps({clave: out if a.group == "decide" else sin_canciones(out)}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"-> {salida}")
+
+
+def filas_pua(a, grupo):
+    """[{song, pick, index}] of a group, and how many songs are left out."""
+    base, faltan = canciones_p(a, grupo)
+    filas = []
+    for x in base:
+        an = json.loads((x["folder"] / "analisis.json").read_text(encoding="utf-8"))
+        pua, indice = pua_oficial(x), an.get("indice_pua")
+        if pua is None or indice is None or not np.isfinite(indice):
+            faltan += 1
+        else:
+            filas.append({"song": x["song"], "pick": pua, "index": float(indice), "_x": x})
+    return filas, faltan
+
+
+def auc_filas(filas, valor="index"):
+    """(AUC of the picked songs over the others, its 95 % interval over the songs)."""
+    cifra = lambda v: auc_de(list(v[v[:, 0] > 0, 1]), list(v[v[:, 0] == 0, 1]))
+    datos = [[float(f["pick"]), f[valor]] for f in filas]
+    inter = intervalo_canciones(datos, lambda v: np.nan if cifra(v) is None else cifra(v))
+    return cifra(np.array(datos)), inter
+
+
+def cmd_learn_q9(a):
+    """Q9: the pick index each song keeps against the official bassPick (see Q9_MIN)."""
+    c = auto_cdlc()
+    exigir_grupo(a, "q9")
+    grupos = {g: filas_pua(a, g) for g in ("decide", "confirm")}
+    clases = {g: {"pick": sum(f["pick"] for f in fs), "fingers": sum(not f["pick"] for f in fs), "left_out": n} for g, (fs, n) in grupos.items()}
+    print("\n" + "-" * 100 + "\nQ9, written before the data: the pick index of today against the official bassPick")
+    for g, k in clases.items():
+        print(f"  {g}: {k['pick']} songs with a pick, {k['fingers']} with fingers, {k['left_out']} left out")
+    out = {"group": a.group, "classes": clases, "decidable": min(min(k["pick"], k["fingers"]) for k in clases.values()) >= Q9_MIN}
+    if not out["decidable"]:
+        out["passes"] = False
+        print(f"  Fewer than {Q9_MIN} songs of a class in a group -> CAN'T BE DECIDED")
+        return guardar_grupo(a, "q9", out)
+    filas = grupos[a.group][0]
+    auc, inter = auc_filas(filas)
+    hoy = sum((f["index"] >= c.PUA_UMBRAL_DB) == f["pick"] for f in filas)
+    dedos = sum(not f["pick"] for f in filas)
+    pasa = auc >= Q9_AUC - 1e-9
+    print(f"  {a.group}, {len(filas)} songs: AUC {auc:.3f} {inter}; it takes {Q9_AUC:.2f} -> " + ("PASSES" if pasa else "DOES NOT PASS"))
+    print(f"  Data: right with today's {c.PUA_UMBRAL_DB:g} dB {hoy}, always fingers {dedos}, of {len(filas)}")
+    if a.group == "decide":
+        for f in sorted(filas, key=lambda f: -f["index"]):
+            print(f"    {f['song'][:46]:46} {f['index']:6.2f} dB  {'pick' if f['pick'] else 'fingers'}")
+    out.update(auc=round(auc, 4), interval=inter, right_today=hoy, right_always_fingers=dedos, songs_n=len(filas), passes=pasa,
+               per_song=[{k: f[k] for k in ("song", "pick", "index")} for f in filas])
+    guardar_grupo(a, "q9", out)
+
+
+def cmd_learn(a):
+    """What the official arrangements can teach (committee of 1-1-2027): the stages Q9 and Q31 to Q34, no audio is separated."""
+    a.label = a.label or a.stage
+    globals()[f"cmd_learn_{a.stage}"](a)
+
+
 def cmd_chords(a):
     """The chord baseline before G1 (no new transcription code): madmom's chord recognizer on the mix and on Demucs'
     'other' stem of each bench song, placed on the beat grid of a bench run (its bass XML: the beats auto-cdlc found),
@@ -9202,6 +9304,12 @@ def main():
     s.add_argument("--group", choices=["decide", "confirm"], default="decide", help="confirm: totals only")
     s.add_argument("--run", default="0.9.3-b2", help="the old songs' bench run (default: 0.9.3-b2)")
     s.add_argument("--new-run", default="p2", help="the new songs' run in datos/rs1 (default: p2)")
+    s = sub.add_parser("learn", help="Q9: the pick index of today against the official bassPick (no audio; P1's groups of songs)")
+    s.add_argument("--stage", choices=["q9"], default="q9")
+    s.add_argument("--group", choices=["decide", "confirm"], default="decide", help="confirm: once, in totals only, if decide passes")
+    s.add_argument("--run", default="0.9.3-b2", help="the old songs' bench run (default: 0.9.3-b2)")
+    s.add_argument("--new-run", default="p2", help="the new songs' run in datos/rs1 (default: p2)")
+    s.add_argument("--label", help="name of the result (default: the stage)")
     s = sub.add_parser("fingering", help="B6: finger again an output's notes under many hand costs (no audio)")
     s.add_argument("output", nargs="?", help="default: the latest bench run (datos/outputs)")
     s = sub.add_parser("techniques", help="B2: techniques again under several thresholds, from a run's contorno.npz (no audio)")
@@ -9372,7 +9480,7 @@ def main():
     {"reference": cmd_reference, "same": cmd_same, "synthetic": cmd_synthetic, "evaluate": cmd_evaluate, "compare": cmd_compare,
      "idmt": cmd_idmt, "fingering": cmd_fingering, "prepare": cmd_prepare, "run": cmd_run,
      "techniques": cmd_techniques, "sections": cmd_sections, "dd": cmd_dd, "mutes": cmd_mutes,
-     "durations": cmd_durations, "tuning": cmd_tuning, "times": cmd_times, "guitar": cmd_guitar, "chords": cmd_chords,
+     "durations": cmd_durations, "tuning": cmd_tuning, "learn": cmd_learn, "times": cmd_times, "guitar": cmd_guitar, "chords": cmd_chords,
      "chordrules": cmd_chordrules}[a.cmd](a)
 
 
