@@ -4241,11 +4241,11 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "l4":
         a.label = a.label or "l4"
         return cmd_muscriptor_l4(a)
-    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1"):
+    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1"):
         a.label = a.label or a.stage
         return {"m0": cmd_muscriptor_m0, "m2": cmd_muscriptor_m2, "m5": cmd_muscriptor_m5, "n1": cmd_muscriptor_n1,
                 "n3": cmd_muscriptor_n3, "n5": cmd_muscriptor_n5, "b2": cmd_muscriptor_b2, "g1": cmd_muscriptor_g1,
-                "g2": cmd_muscriptor_g2, "d1": cmd_muscriptor_d1}[a.stage](a)
+                "g2": cmd_muscriptor_g2, "d1": cmd_muscriptor_d1, "r1": cmd_muscriptor_r1}[a.stage](a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
         return cmd_muscriptor_j5b(a)
@@ -7270,6 +7270,17 @@ D1_CANCIONES = ("Foo Fighters - Everlong", "Muse - Knights of Cydonia", "Nirvana
 D1_PUERTA = {"score": 3.0, "ch_f_baja": 0.01, "auc": 0.80, "min": 10, "songs": 4}
 
 
+# ---- R1, Riley's guitar transcriber (1-1-2027; all of this written before any data of it). The guitar model of
+# hf_midi_transcription (Xavier Riley, MIT), its default one (guitar-gaps.pth), in its own environment (notas_riley.py), on CPU,
+# against MuScriptor small, the cached one. The same pilot as D1: its six songs, its two questions and its gates (D1_PUERTA), word
+# for word, with one variant:
+#   R  the kept guitar stem (g6s), every note is guitar: the model is made for a guitar on its own, so the mix isn't tried
+# No threshold of it is touched, its other guitar models aren't tried and its times aren't corrected. If one question passes, the
+# other 14 development songs, with the same gates; nothing is turned on. If neither does, Riley closes for the guitar.
+RILEY_SHA256 = "65483e7c0e340a90415b15b520687587698c8c728f5fa470a205f13ee45c6513"
+R1_VARIANTES = {"R": "g6s"}
+
+
 def repartir_p1(canciones):
     """{key: 'decide' or 'confirm'} from {key: the official bass's four offsets} (see P1_SEMILLA)."""
     import random
@@ -8294,6 +8305,32 @@ def oido_d1(oficiales, oidas):
             "official_heard": sum(bool(en_oidas(t, p)) for t, p in unicas), "delays": [round(x, 4) for x in cerca if abs(x) <= 0.15]}
 
 
+def notas_riley(audio, cache):
+    """Riley's guitar notes of an audio file [(start, end, MIDI pitch, "guitar")], run once in its own environment (the folder
+    AUTO_CDLC_RILEY, by default 'riley' next to auto-cdlc's: .venv and modelos/guitar-gaps.pth) and kept in cache."""
+    if not cache.exists():
+        carpeta = Path(os.environ.get("AUTO_CDLC_RILEY") or RAIZ.parent / "riley")
+        python = next((x for x in (carpeta / ".venv" / "Scripts" / "python.exe", carpeta / ".venv" / "bin" / "python") if x.exists()),
+                      None)
+        modelo = carpeta / "modelos" / "guitar-gaps.pth"
+        if python is None or not modelo.exists():
+            raise RuntimeError(f"Riley isn't in {carpeta} (.venv with piano-transcription-inference, and {modelo.name} in modelos)")
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run([str(python), str(AQUI / "notas_riley.py"), str(audio), str(modelo), str(cache)], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"},
+                           creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+        if r.returncode != 0 or not cache.exists():
+            raise RuntimeError("Riley failed: " + " | ".join((r.stderr or r.stdout or "").strip().splitlines()[-4:])[-700:])
+    d = json.loads(cache.read_text(encoding="utf-8"))
+    if d["version"] != RILEY_SHA256:
+        raise RuntimeError(f"{cache} is from another model ({d['version'][:12]}), not guitar-gaps.pth")
+    return [(float(t0), float(t1), int(p), str(i)) for t0, t1, p, _, i in d["notes"]]
+
+
+def cache_r1(variante, nombre):
+    return DATOS / "guitar" / "riley" / nombre / f"{R1_VARIANTES[variante]}.json"
+
+
 def cifras_oido_d1(cuentas):
     s = {k: sum(q[k] for q in cuentas) for k in ("heard", "heard_right", "official", "official_heard")}
     p, r = s["heard_right"] / max(s["heard"], 1), s["official_heard"] / max(s["official"], 1)
@@ -8321,8 +8358,8 @@ def cifras_acuerdo_d1(canciones):
 
 def decidir_d1(tot, acuerdo):
     """D1's decision from {now, A, B: total_m's figures} and {A, B: cifras_acuerdo_d1's}."""
-    sola = max("BA", key=lambda v: (tot[v]["score"], v == "A"))
-    doble = max("BA", key=lambda v: (acuerdo[v]["auc"] or 0.0, v == "A"))
+    sola = max(acuerdo, key=lambda v: (tot[v]["score"], v == "A"))
+    doble = max(acuerdo, key=lambda v: (acuerdo[v]["auc"] or 0.0, v == "A"))
     pasa = (tot[sola]["score"] - tot["now"]["score"] >= D1_PUERTA["score"] - 1e-9
             and tot[sola]["ch_f"] - tot["now"]["ch_f"] >= -D1_PUERTA["ch_f_baja"] - 1e-9)
     return {"alone": {"variant": sola, "passes": pasa}, "double": {"variant": doble, "passes": acuerdo[doble]["separates"]},
@@ -8331,17 +8368,27 @@ def decidir_d1(tot, acuerdo):
 
 def cmd_muscriptor_d1(a):
     """D1: Dettato on the mix (A) or on the guitar stem (B), alone and as a second opinion on MuScriptor's guitar (see D1_PUERTA)."""
+    piloto_oido(a, "d1", "Dettato", D1_VARIANTES, notas_dettato, cache_d1, 4.0, "A = Dettato on the mix, B = on the guitar stem")
+
+
+def cmd_muscriptor_r1(a):
+    """R1: Riley's guitar model on the guitar stem, alone and as a second opinion on MuScriptor's guitar (see R1_VARIANTES)."""
+    piloto_oido(a, "r1", "Riley", R1_VARIANTES, notas_riley, cache_r1, 0.5, "R = Riley on the guitar stem")
+
+
+def piloto_oido(a, etapa, nombre, variantes, notas_de, cache_de, ritmo, que):
+    """D1's pilot with another ear: notas_de(audio, cache) hears each of its variants ({name: "mix" or a stem}), ritmo minutes a minute."""
     if CONJUNTO != "dev":
-        raise SystemExit("D1 is a pilot on six development songs: it isn't measured in validation.")
+        raise SystemExit(f"{etapa.upper()} is a pilot on six development songs: it isn't measured in validation.")
     c = auto_cdlc()
     base, _ = canciones_m(a)
     base = sorted((x for x in base if x["song"] in D1_CANCIONES), key=lambda x: x["beats"][-1])
     if len(base) != len(D1_CANCIONES):
         raise SystemExit(f"The pilot needs its {len(D1_CANCIONES)} songs; found: {[x['song'] for x in base]}")
-    pendientes = [(x, v) for x in base for v in D1_VARIANTES if not cache_d1(v, x["name"]).exists()]
+    pendientes = [(x, v) for x in base for v in variantes if not cache_de(v, x["name"]).exists()]
     minutos = sum(x["beats"][-1] for x, _ in pendientes) / 60
-    print(f"D1, {len(base)} songs, Dettato {DETTATO_VERSION} on CPU; {len(pendientes)} transcriptions missing, {minutos:.0f} minutes of "
-          f"music, about {minutos * 4 / 60:.1f} h (at 4 minutes a minute)", flush=True)
+    print(f"{etapa.upper()}, {len(base)} songs, {nombre} on CPU; {len(pendientes)} transcriptions missing, {minutos:.0f} minutes of "
+          f"music, about {minutos * ritmo / 60:.1f} h (at {ritmo:g} minutes a minute)", flush=True)
     if a.plan:
         return
     fallos = 0
@@ -8349,8 +8396,8 @@ def cmd_muscriptor_d1(a):
         t0 = time.time()
         try:
             audio = dir_audio() / f"{x['name']}.ogg"
-            wav = audio if v == "A" else stem_guitarra(c, audio, DATOS / "stems", D1_VARIANTES[v])
-            notas_dettato(wav, cache_d1(v, x["name"]))
+            wav = audio if variantes[v] == "mix" else stem_guitarra(c, audio, DATOS / "stems", variantes[v])
+            notas_de(wav, cache_de(v, x["name"]))
             print(f"  {time.strftime('%H:%M')} {x['song']}: {v} {time.time() - t0:.0f} s", flush=True)
         except Exception as ex:
             fallos += 1
@@ -8358,18 +8405,18 @@ def cmd_muscriptor_d1(a):
     if fallos:
         raise SystemExit(f"{fallos} transcriptions failed: nothing is decided. The same command goes on where it stopped.")
     oficiales = [[notas_escritas(g, 0.0) for g in guitarras_oficiales(x["ref"]).values()] for x in base]
-    crudas = {v: [notas_dettato(None, cache_d1(v, x["name"])) for x in base] for v in D1_VARIANTES}
+    crudas = {v: [notas_de(None, cache_de(v, x["name"])) for x in base] for v in variantes}
     guitarras = {"now": [[n for n in x["notes"] if es_guitarra_musc(n)] for x in base],
-                 **{v: [guitarra_d1(v, ns) for ns in crudas[v]] for v in D1_VARIANTES}}
+                 **{v: [guitarra_d1(v, ns) for ns in crudas[v]] for v in variantes}}
     filas = {v: medir_modos_m(c, [{**x, "notes": g} for x, g in zip(base, gs)], {"program": None})["program"]
              for v, gs in guitarras.items()}
     puerta = puerta_de(filas["now"])
     tot = {v: resumen_modo_m(fs, puerta) for v, fs in filas.items()}
     oido = {v: [oido_d1(of, g) for of, g in zip(oficiales, gs)] for v, gs in guitarras.items()}
-    pares = {v: [acuerdo_d1(of, g, ns) for of, g, ns in zip(oficiales, guitarras["now"], crudas[v])] for v in D1_VARIANTES}
+    pares = {v: [acuerdo_d1(of, g, ns) for of, g, ns in zip(oficiales, guitarras["now"], crudas[v])] for v in variantes}
     acuerdo = {v: cifras_acuerdo_d1(ps) for v, ps in pares.items()}
-    print("\n" + "-" * 100 + f"\nD1, written before the data ({len(base)} songs, {len(puerta)} gate songs): now = MuScriptor {a.model}, "
-          "A = Dettato on the mix, B = on the guitar stem")
+    print("\n" + "-" * 100 + f"\n{etapa.upper()}, written before the data ({len(base)} songs, {len(puerta)} gate songs): now = MuScriptor {a.model}, "
+          + que)
     print(f"  {'guitar score':44} " + " ".join(f"{v:>7}" for v in filas))
     for k, x in enumerate(base):
         print(f"  {x['song'][:44]:44} " + " ".join(f"{fs[k]['row']['score']:7.1f}" for fs in filas.values()))
@@ -8390,10 +8437,10 @@ def cmd_muscriptor_d1(a):
     print(f"  Double check, best {dec['double']['variant']}: AUC {D1_PUERTA['auc']} or more -> "
           + ("PASSES" if dec["double"]["passes"] else "DOES NOT PASS"))
     print("  " + ("The other 14 development songs, with what passed (not turned on)" if dec["passes"] else
-                  "Neither passes: Dettato closes for the guitar"))
+                  f"Neither passes: {nombre} closes for the guitar"))
     por = {v: [{"song": x["song"], "score": f["row"]["score"], "m0": f["m0"], "heard": {k: z for k, z in o.items() if k != "delays"}}
                for x, f, o in zip(base, filas[v], oido[v])] for v in filas}
-    guardar_m(a, "d1", {"songs_n": len(base), "totals": tot, "heard": {v: cifras_oido_d1(o) for v, o in oido.items()},
+    guardar_m(a, etapa, {"songs_n": len(base), "totals": tot, "heard": {v: cifras_oido_d1(o) for v, o in oido.items()},
                         "double": acuerdo, "double_songs": {v: [cifras_acuerdo_d1([p]) for p in ps] for v, ps in pares.items()},
                         "decision": dec, "passes": dec["passes"], "per_song": por})
 
@@ -8977,7 +9024,7 @@ def main():
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, j4, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). j4: "
@@ -8992,8 +9039,9 @@ def main():
                    "MuScriptor's lengths tell the long notes?; do the decay or the brightness of the g6s stem tell the palm-muted "
                    "notes?; b2, g1, g2: MuScriptor's bass with the tuning its own notes choose, the guitar on that tuning, and "
                    "a simple guitar of chords on the strong beats, from the caches; d1: Dettato's guitar on six development "
-                   "songs, alone and as a second opinion on MuScriptor's (runs what is missing: hours)")
-    s.add_argument("--plan", action="store_true", help="with --stage k1 or d1: only say what is missing and about how long it "
+                   "songs, alone and as a second opinion on MuScriptor's (runs what is missing: hours); r1: "
+                   "the same with Riley's guitar model on the guitar stem")
+    s.add_argument("--plan", action="store_true", help="with --stage k1, d1 or r1: only say what is missing and about how long it "
                    "would take; nothing is downloaded or separated")
     s.add_argument("--tables", action="store_true", help="with --stage 2c or i8: also the per-song tables of MuScriptor "
                    "and madmom as they are")

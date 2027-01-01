@@ -2062,6 +2062,38 @@ def prueba_d1_dettato():
             pass
 
 
+def prueba_r1_riley():
+    """R1: D1's pilot with Riley's guitar, one variant, end to end from made-up caches; another model's cache isn't read."""
+    ac, tot = {"R": {"auc": 0.8, "separates": True}}, {"now": {"score": 50.0, "ch_f": 0.5}, "R": {"score": 52.9, "ch_f": 0.5}}
+    d = b.decidir_d1(tot, ac)
+    assert d == {"alone": {"variant": "R", "passes": False}, "double": {"variant": "R", "passes": True}, "passes": True}, d
+    with banco_temporal(D1_CANCIONES=("Band - Tune",), D1_PUERTA={**b.D1_PUERTA, "min": 2, "songs": 1}) as datos:
+        banco_guitarra_m(datos)
+        mus = b.notas_muscriptor(None, datos / "guitar" / "muscriptor-small" / "Band - Tune" / "mix.json", "small")
+        texto = io.StringIO()
+        with contextlib.redirect_stdout(texto):
+            assert b.cmd_muscriptor_r1(argparse_m("r1", plan=True)) is None
+        assert "R1, 1 songs, Riley on CPU; 1 transcriptions missing" in texto.getvalue(), texto.getvalue()
+        f = b.cache_r1("R", "Band - Tune")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        d = {"version": b.RILEY_SHA256, "notes": [[t0, t1, p, 90, "guitar"] for t0, t1, p, _ in mus[::2]]}
+        f.write_text(json.dumps(d), encoding="utf-8")
+        texto, r = etapa_m(datos, "r1", "dev")
+        assert r["totals"]["R"]["score"] < r["totals"]["now"]["score"] and r["double"]["R"]["right_lost"] > 0.4, texto
+        assert not r["passes"] and "Riley closes" in texto and "Dettato" not in texto, texto
+        try:
+            etapa_m(datos, "r1", "validation")
+            raise AssertionError("the pilot was measured in validation")
+        except FileNotFoundError:
+            pass
+        f.write_text(json.dumps({**d, "version": "0" * 64}), encoding="utf-8")
+        try:
+            b.notas_riley(None, f)
+            raise AssertionError("it read the notes of another model")
+        except RuntimeError as ex:
+            assert "another model" in str(ex)
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""
