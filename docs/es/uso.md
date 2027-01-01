@@ -471,6 +471,9 @@ process.bat --regenerate "output\Artista - Título" --tuning E
 Vale `E`, `Eb`, `"Drop D"`, `D`, `"Drop C#"`, `C#`, `"Drop C"`, `C`, `"Drop B"` o `BEAD`; con `auto` vuelve la detectada, con
 la tablatura exacta que había.
 
+Si al analizar la canción hubo más de una afinación posible, Retocar enseña además un botón con la **segunda mejor**: púlsalo y
+luego **Aplicar**. En casi todas hubo solo una, y entonces sale la lista de siempre.
+
 - Las notas oídas son las mismas: solo cambian de cuerda y traste. Las que quedan por debajo de la cuerda más grave
   suben una octava, y el cambio dice cuántas son; si son muchas, seguramente la afinación detectada era la buena.
 - Se conservan tus correcciones del visor. También la guitarra, que se afina otra vez como el bajo.

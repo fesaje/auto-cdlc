@@ -6714,6 +6714,19 @@ def _reafinar_notas(conj, detectada, antes, nuevas, digitacion):
     return len(conj["alturas"])
 
 
+def segunda_afinacion(an, diag):
+    """The tuning that came second when the song's was detected (diagnostico.json's "candidatas": the lowest points win), as
+    an AFINACIONES name; None if only one was in the running, which is the usual thing, or if there is no record (Q8)."""
+    af = (diag or {}).get("afinacion") or {}
+    nombres = {a[0]: list(a[1]) for a in AFINACIONES}
+    detectada = [int(x) for x in (an or {}).get("cuerdas_auto") or (an or {}).get("cuerdas") or []]
+    otras = [x for x in af.get("candidatas") or [] if x.get("afinacion") in nombres and x.get("puntos") is not None]
+    if len(otras) < 2 or detectada not in [nombres[x["afinacion"]] for x in otras]:
+        return None                     # the candidates aren't those of the tuning the song has
+    otras = [x for x in otras if nombres[x["afinacion"]] != detectada]
+    return min(otras, key=lambda x: x["puntos"])["afinacion"] if otras else None
+
+
 def cambiar_afinacion(carpeta, nombre, an, quiere, diag):
     """Puts the tuning `quiere` (an AFINACIONES name, or "auto" for the one detected) in an (analisis.json's contents, not
     saved here). Returns the text of the change, or None if the song already has it."""

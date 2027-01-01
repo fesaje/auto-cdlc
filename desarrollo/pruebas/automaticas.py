@@ -3084,6 +3084,49 @@ def prueba_q3_ir_a_un_tiempo():
     assert donde and all(a == e for a, e in donde), donde
 
 
+def prueba_q8_segunda_afinacion():
+    """Q8: the tuning that came second is offered in Retouch, and chosen with one click it is the one that is set; with only one
+    in the running there is only the usual list."""
+    cand = lambda *x: {"afinacion": {"candidatas": [{"afinacion": n, "puntos": p} for n, p in x]}}
+    d_, dropd, eb = [26, 31, 36, 41], [26, 33, 38, 43], [27, 32, 37, 42]
+    dos = cand(("Drop D", 0.9), ("D estándar", 0.8), ("Eb estándar", 1.2))
+    for an, diag, sale in ((({"cuerdas": d_}), dos, "Drop D"), ({"cuerdas": dropd}, dos, "D estándar"),
+                           ({"cuerdas": dropd, "cuerdas_auto": d_}, dos, "Drop D"), ({"cuerdas": c.E_ESTANDAR}, dos, None),
+                           ({"cuerdas": d_}, cand(("D estándar", 0.8)), None), ({"cuerdas": d_}, {}, None), (None, None, None),
+                           ({"cuerdas": eb}, cand(("Eb estándar", 0.8), ("made up", 0.1)), None)):
+        assert c.segunda_afinacion(an, diag) == sale, (an, diag)
+    interfaz()
+    d = cancion_de_prueba()
+    f = d / "diagnostico.json"
+    diag = json.loads(f.read_text(encoding="utf-8"))
+
+    def candidatas(*x):
+        diag["afinacion"]["candidatas"] = cand(*x)["afinacion"]["candidatas"]
+        f.write_text(json.dumps(diag), encoding="utf-8")
+
+    async def pasos(app, pilot):
+        from textual.widgets import Select
+        await pilot.press("e"); await pilot.pause(0.3)
+        boton = app.screen.query("#segunda")
+        assert len(boton) == hay, hay
+        if hay:
+            assert "Drop D" in str(boton.first().label)
+            boton.first().press(); await pilot.pause(0.2)
+            assert app.screen.query_one("#afinacion", Select).value == "Drop D"
+            app.screen._aplicar()
+            for _ in range(400):
+                await pilot.pause(0.05)
+                if not app.retocando:
+                    break
+    for hay, x in ((0, [("E estándar", 0.5)]), (1, [("E estándar", 0.5), ("Eb estándar", 0.9), ("Drop D", 0.7)])):
+        candidatas(*x)
+        en_pantalla(pasos, d.parent)
+    an = json.loads((d / "analisis.json").read_text(encoding="utf-8"))
+    assert an["cuerdas"] == dropd and an["cuerdas_auto"] == c.E_ESTANDAR
+    hay = 0                                              # already in the second one: the list, with the way back
+    en_pantalla(pasos, d.parent)
+
+
 def prueba_q2_retocar_varias():
     """Q2: songs and a whole album ticked in Songs, the same changes for all: what isn't touched stays as each one has it,
     one that fails doesn't stop the rest and stays ticked, and the ones already like that aren't written again."""

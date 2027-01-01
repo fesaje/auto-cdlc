@@ -460,6 +460,9 @@ process.bat --regenerate "output\Artist - Title" --tuning E
 It takes `E`, `Eb`, `"Drop D"`, `D`, `"Drop C#"`, `C#`, `"Drop C"`, `C`, `"Drop B"` or `BEAD`; `auto` goes back to the one
 detected, with exactly the tab there was.
 
+If more than one tuning was in the running when the song was analysed, Retouch also has a button with the **second best**: press
+it and then **Apply**. Most songs had only one, and then there is only the list.
+
 - The notes heard are the same: only their strings and frets change. Those below the new lowest string go up an octave,
   and the change says how many; if there are many, the tuning detected was probably right.
 - Your corrections from the viewer are kept. So is the guitar, which is tuned again like the bass.

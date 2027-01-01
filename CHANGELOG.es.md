@@ -20,6 +20,8 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - **Retocar varias canciones a la vez** (hoja de ruta Q2). En Canciones, **Espacio** marca una canción y **d** su disco entero;
     con canciones marcadas, **e** aplica los mismos cambios a todas. Lo que no toques se queda como está en cada una, si una
     falla las demás siguen, y al final hay un resumen.
+  - **La segunda mejor afinación, a un clic** (hoja de ruta Q8): si hubo más de una posible, Retocar enseña un botón con la que
+    quedó segunda, para las canciones en las que la primera no es la buena.
   - Banco (solo desarrollo): `muscriptor --stage d1` mide otro transcriptor, Dettato 2.0.1, en la guitarra de seis canciones de
     desarrollo, con las puertas escritas antes de los datos. Solo, saca como mucho 53,3 frente a los 58,5 de MuScriptor, y su
     acuerdo no distingue bastante bien las notas buenas de las malas (AUC 0,68, con la puerta en 0,80). Cerrado. No cambia nada

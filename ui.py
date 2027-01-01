@@ -688,6 +688,11 @@ class Retocar(ModalScreen):
                          + [(c.afin_txt(a[0]), a[0]) for a in c.AFINACIONES]
                          + ([] if completo and afin else [(mantener, "")]),
                          value=afin if completo else "", id="afinacion", allow_blank=False, disabled=not completo)
+            # roadmap Q8: the one that came second in the detection, one click away
+            self.segunda = c.segunda_afinacion(f["info"].get("analisis"), f["info"].get("diag")) if completo else None
+            if self.segunda and self.segunda != afin:
+                yield Button(T(f"Usar {c.afin_txt(self.segunda)}, la segunda mejor al detectarla",
+                               f"Use {c.afin_txt(self.segunda)}, the second best when it was detected"), id="segunda")
             yield Label(T("Letra", "Lyrics") + f"  ({T('ahora', 'now')}: "
                         + (T("sí", "yes") if f["info"].get("letra") else "no") + ")" + aviso + "\n[dim]"
                         + T("tu .lrc: junto al audio, con su nombre, o en output\\<canción>",
@@ -706,6 +711,10 @@ class Retocar(ModalScreen):
             with Horizontal(id="botones"):
                 yield Button(T("Aplicar y crear .psarc", "Apply and build .psarc"), variant="primary", id="aplicar")
                 yield Button(T("Cancelar", "Cancel"), id="cancelar")
+
+    @on(Button.Pressed, "#segunda")
+    def _segunda_afinacion(self):
+        self.query_one("#afinacion", Select).value = self.segunda
 
     @on(Select.Changed, "#guitarra")
     def _guitarra_elegida(self, ev):

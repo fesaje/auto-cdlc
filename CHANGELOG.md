@@ -20,6 +20,8 @@ files: code, configuration, README and installers.
   - **Retouch several songs at once** (roadmap Q2). In Songs, **Space** ticks a song and **d** its whole album; with songs ticked,
     **e** applies the same changes to all of them. What you don't touch stays as each one has it, one that fails doesn't stop
     the rest, and there is a summary at the end.
+  - **The second best tuning, one click away** (roadmap Q8): when more than one was in the running, Retouch has a button with the
+    one that came second, for the songs where the first one is wrong.
   - Bench (development only): `muscriptor --stage d1` measures another transcriber, Dettato 2.0.1, on the guitar of six development
     songs, with the gates written before the data. On its own it scores 53.3 at best against MuScriptor's 58.5, and its agreement
     doesn't tell right notes from wrong ones well enough (AUC 0.68, with a gate of 0.80). Closed. Nothing changes in the program.
