@@ -484,7 +484,7 @@ It is an **accompaniment, not a transcription** of the song's guitar:
   whatever the song's rhythm: that is why it can sound like random chords off the beat. Fixing that is the next work
   on the guitar (roadmap G5).
 - In the game it shows as the Combo arrangement on the Rhythm path, and its tone is called **Accompaniment
-  (experimental)** (since 18-12-2026, in main; a song made before gets it with any `--regenerate`, `--regenerate all`
+  (experimental)** (since 1.0.1; a song made before gets it with any `--regenerate`, `--regenerate all`
   too).
 - It takes about a minute more per song (madmom runs once and is kept in `acordes.json`, so later retouches take
   seconds). The report has a GUITAR ACCOMPANIMENT line.

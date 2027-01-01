@@ -7,7 +7,7 @@ Up to 0.2.9.1 the project was called **cdlc-bajo** and its versions were numbere
 0.2.5, 0.2.5.1, 0.2.5.2, 0.2.7, 0.2.8.1, 0.2.9 and 0.2.9.1. Those before 0.2.9.1 only contain the text
 files: code, configuration, README and installers.
 
-- **Unreleased** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5, P1 to P3, B2 and G2, 23 to 28-12-2026; L1, 01-01-2027).
+- **1.0.4** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5, P1 to P3, B2 and G2, 23 to 28-12-2026; L1, 01-01-2027).
   - **Choose the tuning yourself** when the one detected is wrong: **e** (Retouch) > Tuning, or `--regenerate … --tuning E`
     (`Eb`, `"Drop D"`, `D`…). It takes seconds: the same notes go to other strings and frets, and those that don't fit go up
     an octave. `auto` gives back exactly the tab there was. Viewer corrections are kept.

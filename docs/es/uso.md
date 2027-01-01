@@ -497,7 +497,7 @@ Es un **acompañamiento, no una transcripción** de la guitarra de la canción:
   rasgueo es uno hacia abajo por tiempo sea cual sea el ritmo de la canción: por eso puede sonar a acordes al azar que no
   van con el ritmo. Arreglarlo es lo siguiente en la guitarra (roadmap G5).
 - En el juego sale como el arreglo Combo del camino Rítmica, y su tono se llama **Acompañamiento (experimental)**
-  (desde el 18-12-2026, en main; una canción hecha antes lo toma con cualquier `--regenerate`, también `--regenerate
+  (desde la 1.0.1; una canción hecha antes lo toma con cualquier `--regenerate`, también `--regenerate
   all`).
 - Tarda alrededor de un minuto más por canción (madmom corre una vez y se guarda en `acordes.json`, así que los retoques
   siguientes tardan segundos). El informe tiene una línea GUITARRA DE ACOMPAÑAMIENTO.
