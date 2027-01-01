@@ -2094,6 +2094,40 @@ def prueba_r1_riley():
             assert "another model" in str(ex)
 
 
+def prueba_s1_guitarra_segura():
+    """S1: which notes stay and the gaps, by hand, and the stage end to end: R1's songs are left out and validation asks development."""
+    g, ri = "clean_electric_guitar", [(1.04, 1.5, 45, "guitar"), (2.06, 2.5, 50, "guitar"), (3.0, 3.5, 28, "guitar")]
+    mus = [(1.0, 1.5, 45, g), (1.0, 1.5, 57, g), (2.0, 2.5, 50, g), (3.0, 3.5, 28, "electric_bass")]
+    assert b.notas_s1(mus, ri) == mus[:1] and b.notas_s1(mus, []) == []
+    of = [[(1.0, 45), (3.0, 45), (3.1, 50)], [(1.0, 45), (9.0, 45)]]
+    assert b.huecos_s1(of, mus[:1]) == (2, 4) and b.huecos_s1(of, []) == (4, 4)
+    with banco_temporal() as datos:
+        banco_guitarra_m(datos)
+
+        def riley(parte):
+            for r in sorted((datos / "guitar" / "muscriptor-small").glob("*/mix.json")):
+                f = b.cache_r1("R", r.parent.name)
+                f.parent.mkdir(parents=True, exist_ok=True)
+                notas = [[t0, t1, p, 90, "guitar"] for t0, t1, p, _ in b.notas_muscriptor(None, r, "small")[::parte]]
+                f.write_text(json.dumps({"version": b.RILEY_SHA256, "notes": notas}), encoding="utf-8")
+        riley(1)
+        texto, d = etapa_m(datos, "s1", "dev")
+        assert d["new"] == d["now"] and d["official_lost"] == 0 and d["passes"] is True, texto
+        texto, v = etapa_m(datos, "s1", "validation")
+        assert v["passes"] is False and v["confirmed"] is False and "Hidden" not in texto + json.dumps(v), texto
+        riley(2)
+        texto, d = etapa_m(datos, "s1", "dev")
+        assert d["new"]["m0"]["written"] < d["now"]["m0"]["written"] and d["official_lost"] > 0, texto
+        assert d["passes"] is (d["new"]["ch_f"] - d["now"]["ch_f"] >= -0.02 and d["new"]["jumps_min"] <= d["now"]["jumps_min"]), texto
+        (datos / "results" / "s1.json").write_text(json.dumps({"s1": {**d, "passes": False}}), encoding="utf-8")
+        (datos / "results" / "s1-validation.json").unlink()
+        try:
+            etapa_m(datos, "s1", "validation")
+            raise AssertionError("validation was measured though development doesn't pass")
+        except FileNotFoundError:
+            pass
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""

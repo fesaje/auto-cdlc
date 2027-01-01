@@ -4241,11 +4241,12 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "l4":
         a.label = a.label or "l4"
         return cmd_muscriptor_l4(a)
-    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1"):
+    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1", "s1"):
         a.label = a.label or a.stage
         return {"m0": cmd_muscriptor_m0, "m2": cmd_muscriptor_m2, "m5": cmd_muscriptor_m5, "n1": cmd_muscriptor_n1,
                 "n3": cmd_muscriptor_n3, "n5": cmd_muscriptor_n5, "b2": cmd_muscriptor_b2, "g1": cmd_muscriptor_g1,
-                "g2": cmd_muscriptor_g2, "d1": cmd_muscriptor_d1, "r1": cmd_muscriptor_r1}[a.stage](a)
+                "g2": cmd_muscriptor_g2, "d1": cmd_muscriptor_d1, "r1": cmd_muscriptor_r1,
+                "s1": cmd_muscriptor_s1}[a.stage](a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
         return cmd_muscriptor_j5b(a)
@@ -7283,6 +7284,20 @@ RILEY_SHA256 = "65483e7c0e340a90415b15b520687587698c8c728f5fa470a205f13ee45c6513
 R1_VARIANTES = {"R": "g6s"}
 
 
+# ---- S1, a sure guitar: only MuScriptor's guitar notes that Riley hears too (1-1-2027; written before any data of these songs). The
+# idea comes from R1's six songs (right 49.8 -> 74.1 % of the notes as heard, losing 52.6 % of the right ones), so they are left out:
+# development is the other 14. Exactly:
+#   agreed  Riley (R1's model, on the kept g6s stem) has the same pitch within TOL_NOTA: D1's agreement. The other guitar notes are
+#           left out before writing, and the program writes what is left as always, as in G2.
+#   Passes, development: G2's gate for a simpler guitar, as it was: G2_PUERTA's precision or more (right of the notes written), ch_f
+#   (gate songs of today's guitar) down ch_f_baja at most, and anchor jumps per minute not higher. Validation, only if development
+#   passes: precision up precision_val or more and the same limit for ch_f. Nothing is turned on.
+#   As data, they decide nothing: official notes no longer played, the guitar score, and the official notes left in a gap (no guitar
+#   note of ours within S1_HUECO_S seconds), before and after.
+# No other way of joining the two ears, no other tolerance and no other gate is tried. If it doesn't pass, Riley is closed here too.
+S1_HUECO_S = 2.0
+
+
 def repartir_p1(canciones):
     """{key: 'decide' or 'confirm'} from {key: the official bass's four offsets} (see P1_SEMILLA)."""
     import random
@@ -8447,6 +8462,78 @@ def piloto_oido(a, etapa, nombre, variantes, notas_de, cache_de, ritmo, que):
                         "decision": dec, "passes": dec["passes"], "per_song": por})
 
 
+def notas_s1(notas, riley):
+    """MuScriptor's guitar notes that Riley hears too (see S1_HUECO_S)."""
+    oye = buscador_notas([(n[0], n[2]) for n in riley])
+    return [n for n in notas if es_guitarra_musc(n) and oye(n[0], int(n[2]))]
+
+
+def huecos_s1(oficiales, notas):
+    """(official notes with none of these notes within S1_HUECO_S seconds, official notes)."""
+    import bisect
+    unicas, ts = {(round(n[0], 2), n[1]) for ns in oficiales for n in ns}, sorted(n[0] for n in notas)
+    lejos = lambda t: bisect.bisect_left(ts, t - S1_HUECO_S) == bisect.bisect_right(ts, t + S1_HUECO_S)
+    return sum(lejos(t) for t, _ in unicas), len(unicas)
+
+
+def cmd_muscriptor_s1(a):
+    """S1: only the guitar notes MuScriptor and Riley agree on, against the guitar as it is (see S1_HUECO_S)."""
+    exigir_desarrollo(a, "s1")
+    c = auto_cdlc()
+    base, faltan = canciones_m(a)
+    base = [x for x in base if x["song"] not in D1_CANCIONES]                  # where the idea comes from
+    pendientes = [x for x in base if not cache_r1("R", x["name"]).exists()]
+    minutos = sum(x["beats"][-1] for x in pendientes) / 60
+    print(f"S1, {len(base)} songs; Riley is missing on {len(pendientes)}, {minutos:.0f} minutes of music, about {minutos * 0.65:.0f} "
+          "minutes on CPU", flush=True)
+    if a.plan:
+        return
+    fallos, ver = 0, CONJUNTO == "dev" or VER_VALIDACION
+    for k, x in enumerate(pendientes):
+        t0, nombre = time.time(), x["song"] if ver else f"song {k + 1}"
+        try:
+            notas_riley(stem_guitarra(c, dir_audio() / f"{x['name']}.ogg", DATOS / "stems", R1_VARIANTES["R"]), cache_r1("R", x["name"]))
+            print(f"  {time.strftime('%H:%M')} {nombre}: {time.time() - t0:.0f} s", flush=True)
+        except Exception as ex:
+            fallos += 1
+            print(f"  {time.strftime('%H:%M')} {nombre}: FAILED: {type(ex).__name__}" + (f": {ex}" if ver else ""), flush=True)
+    if fallos:
+        raise SystemExit(f"{fallos} transcriptions failed: nothing is decided. The same command goes on where it stopped.")
+    quedan = {x["song"]: notas_s1(x["notes"], notas_riley(None, cache_r1("R", x["name"]))) for x in base}
+    filas = medir_par_m(c, base, lambda x: (quedan[x["song"]], None))
+    t, puerta = cifras_g(filas)
+    inter = intervalos_g(filas, puerta)
+    print("\n" + "-" * 100 + f"\nS1, written before the data ({len(base)} songs, {faltan} left out): only the notes Riley hears too")
+    tabla_g(t, inter)
+    oficiales = [[notas_escritas(g, 0.0) for g in guitarras_oficiales(x["ref"]).values()] for x in base]
+    huecos = {v: np.sum([huecos_s1(of, ns) for of, ns in zip(oficiales, gs)], axis=0).tolist() for v, gs in
+              {"now": [[n for n in x["notes"] if es_guitarra_musc(n)] for x in base], "new": [quedan[x["song"]] for x in base]}.items()}
+    print("  Official notes in a gap: " + " -> ".join(f"{h[0] / max(h[1], 1):.1%}" for h in huecos.values()))
+    if ver:
+        print(f"    {'song':40} right of the written, now and new; notes written; guitar score")
+        for x, y in zip(filas["now"], filas["new"]):
+            pr = [f["m0"]["written_right"] / max(f["m0"]["written"], 1) for f in (x, y)]
+            print(f"    {x['song'][:40]:40} {pr[0]:6.1%} {pr[1]:6.1%}   {x['m0']['written']} -> {y['m0']['written']}   "
+                  f"{x['row']['score']} -> {y['row']['score']}")
+    now, new, p = t["now"], t["new"], G2_PUERTA
+    acordes = new["ch_f"] - now["ch_f"] >= -p["ch_f_baja"] - 1e-9
+    if CONJUNTO == "dev":
+        pasa = new["precision"] >= p["precision"] - 1e-9 and acordes and new["jumps_min"] <= now["jumps_min"] + 1e-9
+        texto = f"right {p['precision']:.0%} or more, ch_f down {p['ch_f_baja']} at most, jumps per minute not higher"
+    else:
+        pasa = new["precision"] - now["precision"] >= p["precision_val"] - 1e-9 and acordes
+        texto = f"right up {p['precision_val']:.0%} or more, ch_f down {p['ch_f_baja']} at most"
+    deja = now["m0"]["found"] - new["m0"]["found"]
+    print(f"  Official notes no longer played: {deja} of the {now['m0']['found']} we have today ({now['m0']['official']} official)")
+    print(f"  Gate: {texto} -> " + ("PASSES" if pasa else "DOES NOT PASS"))
+    out = {"songs_n": len(base), "skipped": faltan, **t, "intervals": inter, "official_lost": deja, "gaps": huecos, "passes": pasa}
+    if CONJUNTO == "dev":
+        out["per_song"] = [{"song": x["song"], "now": x["m0"], "new": y["m0"], "score": [x["row"]["score"], y["row"]["score"]],
+                            "jumps": [x["play"]["jumps"], y["play"]["jumps"]]} for x, y in zip(filas["now"], filas["new"])]
+    confirmar_m(a, "s1", pasa, out)
+    guardar_m(a, "s1", out)
+
+
 def cmd_chords(a):
     """The chord baseline before G1 (no new transcription code): madmom's chord recognizer on the mix and on Demucs'
     'other' stem of each bench song, placed on the beat grid of a bench run (its bass XML: the beats auto-cdlc found),
@@ -9026,7 +9113,7 @@ def main():
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, j4, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1", "s1"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). j4: "
@@ -9042,8 +9129,9 @@ def main():
                    "notes?; b2, g1, g2: MuScriptor's bass with the tuning its own notes choose, the guitar on that tuning, and "
                    "a simple guitar of chords on the strong beats, from the caches; d1: Dettato's guitar on six development "
                    "songs, alone and as a second opinion on MuScriptor's (runs what is missing: hours); r1: "
-                   "the same with Riley's guitar model on the guitar stem")
-    s.add_argument("--plan", action="store_true", help="with --stage k1, d1 or r1: only say what is missing and about how long it "
+                   "the same with Riley's guitar model on the guitar stem; s1: only the guitar notes that MuScriptor and Riley agree on, on "
+                   "the other development songs")
+    s.add_argument("--plan", action="store_true", help="with --stage k1, d1, r1 or s1: only say what is missing and about how long it "
                    "would take; nothing is downloaded or separated")
     s.add_argument("--tables", action="store_true", help="with --stage 2c or i8: also the per-song tables of MuScriptor "
                    "and madmom as they are")
