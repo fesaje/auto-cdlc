@@ -2234,6 +2234,48 @@ def prueba_q15_filobass():
                 assert "another model" in str(ex)
 
 
+def prueba_q16_guitab():
+    """Q16: the strings chosen by hand, then the stage end to end from made-up probabilities: an official chart played elsewhere on the neck, and
+    Guitab hears it there (it passes) or nowhere (everything stays as the program puts it). The pitches never change."""
+    import numpy as np
+    ab = list(c.GUITARRA_ABIERTAS)
+    v = np.full((6, 20), np.log(1e-6))
+    assert b.elegir_cuerdas([-1, 0, 2, 2, -1, -1], ab, v) == [-1, 0, 2, 2, -1, -1]                       # a tie: the program's
+    v[0][5], v[1][7], v[2][7] = -0.1, -0.2, -0.3
+    assert b.elegir_cuerdas([-1, 0, 2, 2, -1, -1], ab, v) == [5, 7, 7, -1, -1, -1]
+    assert b.elegir_cuerdas([-1, -1, -1, 5, -1, -1], ab, v)[3] == 5                                      # no string is heard for 60
+
+    def arriba(raiz):                                        # every single note one string down, 5 frets up when it fits
+        for n in raiz.iter("note"):
+            s, f = int(n.get("string")), int(n.get("fret"))
+            if s > 0 and f + ab[s] - ab[s - 1] <= 19:
+                n.set("string", str(s - 1)); n.set("fret", str(f + ab[s] - ab[s - 1]))
+    for oye in (True, False):
+        with banco_temporal() as datos:
+            solas = lambda beats: [n for k, x in enumerate(beats[:-2]) for n in ([(x, 0.1, p) for p in (40, 47, 52, 56, 59, 64)] if k % 16 < 2 else
+                                                                                 [(x, 0.1, 57 + k % 3)])]
+            banco_guitarra_m(datos, oficial=arriba, notas_de=solas)
+            fps, tab = 86.0, np.full((86 * 400, 6, 21), 1e-6, np.float16)
+            if oye:
+                for t, _, s, f, *_ in b.notas_escritas(datos / "extracted" / "Band - Tune" / "combo_RS2.xml", 0.0):
+                    tab[int(t * fps) - 1:int(t * fps) + 8, s, f + 1] = 0.9
+            d = datos / "guitar" / "guitab-e25"
+            d.mkdir(parents=True)
+            np.savez_compressed(d / "Band - Tune.npz", tab=tab, fps=fps, version=b.GUITAB_SHA256)
+            original = c.eventos_guitarra_muscriptor
+            texto, r = etapa_m(datos, "q16", "dev")
+            assert c.eventos_guitarra_muscriptor is original
+            antes, ahora = r["totals"]["now"], r["totals"]["guitab"]
+            assert antes["m0"]["position"] < 0.72 and ahora["ch_f"] == antes["ch_f"] and ahora["m0"]["found"] == antes["m0"]["found"], texto
+            assert r["passes"] is oye and (ahora["m0"]["position"] > 0.95 if oye else ahora["m0"] == antes["m0"]), texto
+            np.savez_compressed(d / "Band - Tune.npz", tab=tab[:5], fps=fps, version="0" * 64)
+            try:
+                etapa_m(datos, "q16", "dev")
+                raise AssertionError("it read another model's probabilities")
+            except RuntimeError as ex:
+                assert "another model" in str(ex)
+
+
 def banco_grupos(datos, canciones):
     """A bench made in datos with P1's groups: canciones = [(group, new?, song, its pick index, official pick?)]; every song is the fixture."""
     an = json.loads((FIXTURE / "analisis.json").read_text(encoding="utf-8"))

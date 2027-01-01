@@ -4241,12 +4241,12 @@ def cmd_muscriptor(a):
     if getattr(a, "stage", None) == "l4":
         a.label = a.label or "l4"
         return cmd_muscriptor_l4(a)
-    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1", "s1", "q1", "q15"):
+    if getattr(a, "stage", None) in ("m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1", "s1", "q1", "q15", "q16"):
         a.label = a.label or a.stage
         return {"m0": cmd_muscriptor_m0, "m2": cmd_muscriptor_m2, "m5": cmd_muscriptor_m5, "n1": cmd_muscriptor_n1,
                 "n3": cmd_muscriptor_n3, "n5": cmd_muscriptor_n5, "b2": cmd_muscriptor_b2, "g1": cmd_muscriptor_g1,
                 "g2": cmd_muscriptor_g2, "d1": cmd_muscriptor_d1, "r1": cmd_muscriptor_r1,
-                "s1": cmd_muscriptor_s1, "q1": cmd_muscriptor_q1, "q15": cmd_muscriptor_q15}[a.stage](a)
+                "s1": cmd_muscriptor_s1, "q1": cmd_muscriptor_q1, "q15": cmd_muscriptor_q15, "q16": cmd_muscriptor_q16}[a.stage](a)
     if getattr(a, "stage", None) == "j5b":
         a.label = a.label or "j5b"
         return cmd_muscriptor_j5b(a)
@@ -8803,6 +8803,147 @@ def cmd_muscriptor_q1(a):
     guardar_m(a, "q1", out)
 
 
+# ---- Q16, Guitab for the string and the fret (1-1-2027, committee of that day; written before any data of it). Guitab (D. Morotti; code MIT, weights
+# CC BY-NC-SA, the published default E25) gives, 86 times a second, how likely each fret of each string is. Nothing it hears is added: it only says
+# where to play the notes the program already writes from MuScriptor.
+#   songs      development songs in standard E: our guitar's tuning (the bass's) and every official guitar's without offsets or capo.
+#   audio      the kept g6s guitar stem.
+#   value      of a pitch on a string, at a time: the log of (the probability of its fret, averaged over the Q16_TRAMAS frames from MuScriptor's onset,
+#              plus 1e-6). A fret over 19 has none: 1e-6.
+#   notes      each single note goes to the string with the highest value. Each run of the same chord, which the program writes with one shape,
+#              keeps its pitches and takes the strings, one each, with the highest sum over its strums. On a tie, the program's.
+#   gate       M0's position (official notes we have that are on the same string and fret, pooled) Q16_PUERTA or more, and ch_f (gate songs) not
+#              lower. One variant. As data: the same for the program's own fingering, and the 95 % interval over the songs.
+#   Whether a hand can play it isn't judged here. If it passes it is only proposed.
+Q16_PUERTA = 0.72
+Q16_TRAMAS = 5
+GUITAB_SHA256 = "9b25c6361062e6b40e4d5bb0122141b73e5e1fa82bfd850fb18575e4f3089076"
+
+
+def trastes_guitab(audio, cache):
+    """(Guitab's probabilities [frame, string, 21], frames a second) of an audio file, run once in its own environment (the folder AUTO_CDLC_GUITAB,
+    by default 'guitab' next to auto-cdlc's: .venv, src and modelos/guitab_e25.safetensors) and kept in cache."""
+    if not cache.exists():
+        import subprocess
+        carpeta = Path(os.environ.get("AUTO_CDLC_GUITAB") or RAIZ.parent / "guitab")
+        python = next((p for p in (carpeta / ".venv" / "Scripts" / "python.exe", carpeta / ".venv" / "bin" / "python") if p.exists()), None)
+        modelo = carpeta / "modelos" / "guitab_e25.safetensors"
+        if python is None or not modelo.exists():
+            raise RuntimeError(f"Guitab isn't in {carpeta} (.venv and modelos/guitab_e25.safetensors)")
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run([str(python), str(AQUI / "trastes_guitab.py"), str(audio), str(modelo), str(cache), str(carpeta / "src")],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode != 0 or not cache.exists():
+            raise RuntimeError("Guitab failed: " + " | ".join(((r.stderr or "") + (r.stdout or "")).strip().splitlines()[-4:])[-700:])
+    with np.load(cache) as d:
+        if str(d["version"]) != GUITAB_SHA256:
+            raise RuntimeError(f"{cache} is from another model ({str(d['version'])[:12]}), not guitab_e25")
+        return d["tab"].astype(np.float32), float(d["fps"])
+
+
+def elegir_cuerdas(trastes, abiertas, valores):
+    """The six frets (-1 = not played) for the same pitches as trastes, one string each, with the highest sum of valores [string, fret]; the same
+    ones on a tie."""
+    import itertools
+    tonos = [(s, abiertas[s] + f) for s, f in enumerate(trastes) if f >= 0]
+    suma = lambda pares: sum(valores[s][f] if f < len(valores[s]) else np.log(1e-6) for s, f in pares)
+    mejor, puntos = [(s, trastes[s]) for s, _ in tonos], None
+    puntos = suma(mejor)
+    for cuerdas in itertools.permutations(range(6), len(tonos)):
+        pares = [(s, p - abiertas[s]) for s, (_, p) in zip(cuerdas, tonos)]
+        if all(0 <= f <= 24 for _, f in pares) and suma(pares) > puntos + 1e-9:
+            mejor, puntos = pares, suma(pares)
+    out = [-1] * 6
+    for s, f in mejor:
+        out[s] = int(f)
+    return out
+
+
+def recolocar_q16(eventos, abiertas, valores_en):
+    """eventos_guitarra_muscriptor's answer with the same notes where Guitab puts them. valores_en(t): [string, fret] at that time."""
+    plantillas, acordes, notas, formas, anclas, cuenta = eventos
+    notas2 = []
+    for t, s, f in notas:
+        uno = elegir_cuerdas([f if k == s else -1 for k in range(6)], abiertas, valores_en(t))
+        s2 = next(k for k in range(6) if uno[k] >= 0)
+        notas2.append((t, s2, uno[s2]))
+    tandas = []                                                   # runs of one chord, in the order of formas
+    for t, cid, primera in acordes:
+        if primera or not tandas:
+            tandas.append([cid, []])
+        tandas[-1][1].append(t)
+    if len(tandas) != len(formas):
+        raise RuntimeError("the chord runs and the hand shapes don't match")
+    plantillas2, acordes2, formas2, ids = [], [], [], {}
+    for (cid, ts), (_, t0, t1) in zip(tandas, formas):
+        nombre, mostrar, trastes, dedos = plantillas[cid]
+        nuevos = elegir_cuerdas(trastes, abiertas, np.sum([valores_en(t) for t in ts], axis=0))
+        k = ids.setdefault((nombre, tuple(nuevos)), len(plantillas2))
+        if k == len(plantillas2):
+            plantillas2.append((nombre, mostrar, nuevos, dedos if nuevos == list(trastes) else [-1] * 6))
+        acordes2 += [(t, k, i == 0) for i, t in enumerate(ts)]
+        formas2.append((k, t0, t1))
+    return plantillas2, acordes2, notas2, formas2, anclas, cuenta
+
+
+def cmd_muscriptor_q16(a):
+    """Q16: Guitab's string and fret for the notes of MuScriptor's guitar (see Q16_PUERTA)."""
+    if CONJUNTO != "dev":
+        raise SystemExit("Q16 is a pilot on development songs: it isn't measured in validation.")
+    c = auto_cdlc()
+    todas, _ = canciones_m(a)
+    abiertas = list(c.GUITARRA_ABIERTAS)
+
+    def en_mi(x):
+        if any(c.base_xml_guitarra(x["xml"])[4]):
+            return False
+        raices = [ET.parse(g).getroot() for g in guitarras_oficiales(x["ref"]).values()]
+        return all(not any(int(r.find("tuning").get(f"string{i}", 0)) for i in range(6)) and float(r.findtext("capo") or 0) <= 0 for r in raices)
+    stem = lambda x: DATOS / "stems" / f"{x['name']}_guitar-g6s.flac"
+    cache = lambda x: DATOS / "guitar" / "guitab-e25" / f"{x['name']}.npz"
+    en_e = [x for x in todas if en_mi(x)]
+    base = [x for x in en_e if stem(x).exists() or cache(x).exists()]
+    faltan = [x for x in base if not cache(x).exists()]
+    print(f"Q16, {len(base)} development songs in standard E of {len(todas)} with guitar ({len(en_e) - len(base)} without the stem); {len(faltan)} to "
+          f"hear with Guitab on CPU, {sum(x['beats'][-1] for x in faltan) / 60:.0f} minutes of music", flush=True)
+    if not base:
+        raise SystemExit("No song to measure.")
+    if a.plan:
+        return
+    for x in faltan:
+        t0 = time.time()
+        trastes_guitab(stem(x), cache(x))                         # a failure stops here; the same command goes on where it was
+        print(f"  {time.strftime('%H:%M')} {x['song']}: {time.time() - t0:.0f} s", flush=True)
+    filas, original = {"now": [], "guitab": []}, c.eventos_guitarra_muscriptor
+    for x in base:
+        tab, fps = trastes_guitab(None, cache(x))
+
+        def valores_en(t):
+            i = min(max(int(round((t - x["pad"]) * fps)), 0), len(tab) - 1)
+            return np.log(tab[i:i + Q16_TRAMAS, :, 1:].mean(axis=0) + 1e-6)
+        filas["now"] += medir_modos_m(c, [x], {"program": None})["program"]
+        try:
+            c.eventos_guitarra_muscriptor = lambda *z, **k: recolocar_q16(original(*z, **k), abiertas, valores_en)
+            filas["guitab"] += medir_modos_m(c, [x], {"program": None})["program"]
+        finally:
+            c.eventos_guitarra_muscriptor = original
+    puerta = puerta_de(filas["now"])
+    tot = {v: resumen_modo_m(fs, puerta) for v, fs in filas.items()}
+    inter = {v: intervalo_canciones([[f["m0"]["same_place"], f["m0"]["found"]] for f in fs],
+                                    lambda v: v[:, 0].sum() / v[:, 1].sum() if v[:, 1].sum() else np.nan) for v, fs in filas.items()}
+    print("\n" + "-" * 100 + f"\nQ16, written before the data ({len(base)} songs, {len(puerta)} gate songs): MuScriptor's guitar on the strings Guitab says")
+    for f, g in zip(filas["now"], filas["guitab"]):
+        p, q = cifras_m0([f["m0"]])["position"], cifras_m0([g["m0"]])["position"]
+        print(f"    {f['song'][:44]:44} in place {'-' if p is None else format(p, '.1%')} -> {'-' if q is None else format(q, '.1%')} of {f['m0']['found']}")
+    for v, t in tot.items():
+        print(f"  {v:7} in place {t['m0']['position']:.1%} {inter[v]} of {t['m0']['found']}; score {t['score']:.2f}, ch_f {t['ch_f']}")
+    ch0, ch1 = tot["now"]["ch_f"], tot["guitab"]["ch_f"]
+    pasa = bool(tot["guitab"]["m0"]["position"] >= Q16_PUERTA - 1e-9 and (ch0 is None or ch1 is not None and ch1 >= ch0 - 1e-9))
+    print(f"  Gate: {Q16_PUERTA:.0%} or more in place and ch_f not lower -> " + ("PASSES" if pasa else "DOES NOT PASS"))
+    guardar_m(a, "q16", {"songs_n": len(base), "totals": tot, "intervals": inter, "passes": pasa,
+                         "per_song": {v: [{"song": f["song"], "m0": f["m0"]} for f in fs] for v, fs in filas.items()}})
+
+
 def cmd_muscriptor_q15(a):
     """Q15: does FiloBass, on the kept bass stem, tell our right bass notes from our wrong ones? (See FILOBASS_SHA256.)"""
     if CONJUNTO != "dev":
@@ -9987,7 +10128,7 @@ def main():
                    "and the MuScriptor + madmom hybrids, from the caches of 'muscriptor' and 'chords' only")
     s.add_argument("--run", default="0.9.3-b2", help="with --hybrid or --stage 2c, i8, j4, f1 or j5b: the bench run whose grid 'chords' "
                    "used (default: 0.9.3-b2)")
-    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1", "s1", "q1", "q15"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
+    s.add_argument("--stage", choices=["2b", "2c", "i8", "j4", "f1", "j5b", "j6b", "k1", "l4", "m0", "m2", "m5", "n1", "n3", "n5", "b2", "g1", "g2", "d1", "r1", "s1", "q1", "q15", "q16"], help="with --hybrid: 2b (default) or 2c, G4 stage 2c: "
                    "diagnostics I1 and I2 and, for what separates, I3 and H-c with the gate PUERTA_G4_2C (I7), caches "
                    "only; --stage 2c alone implies --hybrid. i8: MuScriptor's guitar as auto-cdlc writes it (--guitar "
                    "muscriptor) against MuScriptor as it is, from the caches (label g4-i8). j4: "
@@ -10005,9 +10146,10 @@ def main():
                    "songs, alone and as a second opinion on MuScriptor's (runs what is missing: hours); r1: "
                    "the same with Riley's guitar model on the guitar stem; s1: only the guitar notes that MuScriptor and Riley agree on, on "
                    "the other development songs; q1: MuScriptor's bass with our notes where it goes quiet, caches only; q15: "
-                   "FiloBass on the bass stem of six development songs, as a second opinion on our bass (runs what is missing: minutes)")
+                   "FiloBass on the bass stem of six development songs, as a second opinion on our bass (runs what is missing: minutes); "
+                   "q16: Guitab's string and fret for the notes of MuScriptor's guitar, development songs in standard E")
     s.add_argument("--output", help="with --stage q1: if the bench can't judge, count the silences in this output folder (read only)")
-    s.add_argument("--plan", action="store_true", help="with --stage k1, d1, r1, s1 or q15: only say what is missing and about how long it "
+    s.add_argument("--plan", action="store_true", help="with --stage k1, d1, r1, s1, q15 or q16: only say what is missing and about how long it "
                    "would take; nothing is downloaded or separated")
     s.add_argument("--tables", action="store_true", help="with --stage 2c or i8: also the per-song tables of MuScriptor "
                    "and madmom as they are")
