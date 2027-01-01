@@ -12,6 +12,8 @@ files: code, configuration, README and installers.
     MuScriptor guitar, which took its bass in 1.0.3 and 1.0.4. It scores better on average on the bench, but it can leave long
     stretches without a single note. To have it as before, `bass_notes = with_guitar` (`config.txt` or Settings). Songs already
     made don't change.
+  - **Viewer: go to a time** (roadmap Q3). **t**, then the time as the game shows it (`2:14`), and the cursor goes to the
+    nearest bar. The silence at the start is counted. The top line shows the time of the cursor's bar.
   - Bench (development only): `muscriptor --stage d1` measures another transcriber, Dettato 2.0.1, on the guitar of six development
     songs, with the gates written before the data. On its own it scores 53.3 at best against MuScriptor's 58.5, and its agreement
     doesn't tell right notes from wrong ones well enough (AUC 0.68, with a gate of 0.80). Closed. Nothing changes in the program.

@@ -380,8 +380,10 @@ revisar (los del mapa de colores). El cursor va de nota en nota.
   derecha) o solo la canción. Usa el reproductor del sistema (en Linux hace falta `paplay`, `pw-play`,
   `aplay` o `ffplay`).
 - **Moverse**: flechas **← →** nota a nota (un compás sin notas también es una parada), **↑ ↓** una fila
-  arriba o abajo, **n** y **p** el siguiente o anterior compás para revisar, **Inicio** y **Fin**. **w**
-  estrecha o ensancha el dibujo.
+  arriba o abajo, **n** y **p** el siguiente o anterior compás para revisar, **Inicio** y **Fin**. **t** va
+  a un tiempo: escríbelo como sale en el juego (`2:14`) y el cursor va al compás más cercano; el silencio del
+  principio ya está contado, y la línea de arriba dice el tiempo del compás del cursor. **w** estrecha o ensancha
+  el dibujo.
 - **Corregir**: **+** y **-** suben o bajan la nota una octava (en la cuerda donde está la mano);
   **Mayús + ↑ ↓** (o **k** y **j**) la pasan a la cuerda de arriba o de abajo con el mismo sonido; **x** (o
   Supr) la quita (sale como un punto gris; **x** otra vez la recupera); **d** la convierte en nota muerta (una

@@ -28,7 +28,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
-from textual.widgets import Button, Footer, Label, OptionList, Static, Switch
+from textual.widgets import Button, Footer, Input, Label, OptionList, Static, Switch
 
 import auto_cdlc as c
 
@@ -43,6 +43,10 @@ NOMBRE_AUDIO = {"mezcla": ("canción + bajo de la tablatura", "song + the tab's 
                 "ab": ("A/B: canción a la izquierda, tablatura a la derecha", "A/B: song left, tab right"),
                 "cancion": ("solo la canción", "song only")}
 LATENCIA = 0.08            # seconds between starting the player and hearing the sound (rough)
+
+
+def min_seg(t):
+    return f"{int(t) // 60}:{int(t) % 60:02d}"
 
 
 def etiqueta_seccion(nombre):
@@ -599,6 +603,41 @@ class ElegirSeccion(ModalScreen):
         self.dismiss(None)
 
 
+class IrATiempo(ModalScreen):
+    """Asks for a time of the song as the game shows it (2:14) and gives it in seconds (roadmap Q3)."""
+    BINDINGS = [Binding("escape", "cancelar", T("Cancelar", "Cancel"))]
+
+    def __init__(self, duracion):
+        super().__init__()
+        self.duracion = duracion
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="dialogo"):
+            yield Label(T("[b]Ir a un tiempo[/b]  (minutos:segundos, como en el juego)",
+                          "[b]Go to a time[/b]  (minutes:seconds, as in the game)"))
+            yield Input(placeholder="2:14", id="tiempo")
+            yield Label(T(f"La canción dura {min_seg(self.duracion)}. Intro: ir al compás más cercano · Esc: volver",
+                          f"The song lasts {min_seg(self.duracion)}. Enter: go to the nearest bar · Esc: back"))
+
+    def on_mount(self):
+        self.query_one("#tiempo", Input).focus()
+
+    @on(Input.Submitted, "#tiempo")
+    def _ir(self, ev):
+        t = c.leer_tiempo(ev.value)
+        if t is None:
+            self.notify(T("Escribe el tiempo así: 2:14", "Type the time like this: 2:14"), severity="warning")
+            return
+        if t > self.duracion:
+            self.notify(T(f"La canción dura {min_seg(self.duracion)}", f"The song lasts {min_seg(self.duracion)}"),
+                        severity="warning")
+            return
+        self.dismiss(t)
+
+    def action_cancelar(self):
+        self.dismiss(None)
+
+
 class Aplicar(ModalScreen):
     """Confirms writing the corrections into the song's files, and asks whether to send them."""
     BINDINGS = [Binding("escape", "cancelar", T("Cancelar", "Cancel"))]
@@ -644,8 +683,9 @@ class Visor(Screen):
     Visor #v-tab { height: 1fr; padding: 0 1; }
     Visor #v-estado { height: auto; padding: 0 1; border-top: solid $primary; }
     Visor .v-fila { height: auto; }
-    ElegirSeccion, Aplicar { align: center middle; }
+    ElegirSeccion, Aplicar, IrATiempo { align: center middle; }
     ElegirSeccion #dialogo { width: 60; }
+    IrATiempo #dialogo { width: 76; }
     #secciones { height: auto; max-height: 14; margin-top: 1; }
     Aplicar #dialogo { width: 80; }
     """
@@ -660,6 +700,7 @@ class Visor(Screen):
         Binding("end", "extremo(1)", show=False, priority=True),
         Binding("n", "dudoso(1)", T("Dudoso", "Doubtful")),
         Binding("p", "dudoso(-1)", T("Anterior dudoso", "Previous doubtful"), show=False),
+        Binding("t", "tiempo", T("Ir a 2:14", "Go to 2:14")),
         Binding("plus", "octava(1)", T("Octava", "Octave")),
         Binding("minus", "octava(-1)", show=False),
         Binding("shift+up", "cuerda(-1)", T("⇧↑↓ Cuerda", "⇧↑↓ String"), show=False),
@@ -770,6 +811,7 @@ class Visor(Screen):
                 if a else "?")
         cab = f"[b]{self.fila['nombre']}[/b] · {afin} · " + T(f"compás {b + 1} de {len(can.compases)}",
                                                                 f"bar {b + 1} of {len(can.compases)}")
+        cab += f" · {min_seg(float(can.completo[can.compases[b][0]]))}"
         if self.nivel is not None:
             n = len(self.niveles)
             cab += "   [b reverse] " + T(f"NIVEL {self.nivel + 1} DE {n}", f"LEVEL {self.nivel + 1} OF {n}") + " [/]" \
@@ -821,10 +863,10 @@ class Visor(Screen):
             self.query_one("#v-estado", Static).update(linea)
             return
         linea += "\n[dim]" + T(
-            "←→ notas · ↑↓ filas · n/p compás dudoso · +/- octava · ⇧↑↓ (o k/j) cuerda · ⇧←→ (o </>) mover el "
+            "←→ notas · ↑↓ filas · n/p compás dudoso · t ir a un tiempo · +/- octava · ⇧↑↓ (o k/j) cuerda · ⇧←→ (o </>) mover el "
             "compás 1/16 · x quitar · d nota muerta · m marcar mal · s sección · r restaurar · z deshacer · w ancho · "
             "l nivel · [green]━[/][dim] cola de la nota en el juego · a audio: ",
-            "←→ notes · ↑↓ rows · n/p doubtful bar · +/- octave · ⇧↑↓ (or k/j) string · ⇧←→ (or </>) move the "
+            "←→ notes · ↑↓ rows · n/p doubtful bar · t go to a time · +/- octave · ⇧↑↓ (or k/j) string · ⇧←→ (or </>) move the "
             "bar 1/16 · x remove · d dead note · m mark wrong · s section · r restore · z undo · w width · l level · "
             "[green]━[/][dim] the note's tail in the game · a audio: ") + T(
             *NOMBRE_AUDIO[self.modo_audio]) + "[/]"
@@ -874,6 +916,13 @@ class Visor(Screen):
                 self.ir_a_compas(x)
                 return
         self.notify(T("No hay más compases dudosos en esa dirección", "No more doubtful bars that way"))
+
+    def action_tiempo(self):
+        """To the bar nearest to a typed time: the game's, which counts the silence in front (Q3)."""
+        def ir(t):
+            if t is not None:
+                self.ir_a_compas(c.compas_mas_cercano(self.cancion.compases, self.cancion.completo, t))
+        self.app.push_screen(IrATiempo(float(self.cancion.completo[-1])), ir)
 
     # ----- corrections
     def _hecho(self, error=None, filas=None):

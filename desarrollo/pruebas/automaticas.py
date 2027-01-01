@@ -2941,6 +2941,88 @@ def prueba_letra_propia():
     assert casos() == base and not voces.exists() and not c.leer_cancion(d)["letra"]
 
 
+# ---------------------------------------------------------------- the interface, without a screen (Textual's run_test)
+def interfaz():
+    """The ui module, without reading or writing any config.txt and without building anything."""
+    try:
+        import textual  # noqa: F401
+    except ImportError:
+        raise Saltada("textual isn't here")
+    if "ui" in sys.modules:
+        return sys.modules["ui"]
+    guardado = c.entorno_basico, c.COMPILAR, c.CARPETA_PSARC
+    c.entorno_basico = dict                       # an empty configuration: every setting by default
+    try:
+        import ui
+    finally:
+        c.entorno_basico, c.COMPILAR, c.CARPETA_PSARC = guardado
+    return ui
+
+
+def en_pantalla(pasos, canciones=(), tamano=(190, 50)):
+    """Runs the async function pasos(app, pilot) on the interface with the songs of that folder ('output')."""
+    import asyncio
+    ui = interfaz()
+    guardado = ui.leer_archivos, c.COMPILAR, c.log, c.leer_configuracion, c.CARPETA_PSARC
+    temporal = Path(tempfile.mkdtemp(prefix="auto-cdlc-psarc-"))
+    ui.leer_archivos = lambda *a, **k: []         # never the real input folder
+    c.COMPILAR, c.CARPETA_PSARC, c.leer_configuracion = False, temporal, lambda *a, **k: {"language": "en", "send_results": "no"}
+
+    async def correr():
+        app = ui.AutoCdlc()
+        app.salida = Path(canciones) if canciones else temporal / "output"
+        async with app.run_test(size=tamano) as pilot:
+            for _ in range(100):                  # the songs are read in the background
+                await pilot.pause(0.05)
+                if not app.query_one("#carga").display:
+                    break
+            app.query_one("#tabla").focus()
+            await pilot.pause()
+            await pasos(app, pilot)
+    try:
+        asyncio.run(correr())
+    finally:
+        ui.leer_archivos, c.COMPILAR, c.log, c.leer_configuracion, c.CARPETA_PSARC = guardado
+        shutil.rmtree(temporal, ignore_errors=True)
+
+
+def prueba_q3_ir_a_un_tiempo():
+    """Q3: the time as it is typed, the nearest bar in the game's time (with the silence in front), and the viewer's t key."""
+    casos = {"2:14": 134.0, " 0:05 ": 5.0, "134": 134.0, "2:14.5": 134.5, "2:14,5": 134.5, "1:02:03": 3723.0, "0": 0.0,
+             "2:60": None, "": None, "2:": None, ":14": None, "-1": None, "a": None, "1:2:3:4": None, "1.5:20": None,
+             "nan": None, "1e3": None, "²": None}
+    for texto, t in casos.items():
+        assert c.leer_tiempo(texto) == t, (texto, c.leer_tiempo(texto))
+    # 10 s of silence in front, bars of 4 beats at 120 BPM: the count-in (bar 0) starts at 8 s, bar 1 at 10 s
+    completo, compases = [8 + 0.5 * k for k in range(44)], [(4 * k, 4) for k in range(10)]
+    for t, compas in ((0, 1), (8, 1), (10, 1), (10.9, 1), (11, 1), (11.1, 2), (20, 6), (500, 9)):
+        assert c.compas_mas_cercano(compases, completo, t) == compas, (t, compas)
+    interfaz()
+    d = cancion_de_prueba()
+    an = json.loads((d / "analisis.json").read_text(encoding="utf-8"))
+    inicio = [an["completo"][x[0]] for x in an["compases"]]
+    donde = []
+
+    async def pasos(app, pilot):
+        await pilot.press("v")
+        await pilot.pause(0.3)
+        visor = app.screen
+        compas = lambda: visor.cancion.paradas[visor.pos][0]
+        for texto, espera in ((c_texto(inicio[7] + 0.1), 7), (c_texto(inicio[3] - 0.1), 3)):
+            await pilot.press("t", *[{":": "colon", ".": "full_stop"}.get(x, x) for x in texto], "enter")
+            await pilot.pause(0.2)
+            donde.append((compas(), espera))
+        await pilot.press("t", "9", "9", "colon", "0", "0", "enter")       # beyond the end: it says so and waits
+        await pilot.pause(0.2)
+        assert app.screen is not visor
+        await pilot.press("escape")
+        await pilot.pause(0.2)
+        assert app.screen is visor and compas() == 3
+    c_texto = lambda t: f"{int(t // 60)}:{t % 60:04.1f}"
+    en_pantalla(pasos, d.parent)
+    assert donde and all(a == e for a, e in donde), donde
+
+
 def main():
     global ACTUALIZAR
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])

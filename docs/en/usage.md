@@ -372,8 +372,9 @@ map). The cursor moves from note to note.
   you hear: song and tab together, A/B (song on the left, tab on the right) or the song only. It uses the
   system's player (on Linux it needs `paplay`, `pw-play`, `aplay` or `ffplay`).
 - **Move around**: **← →** note by note (a bar without notes is a stop too), **↑ ↓** one row up or down,
-  **n** and **p** the next or previous bar worth checking, **Home** and **End**. **w** makes the drawing
-  narrower or wider.
+  **n** and **p** the next or previous bar worth checking, **Home** and **End**. **t** goes to a time: type it
+  as the game shows it (`2:14`) and the cursor goes to the nearest bar; the silence at the start is counted, and
+  the top line shows the time of the cursor's bar. **w** makes the drawing narrower or wider.
 - **Correct**: **+** and **-** move the note an octave up or down (on the string where the hand is);
   **Shift + ↑ ↓** (or **k** and **j**) move it to the string above or below with the same pitch; **x** (or
   Delete) removes it (it shows as a grey dot; **x** again brings it back); **d** makes it a dead note (an **x**,

@@ -9899,6 +9899,28 @@ def leer_cancion(carpeta):
 SECCIONES_A_MANO = ("intro", "verse", "prechorus", "chorus", "bridge", "solo", "riff", "outro")
 
 
+def leer_tiempo(texto):
+    """Seconds of a time typed by the user ("2:14", "1:02:03", "2:14.5" or plain seconds, "134"); None if it isn't one."""
+    partes = str(texto).strip().replace(",", ".").split(":")
+    if not 1 <= len(partes) <= 3 or not all(p.isascii() and p.isdigit() for p in partes[:-1]):
+        return None
+    if not re.fullmatch(r"\d+(\.\d*)?", partes[-1], re.ASCII):
+        return None
+    valores = [float(p) for p in partes]
+    if any(v >= 60 for v in valores[1:]):
+        return None
+    t = 0.0
+    for v in valores:
+        t = 60 * t + v
+    return t
+
+
+def compas_mas_cercano(compases, completo, t):
+    """Index (1 on: 0 is the count-in) of the bar that starts nearest to the instant t of the .ogg, which is the game's
+    time: completo has the silence in front (pad) in it. On a tie, the earlier one."""
+    return min(range(1, len(compases)), key=lambda b: (abs(float(completo[compases[b][0]]) - t), b))
+
+
 def compas_de_slot(compases, s):
     """Index in compases of the bar a sixteenth (grid slot, without the COUNT) falls in."""
     import bisect
