@@ -2207,6 +2207,33 @@ def prueba_q1_dos_oidos():
         assert (d["own_output"]["songs"], d["own_output"]["with_gaps"]) == (2, 1), d["own_output"]
 
 
+def prueba_q15_filobass():
+    """Q15: FiloBass agrees with our right notes (it passes) or with any of them (it doesn't), from made-up caches; another model's
+    cache isn't read, and validation isn't measured."""
+    an = json.loads((FIXTURE / "analisis.json").read_text(encoding="utf-8"))
+    nuestro = [[int(x) for x in m[:3]] for m in an["tab"]]
+    oficial = [[s0, s1, p + (1 if k % 3 == 0 else 0)] for k, (s0, s1, p) in enumerate(nuestro)]      # one in three of ours is wrong
+    for oye, pasa in ((lambda k: k % 3 != 0, True), (lambda k: k % 2 == 0, False)):
+        with banco_temporal(D1_CANCIONES=("Band - Tune",), D1_PUERTA={**b.D1_PUERTA, "songs": 1}) as datos:
+            banco_bajo_q(datos, oficial, nuestro, [(datos, "Band - Tune")])
+            f = datos / "guitar" / "filobass" / "Band - Tune" / "bass.json"
+            f.parent.mkdir(parents=True)
+            mus = b.notas_muscriptor(None, datos / "guitar" / "muscriptor-small" / "Band - Tune" / "mix.json", "small")
+            d = {"version": b.FILOBASS_SHA256, "notes": [[n[0], n[1], n[2], 90, "bass"] for k, n in enumerate(mus) if oye(k)]}
+            f.write_text(json.dumps(d), encoding="utf-8")
+            texto, r = etapa_m(datos, "q15", "dev")
+            assert r["passes"] is pasa and ("-> PASSES" in texto) is pasa, texto
+            assert abs(r["double"]["right_now"] - 2 / 3) < 0.02, texto
+            assert r["double"]["auc"] == 1.0 and r["double"]["right_lost"] == 0 if pasa else 0.4 < r["double"]["auc"] < 0.6, texto
+            assert r["per_song"][0]["filobass_right"] > 0
+            f.write_text(json.dumps({**d, "version": b.RILEY_SHA256}), encoding="utf-8")
+            try:
+                etapa_m(datos, "q15", "dev")
+                raise AssertionError("it read the notes of another model")
+            except RuntimeError as ex:
+                assert "another model" in str(ex)
+
+
 def banco_grupos(datos, canciones):
     """A bench made in datos with P1's groups: canciones = [(group, new?, song, its pick index, official pick?)]; every song is the fixture."""
     an = json.loads((FIXTURE / "analisis.json").read_text(encoding="utf-8"))
