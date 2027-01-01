@@ -3084,6 +3084,91 @@ def prueba_q3_ir_a_un_tiempo():
     assert donde and all(a == e for a, e in donde), donde
 
 
+def prueba_q2_retocar_varias():
+    """Q2: songs and a whole album ticked in Songs, the same changes for all: what isn't touched stays as each one has it,
+    one that fails doesn't stop the rest and stays ticked, and the ones already like that aren't written again."""
+    ui = interfaz()
+    base = Path(tempfile.mkdtemp(prefix="auto-cdlc-pruebas-")) / "output"
+    molde = cancion_de_prueba()
+    canciones = [("Band A", "One", "Alpha"), ("Band A", "One", "Beta"), ("Band A", "Two", "Gamma"), ("Band B", "One", "Delta")]
+    for art, alb, tit in canciones:
+        d = base / f"{art} - {tit}"
+        shutil.copytree(molde, d)
+        pr, an = d / f"{NOMBRE}.rs2dlc", d / "analisis.json"
+        x = json.loads(pr.read_text(encoding="utf-8"))
+        x["ArtistName"], x["AlbumName"], x["Title"] = ({"Value": v, "SortValue": v} for v in (art, alb, tit))
+        x["DLCKey"] = "cb" + tit
+        pr.write_text(json.dumps(x), encoding="utf-8")
+        y = json.loads(an.read_text(encoding="utf-8")); y["meta"].update({"artista": art, "album": alb, "titulo": tit})
+        an.write_text(json.dumps(y), encoding="utf-8")
+    datos = lambda tit: c.leer_cancion(next(base.glob(f"* - {tit}")))
+    regenerar(datos("Alpha")["carpeta"], velocidad=1.9, pua=True)
+    regenerar(datos("Beta")["carpeta"], velocidad=2.4, pua=False, dd_inicial=30)
+    regenerar(datos("Gamma")["carpeta"], dd_inicial=5)
+    antes = {t: datos(t) for _, _, t in canciones}
+    (antes["Gamma"]["carpeta"] / "analisis.json").rename(antes["Gamma"]["carpeta"] / "gone.json")    # as made before 0.5.1
+    xml = {t: next(antes[t]["carpeta"].glob("*_bass_RS2.xml")) for t in antes}
+    fechas = {t: x.stat().st_mtime_ns for t, x in xml.items()}
+    visto = {}
+
+    async def pasos(app, pilot):
+        from textual.widgets import Input, Select
+        elegidas = lambda: sorted(f["titulo"] for f in app.todas if f["carpeta"] in app.elegidas)
+        assert [f["titulo"] for f in app.filas] == ["Alpha", "Beta", "Gamma", "Delta"]
+        await pilot.press("d"); await pilot.pause()
+        assert elegidas() == ["Alpha", "Beta"], elegidas()
+        await pilot.press("d"); await pilot.pause()
+        assert elegidas() == []
+        await pilot.press("space", "space", "space"); await pilot.pause()
+        assert elegidas() == ["Alpha", "Beta", "Gamma"] and "3 ticked" in app.sub_title, (elegidas(), app.sub_title)
+        assert "x" in str(app.query_one("#tabla").get_row_at(0)[0]) and not app.query_one("#tabla").get_row_at(3)[0]
+        app.query_one("#filtro", Input).value = "gamma"; await pilot.pause(0.2)
+        assert elegidas() == ["Alpha", "Beta", "Gamma"] and len(app.filas) == 1       # the filter doesn't untick
+        app.query_one("#filtro", Input).value = ""; await pilot.pause(0.2)
+        app.query_one("#tabla").focus()
+        await pilot.press("e"); await pilot.pause(0.3)
+        dialogo = app.screen
+        assert type(dialogo) is ui.RetocarVarias and len(dialogo.filas) == 3
+        dialogo._aplicar(); await pilot.pause(0.2)                            # nothing chosen: nothing is done
+        assert app.screen is not dialogo and not app.retocando and len(elegidas()) == 3
+        await pilot.press("e"); await pilot.pause(0.3)
+        dialogo = app.screen
+        dialogo.query_one("#rv-dd_inicial", Input).value = "120"
+        dialogo._aplicar(); await pilot.pause(0.1)
+        assert app.screen is dialogo                                         # not a valid number: it says so
+        dialogo.query_one("#rv-dd_inicial", Input).value = "30 %"
+        dialogo.query_one("#rv-pua", Select).value = False
+        dialogo._aplicar()
+        for _ in range(600):
+            await pilot.pause(0.05)
+            if not app.retocando:
+                break
+        await pilot.pause(0.5)
+        visto["marcadas"], visto["log"] = elegidas(), "\n".join(x.text for x in app.query_one("#registro").lines)
+    en_pantalla(pasos, base)
+    assert visto["marcadas"] == ["Gamma"], visto                             # the one that failed
+    assert "1 of 3 songs retouched, 1 unchanged, 1 failed" in visto["log"], visto["log"]
+    a, be, de = datos("Alpha"), datos("Beta"), datos("Delta")
+    assert (a["dd_inicial"], a["pua"], a["velocidad"]) == (30, False, 1.9), (a["dd_inicial"], a["pua"], a["velocidad"])
+    assert (be["dd_inicial"], be["pua"], be["velocidad"]) == (30, False, 2.4)
+    for t, toca in (("Alpha", True), ("Beta", False), ("Gamma", False), ("Delta", False)):
+        assert (xml[t].stat().st_mtime_ns != fechas[t]) == toca, t
+    assert de["datos"] == antes["Delta"]["datos"]
+    for k in ("simple", "dd_grado", "muertas", "duraciones", "bajo_notas", "sin_bajo", "guitarra_modo", "marca", "tono", "letra"):
+        assert a[k] == antes["Alpha"][k], k
+    # what each song already has isn't done again
+    f = {"info": de, "pua": True, "velocidad": 1.3, "completo": True, "simple": 2}
+    de.update({"afinacion": {"nombre": "Drop D"}, "afinacion_a_mano": True})
+    quedan = lambda **k: sorted(ui.cambios_para(f, k))
+    assert quedan(pua=True, velocidad=1.3, simple=2, afinacion="Drop D", letra="no", guitarra="no", bajo="own") == []
+    assert quedan(pua=False, simple=None, afinacion="auto", tono="auto") == ["afinacion", "pua", "simple", "tono"]
+    de["afinacion_a_mano"] = False
+    assert quedan(afinacion="auto") == [] and quedan(afinacion="E estándar") == ["afinacion"]
+    # the choices are regenerar's arguments
+    import inspect
+    assert {o[0] for o in ui.RetocarVarias.OPCIONES} <= set(inspect.signature(c.regenerar).parameters)
+
+
 def main():
     global ACTUALIZAR
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])

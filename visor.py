@@ -1159,7 +1159,7 @@ class Visor(Screen):
 
     # ----- apply / leave
     def action_aplicar(self):
-        if self.trabajando:
+        if self.trabajando or self.app._ocupada():
             return
         conf = c.leer_configuracion()
         envio = c._traducir("send_results", conf.get("send_results", "ask"))[1].lower()
@@ -1170,6 +1170,7 @@ class Visor(Screen):
         def hecho(r):
             if r is not None:
                 self.parar()
+                self.app.retocando = True
                 self.aplicar(r["enviar"])
         self.app.push_screen(Aplicar(c.texto_correcciones(self.cancion.para_guardar()), puede, por_defecto), hecho)
 
@@ -1193,7 +1194,7 @@ class Visor(Screen):
         except Exception as ex:
             nota(f"ERROR: {ex}", severity="error", timeout=10)
         finally:
-            self.trabajando = False
+            self.trabajando = self.app.retocando = False
             self.app.call_from_thread(self.actualizar_textos)
 
     def action_salir(self):

@@ -440,6 +440,14 @@ The same options without `--regenerate` apply to a whole batch and skip those qu
 `process.bat --tone overdrive --pick no --simple bar`. `--send yes|no` too. `--tuning` and `--lyrics` only work with
 `--regenerate`.
 
+### Several songs at once
+
+In the Songs tab, **Space** ticks the cursor's song and **d** its whole album (also the songs hidden by the filter); **t**
+ticks the ones in sight and **n** none. With songs ticked, **e** opens one window for all of them: everything starts as
+**(keep)**, so what you don't touch stays as each song has it. They are done one after another, and the ones that are already
+like that aren't built again. If one fails the rest go on; at the end the log says how many were done and which failed, and
+those stay ticked. Closing the window stops after the song in hand.
+
 ### Choosing the tuning yourself
 
 When the tuning detected isn't the song's (usually because of a few low notes that aren't there), choose it in **e**

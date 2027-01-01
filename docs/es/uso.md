@@ -451,6 +451,14 @@ Las mismas opciones sin `--regenerate` valen para toda una tanda y se saltan esa
 `process.bat --tone overdrive --pick no --simple bar`. También `--send yes|no`. `--tuning` y `--lyrics` solo valen con
 `--regenerate`.
 
+### Varias canciones a la vez
+
+En la pestaña Canciones, **Espacio** marca la canción del cursor y **d** su disco entero (también las que esconde el filtro);
+**t** marca las que se ven y **n** ninguna. Con canciones marcadas, **e** abre una sola ventana para todas: todo empieza en
+**(no cambiar)**, así que lo que no toques se queda como está en cada una. Se hacen una detrás de otra, y las que ya están así
+no se vuelven a crear. Si una falla, las demás siguen; al final, el registro dice cuántas se han hecho y cuáles han fallado, y
+esas se quedan marcadas. Si cierras la ventana, para al acabar la que esté haciendo.
+
 ### Elegir la afinación a mano
 
 Cuando la afinación detectada no es la de la canción (casi siempre por unas pocas notas graves que no existen), elígela

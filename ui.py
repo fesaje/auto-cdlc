@@ -146,11 +146,11 @@ def mapa_compases(cc, ancho=30):
 
 
 # Songs table columns: (key, Spanish label, English label). The key is also what the column sorts by.
-COLUMNAS = [("artista", "Artista", "Artist"), ("album", "Álbum", "Album"), ("titulo", "Canción", "Song"),
+COLUMNAS = [("elegida", "✓", "✓"), ("artista", "Artista", "Artist"), ("album", "Álbum", "Album"), ("titulo", "Canción", "Song"),
             ("fiabilidad", "Fiab.", "Rel."), ("bpm", "BPM", "BPM"), ("metro", "Compás", "Time"),
             ("afinacion", "Afinación", "Tuning"), ("tono", "Tono", "Tone"), ("pua", "Púa", "Pick"),
             ("velocidad", "Scroll", "Scroll"), ("simple", "Simpl.", "Simple"), ("fecha", "Fecha", "Date")]
-ANCHO = {"artista": 22, "album": 22, "titulo": 28}   # long names are cut so the other columns stay visible
+ANCHO = {"elegida": 3, "artista": 22, "album": 22, "titulo": 28}   # long names are cut so the other columns stay visible
 ORDEN_FIABILIDAD = {"alta": 0, "media": 1, "baja": 2}
 
 
@@ -789,6 +789,122 @@ class Retocar(ModalScreen):
         self.dismiss(cambios)
 
 
+# ---------------------------------------------------------------- retouching several songs at once (roadmap Q2)
+def cambios_para(f, cambios):
+    """The changes of a batch retouch that this song doesn't have yet: a song that is already like that isn't written nor
+    built again for nothing. The tone always goes: "auto" and a tone's name can't be told apart afterwards."""
+    i = f["info"]
+    afin = (i.get("afinacion") or {}).get("nombre")
+    ya = {"pua": f["pua"], "sin_bajo": bool(i.get("sin_bajo")), "marca": bool(i.get("marca")),
+          "guitarra": i.get("guitarra_modo") or "no"}
+    if f["completo"]:
+        ya.update({"simple": f["simple"], "dd": i.get("dd_grado") or "notes", "muertas": i.get("muertas") or "off",
+                   "duraciones": i.get("duraciones") or "off", "bajo": i.get("bajo_notas") or "own"})
+    quedan = {k: v for k, v in cambios.items() if k not in ya or ya[k] != v}
+    if f["completo"] and "afinacion" in quedan and (
+            quedan["afinacion"] == afin or quedan["afinacion"] == "auto" and not i.get("afinacion_a_mano")):
+        del quedan["afinacion"]
+    for clave, ahora in (("velocidad", f["velocidad"]), ("dd_inicial", i.get("dd_inicial") if f["completo"] else None)):
+        if clave in quedan and ahora is not None and abs(float(ahora) - quedan[clave]) < 1e-6:
+            del quedan[clave]
+    if quedan.get("letra") == "no" and f["completo"] and not i.get("letra"):
+        del quedan["letra"]
+    return quedan
+
+
+class RetocarVarias(ModalScreen):
+    """The same changes for every ticked song. Everything starts as "(keep)": what isn't touched stays as each song has it."""
+    BINDINGS = [Binding("escape", "cancelar", T("Cancelar", "Cancel"))]
+    # select's id = regenerar's argument: label and choices
+    SI_NO = [(T("sí", "yes"), True), ("no", False)]
+    OPCIONES = [
+        ("tono", T("Tono", "Tone"), [(t, t) for t in TONOS]),
+        ("pua", T("Púa", "Pick"), [(T("con púa", "pick"), True), (T("con dedos", "fingers"), False)]),
+        ("velocidad", T("Velocidad de scroll (0.5-5)", "Scroll speed (0.5-5)"), None),
+        ("simple", T("Arreglo simplificado", "Simplified arrangement"), [(T(*NOMBRE_SIMPLE[k]), k) for k in SIMPLE]),
+        ("dd_inicial", T("Dificultad inicial (%)", "Starting difficulty (%)"), None),
+        ("dd", T("Niveles de dificultad", "Difficulty levels"),
+         [(T("por el pulso (notes)", "by the beat (notes)"), "notes"),
+          (T("por el pulso y la mano (hand)", "by the beat and the hand (hand)"), "hand")]),
+        ("afinacion", T("Afinación (mismas notas en otros trastes)", "Tuning (same notes on other frets)"),
+         [(T("la detectada en cada una", "the one detected in each"), "auto")] + [(c.afin_txt(a[0]), a[0]) for a in c.AFINACIONES]),
+        ("letra", T("Letra", "Lyrics"),
+         [(T("la del archivo .lrc de cada una", "from each song's .lrc file"), "own"),
+          (T("buscarla en LRCLIB", "look it up on LRCLIB"), "online"), (T("sin letra", "no lyrics"), "no")]),
+        ("guitarra", T("Guitarra (experimental; MuScriptor, la primera vez, unos 15 minutos por canción)",
+                       "Guitar (experimental; MuScriptor, the first time, about 15 minutes per song)"),
+         [(T("acompañamiento", "accompaniment"), "chords"), ("MuScriptor", "muscriptor"), ("no", "no")]),
+        ("bajo", T("Notas del bajo (experimental; MuScriptor, la primera vez, unos 15 minutos por canción)",
+                   "Bass notes (experimental; MuScriptor, the first time, about 15 minutes per song)"),
+         [(T("las de auto-cdlc", "auto-cdlc's"), "own"), (T("las de MuScriptor", "MuScriptor's"), "muscriptor")]),
+        ("muertas", T("Notas muertas (en pruebas)", "Dead notes (being tested)"), [(T("sí", "yes"), "on"), ("no", "off")]),
+        ("duraciones", T("Duración de las notas (no recomendada)", "Note durations (not recommended)"),
+         [(T("hasta la siguiente nota", "up to the next note"), "off"), (T("por la energía del bajo", "by the bass loudness"), "on")]),
+        ("sin_bajo", T("Versión sin bajo (crearla separa otra vez el bajo: unos minutos por canción)",
+                       "No-bass version (adding it separates the bass again: minutes per song)"), SI_NO),
+        ("marca", T("Marca de fiabilidad en el título del juego", "Reliability tag in the game's title"), SI_NO),
+    ]
+
+    def __init__(self, filas):
+        super().__init__()
+        self.filas = filas
+
+    def compose(self) -> ComposeResult:
+        n = len(self.filas)
+        nombres = [f["nombre"] for f in self.filas[:6]] + ([T(f"y {n - 6} más", f"and {n - 6} more")] if n > 6 else [])
+        with Vertical(id="dialogo"):
+            yield Label(T(f"[b]Retocar {n} canciones[/b]", f"[b]Retouch {n} songs[/b]"))
+            yield Label("[dim]" + escape(" · ".join(nombres)) + "[/dim]\n" + T(
+                "Lo que no cambies se queda como está en cada una.", "What you don't change stays as it is in each one."))
+            for clave, texto, opciones in self.OPCIONES:
+                yield Label(texto)
+                if opciones is None:
+                    yield Input(placeholder=T("(no cambiar)", "(keep)"), id=f"rv-{clave}")
+                else:
+                    yield Select([(T("(no cambiar)", "(keep)"), "")] + opciones, value="", id=f"rv-{clave}", allow_blank=False)
+            with Horizontal(id="botones"):
+                yield Button(T("Aplicar a todas", "Apply to all"), variant="primary", id="rv-aplicar")
+                yield Button(T("Cancelar", "Cancel"), id="rv-cancelar")
+
+    @on(Button.Pressed, "#rv-cancelar")
+    def action_cancelar(self):
+        self.dismiss(None)
+
+    @on(Button.Pressed, "#rv-aplicar")
+    def _aplicar(self):
+        cambios = {}
+        for clave, texto, opciones in self.OPCIONES:
+            if opciones is not None:
+                v = self.query_one(f"#rv-{clave}", Select).value
+                if v != "":
+                    cambios[clave] = SIMPLE[v] if clave == "simple" else v
+                continue
+            v = self.query_one(f"#rv-{clave}", Input).value.replace("%", "").replace(",", ".").strip()
+            if not v:
+                continue
+            a, b = (0.5, 5.0) if clave == "velocidad" else (0.0, 95.0)
+            try:
+                v = float(v)
+                if not a <= v <= b:
+                    raise ValueError
+            except ValueError:
+                self.notify(texto + ": " + T(f"tiene que ser un número entre {a:g} y {b:g}", f"it must be a number from {a:g} to {b:g}"),
+                            severity="error")
+                return
+            cambios[clave] = v
+        self.dismiss(cambios)
+
+
+class TablaCanciones(DataTable):
+    """The songs table, with ticks to retouch several at once."""
+    BINDINGS = [
+        Binding("space", "app.elegir_cancion", T("Marcar", "Tick")),
+        Binding("d", "app.elegir_disco", T("Marcar disco", "Tick album")),
+        Binding("t", "app.elegir_todas", T("Marcar todas", "Tick all"), show=False),
+        Binding("n", "app.elegir_ninguna", T("Ninguna", "None"), show=False),
+    ]
+
+
 # ---------------------------------------------------------------- settings fields
 CAMPOS = [  # key, kind, choices, label (es, en)
     ("language", "select", ["es", "en"], ("Idioma", "Language")),
@@ -883,7 +999,7 @@ class AutoCdlc(App):
     #ajustes Horizontal { height: auto; }
     #ajustes Label { width: 50; padding: 1 1 0 0; }
     #ajustes Input, #ajustes Select { width: 1fr; }
-    Retocar, ElegirDlc, Valorar, ConfigurarMuscriptor, FaltaWwise { align: center middle; }
+    Retocar, RetocarVarias, ElegirDlc, Valorar, ConfigurarMuscriptor, FaltaWwise { align: center middle; }
     ConfigurarMuscriptor #dialogo { width: 90%; max-width: 110; max-height: 100%; overflow-y: auto; }
     ConfigurarMuscriptor Label { width: 100%; }
     ConfigurarMuscriptor .paso { margin-top: 1; }
@@ -894,7 +1010,9 @@ class AutoCdlc(App):
     #t-musc-estado { width: 1fr; }
     #dlcs { height: auto; max-height: 12; margin-top: 1; }
     ElegirDlc #dialogo { width: 90%; max-width: 120; }
-    Retocar #dialogo { max-height: 100%; overflow-y: auto; }
+    Retocar #dialogo, RetocarVarias #dialogo { max-height: 100%; overflow-y: auto; }
+    RetocarVarias Label { width: 100%; }
+    RetocarVarias #dialogo { width: 90; }
     Valorar #dialogo Label { width: 100%; }
     Valorar .fila-switch Label { width: 1fr; }
     ElegirDlc Label, FaltaWwise Label { width: 100%; }
@@ -925,6 +1043,9 @@ class AutoCdlc(App):
         self.salida = c.AQUI / "output"
         self.filas = []                  # songs shown, in table order
         self.todas = []                  # every processed song
+        self.elegidas = set()            # Q2: folders of the songs ticked, to retouch them together
+        self.retocando = False           # ... while it runs (one at a time), and the request to stop after the song in hand
+        self.parar_retoque = False
         self.orden = [("artista", False), ("album", False), ("titulo", False)]   # (column, descending)
         self.proceso = None
         self.items, self.filtro_tanda, self.actual, self.tanda, self.hechas_tanda = [], None, None, {}, []
@@ -960,7 +1081,7 @@ class AutoCdlc(App):
                                                           "Filter: artist, album, song, tuning, tone…  (key /)"),
                                             id="filtro", compact=True)
                                 yield Button(self.texto_boton_fiab(), id="c-fiab", compact=True)
-                            yield DataTable(id="tabla", cursor_type="row", zebra_stripes=True)
+                            yield TablaCanciones(id="tabla", cursor_type="row", zebra_stripes=True)
                         yield VerticalScroll(Static(id="informe"), id="detalle")
                     yield RichLog(id="registro", wrap=True, markup=True, max_lines=500)
             with TabPane(T("Tanda", "Batch"), id="tab-tanda"):
@@ -1152,6 +1273,9 @@ class AutoCdlc(App):
         t = self._q("#tabla", DataTable)
         antes = self.fila_actual()
         antes = antes["carpeta"] if antes else None
+        self.elegidas &= {f["carpeta"] for f in self.todas}          # a song that is gone is not ticked any more
+        for f in self.todas:
+            f["elegida"] = f["carpeta"] in self.elegidas
         palabras = normal(self._q("#filtro", Input).value).split()
         filas = [f for f in self.todas if coincide(f, palabras) and pasa_fiab(f["fiabilidad"], self.filtro_fiab)]
         if self.filtro_tanda:                              # "Show in Songs" after a batch
@@ -1168,7 +1292,7 @@ class AutoCdlc(App):
             nombre = T(es, en) + ((" ▼" if desc else " ▲") if clave == principal else "")
             t.add_column(nombre, key=clave, width=ANCHO.get(clave))
         for f in self.filas:
-            t.add_row(f["artista"], f["album"], f["titulo"], fiab_txt(f["fiabilidad"]),
+            t.add_row(self._marca(f), f["artista"], f["album"], f["titulo"], fiab_txt(f["fiabilidad"]),
                       f"{f['bpm']:.0f}" if f["bpm"] else "?", f["metro"] or "?",
                       afin_corta(f.get("afin")),
                       c.NOMBRE_PRESET.get((f["tono"] or "?").split(" (")[0], (f["tono"] or "?").split(" (")[0]),
@@ -1189,10 +1313,117 @@ class AutoCdlc(App):
         else:
             self._q("#informe", Static).update(T("Todavía no hay canciones procesadas en output.",
                                                         "No processed songs in output yet."))
-        n = len(self.filas)
+        self._poner_subtitulo()
+
+    def _poner_subtitulo(self):
+        n, m = len(self.filas), len(self.elegidas)
         self.sub_title = f"{c.VERSION} · " + (T(f"{n} canciones", f"{n} songs") if n == len(self.todas)
                                               else T(f"{n} de {len(self.todas)} canciones",
                                                      f"{n} of {len(self.todas)} songs"))
+        if m:
+            self.sub_title += " · " + T(f"{m} marcada{'s' * (m != 1)} (e: retocar)", f"{m} ticked (e: retouch)")
+
+    # ----- ticks: several songs retouched together (roadmap Q2)
+    def _marca(self, f):
+        return "\\[x]" if f["carpeta"] in self.elegidas else ""
+
+    def _elegir(self, filas, poner):
+        for f in filas:
+            (self.elegidas.add if poner else self.elegidas.discard)(f["carpeta"])
+            f["elegida"] = poner
+        t = self._q("#tabla", DataTable)
+        for f in self.filas:
+            t.update_cell(str(f["carpeta"]), "elegida", self._marca(f))
+        self._poner_subtitulo()
+
+    def action_elegir_cancion(self):
+        f = self.fila_actual()
+        if f is not None:
+            self._elegir([f], f["carpeta"] not in self.elegidas)
+            self._q("#tabla", DataTable).action_cursor_down()
+
+    def action_elegir_disco(self):
+        """Every song of the cursor's album, also the ones the filter hides; again, none of them."""
+        f = self.fila_actual()
+        if f is None:
+            return
+        clave = lambda x: (normal(x["artista"]), normal(x["album"]))
+        disco = [x for x in self.todas if clave(x) == clave(f)]
+        poner = not all(x["carpeta"] in self.elegidas for x in disco)
+        self._elegir(disco, poner)
+        self.notify((f["album"] or T("(sin álbum)", "(no album)")) + ": " + (
+            T(f"{len(disco)} marcadas", f"{len(disco)} ticked") if poner else T("sin marcar", "not ticked")), markup=False)
+
+    def action_elegir_todas(self):
+        self._elegir(self.filas, True)               # the ones in sight
+
+    def action_elegir_ninguna(self):
+        self._elegir(self.todas, False)
+
+    def retocar_varias(self):
+        filas = [f for f in self.filas if f["carpeta"] in self.elegidas]
+        vistas = {f["carpeta"] for f in filas}
+        filas += [f for f in self.todas if f["carpeta"] in self.elegidas and f["carpeta"] not in vistas]
+
+        def hecho(cambios):
+            if cambios:
+                self.retocando, self.parar_retoque = True, False
+                self.regenerar_varias(filas, cambios)
+            elif cambios == {}:
+                self.notify(T("Sin cambios", "No changes"))
+        self.push_screen(RetocarVarias(filas), hecho)
+
+    @work(thread=True, group="regenerar-varias")
+    def regenerar_varias(self, filas, cambios):
+        """The same changes on each song, one after another; one that fails doesn't stop the rest. The ones that failed
+        stay ticked, to see what happened and try again."""
+        decir = lambda t: self.call_from_thread(self.escribir, t)
+        bien, iguales, mal, hechas = 0, 0, [], set()
+        try:
+            for k, f in enumerate(filas, 1):
+                if self.parar_retoque:
+                    return
+                decir(f"[b]{k}/{len(filas)} {escape(f['nombre'])}[/b]: " + T("trabajando...", "working..."))
+                suyos = cambios_para(f, cambios)
+                rutas, error, hechos = [], None, []
+                if suyos:
+                    try:
+                        rutas, error, hechos = c.regenerar(f["carpeta"], compilar=c.COMPILAR, **suyos)
+                    except Exception as ex:
+                        error = str(ex) or type(ex).__name__
+                if error:
+                    mal.append((f["nombre"], error))
+                    decir(f"  [red]ERROR: {escape(error)}[/red]")
+                    continue
+                hechas.add(f["carpeta"])
+                if not suyos or hechos in ([c.texto_sin_cambios()], [c.texto_sin_lrc()]):
+                    iguales += 1
+                    decir("  " + escape(hechos[0] if hechos else T("ya estaba así", "already like that")))
+                else:
+                    bien += 1
+                    decir("  " + escape("; ".join(hechos)) + "".join(f"\n  [green]-> {escape(r)}[/green]" for r in rutas))
+            resumen = T(f"Retocadas {bien} de {len(filas)} canciones", f"{bien} of {len(filas)} songs retouched")
+            if iguales:
+                resumen += T(f", {iguales} sin cambios", f", {iguales} unchanged")
+            if mal:
+                resumen += T(f", {len(mal)} con error (siguen marcadas)", f", {len(mal)} failed (still ticked)")
+            decir(f"[b]{resumen}[/b]" + "".join(f"\n  [red]{escape(n)}: {escape(e)}[/red]" for n, e in mal))
+            self.call_from_thread(self.notify, resumen, severity="warning" if mal else "information", timeout=10)
+        finally:
+            self.retocando = False
+            if not self.parar_retoque:
+                self.elegidas -= hechas
+                self.call_from_thread(self.cargar_canciones)
+
+    def on_unmount(self):
+        self.parar_retoque = True                    # closing the window: the song in hand is finished, not the rest
+
+    def _ocupada(self):
+        """Only one rewrite at a time: two would mix their settings."""
+        if self.retocando:
+            self.notify(T("Espera a que acabe el retoque que está en marcha", "Wait until the retouch under way is done"),
+                        severity="warning")
+        return self.retocando
 
     @on(Input.Changed, "#filtro")
     def _filtro(self, ev):
@@ -1331,12 +1562,18 @@ class AutoCdlc(App):
         self.push_screen(pantalla, lambda _: self.cargar_canciones())
 
     def action_retocar(self):
+        if self._ocupada():
+            return
+        if self.elegidas:
+            self.retocar_varias()
+            return
         f = self.fila_actual()
         if f is None:
             return
 
         def hecho(cambios):
             if cambios:
+                self.retocando = True
                 self.regenerar(f, cambios)
             elif cambios == {}:
                 self.notify(T("Sin cambios", "No changes"))
@@ -1410,7 +1647,8 @@ class AutoCdlc(App):
 
     def action_reempaquetar(self):
         f = self.fila_actual()
-        if f:
+        if f and not self._ocupada():
+            self.retocando = True
             self.regenerar(f, {})
 
     @work(thread=True, exclusive=True, group="regenerar")
@@ -1420,6 +1658,8 @@ class AutoCdlc(App):
             rutas, error, hechos = c.regenerar(f["carpeta"], compilar=c.COMPILAR, **cambios)
         except Exception as ex:
             rutas, error, hechos = [], str(ex), []
+        finally:
+            self.retocando = False
         if hechos and cambios:
             self.call_from_thread(self.escribir, "  " + "; ".join(hechos))
         for r in rutas:
