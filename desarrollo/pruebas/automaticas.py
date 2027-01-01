@@ -2417,6 +2417,44 @@ def re_num(texto):
     return re.search(r"\d+", texto).group()
 
 
+def prueba_q34_pua_aprendida():
+    """Q34: a synthetic bass with a click has a brighter attack and a sooner peak than one without it; the stage end to end from kept measures: it
+    waits for Q9, learns what tells the songs apart, and "confirm" isn't opened when nothing does."""
+    try:
+        import sklearn            # noqa: F401
+        import librosa            # noqa: F401
+    except ImportError:
+        raise Saltada("scikit-learn or librosa isn't here")
+    import numpy as np
+    sr, azar = c.SR, np.random.default_rng(1)
+    t = np.arange(int(0.5 * sr)) / sr
+    ruido = np.diff(azar.standard_normal(len(t) + 1))
+    nota = lambda clic, sube: (0.3 * np.sin(2 * np.pi * 110 * t) * np.minimum(t / sube, 1) * np.exp(-3 * t) + clic * ruido * np.exp(-t / 0.004))
+    pua, dedos = (b.golpes_q34(np.tile(x, 30), sr) for x in (nota(0.1, 0.004), nota(0.002, 0.05)))
+    assert pua[0] > dedos[0] + 6 and pua[2] < dedos[2], (pua, dedos)
+    assert b.golpes_q34(np.tile(nota(0.1, 0.004), 5), sr) is None
+    canciones = [(g, k % 2 == 0, f"{'Secret' if g == 'confirm' else 'Band'}{g}{k} - Tune", 5.0 + (k * 7 % 5) / 10, k % 2 == 1)
+                 for g in ("decide", "confirm") for k in range(10)]
+    for bien in (True, False):
+        with banco_temporal(Q9_MIN=4) as datos, en_un_proceso():
+            banco_grupos(datos, canciones)
+            (datos / "learn" / "q34").mkdir(parents=True)
+            for k, (g, _, nombre, _, es) in enumerate(canciones):
+                clic = -20.0 + (6.0 * es if bien else k * 3 % 7) + k / 100
+                (datos / "learn" / "q34" / f"{g}-{nombre}.json").write_text(json.dumps([clic, -30.0, 20.0 + k % 3]), encoding="utf-8")
+            try:
+                etapa_learn(datos, "q34")
+                raise AssertionError("Q34 was measured before Q9")
+            except SystemExit:
+                pass
+            assert etapa_learn(datos, "q9")[1]["passes"] is False
+            texto, d = etapa_learn(datos, "q34")
+            assert d["passes"] is bien and d["songs_n"] == 10, texto
+            if bien:
+                texto, v = etapa_learn(datos, "q34", "confirm")
+                assert v["auc"] == 1.0 and v["passes"] is True and "Secret" not in texto + json.dumps(v), texto
+
+
 def prueba_banco_run_canciones():
     """'banco.py run --songs' passes the program only the songs asked for (without it, the whole folder), keeps their stems
     and refuses a text that matches no song."""

@@ -7406,6 +7406,17 @@ Q32_SUBE = 0.03
 Q33_MEDIDAS = ("cost", "moved", "under_pyin", "under_final", "open", "prior")
 Q33_PUERTA = {"right": 3, "spoiled": 0}
 
+# Q34, a pick told by four measures instead of indice_pua alone. Only because Q9 failed for its AUC, not for lack of songs; its classes, its songs
+# and its left out ones are Q9's (filas_pua).
+#   measures   (Q34_MEDIDAS) medians over the plucks of the kept bass stem (stem_bajo, at the program's SR), the plucks and the energies being those of
+#              indice_pua (onset_detect's peaks from 10 ms before; those with 0.2 s or more until the next one; windows of 23 ms):
+#     index      indice_pua as the song keeps it: 2 to 8 kHz in the attack (0 to 45 ms) against the sustain (80 to 200 ms), in dB
+#     click      in the attack, 2 to 8 kHz against under 1 kHz, in dB            bright  the same in the sustain
+#     peak_ms    milliseconds from there to the loudest of its first 0.1 s (all the band)
+#   learning   logistic regression (C = 1), standardized, one value a song, the same parts by artist.
+#   gate       AUC Q9_AUC or more in both groups, and in both higher than the index's alone on the same songs.
+Q34_MEDIDAS = ("index", "click", "bright", "peak_ms")
+
 
 def repartir_p1(canciones):
     """{key: 'decide' or 'confirm'} from {key: the official bass's four offsets} (see P1_SEMILLA)."""
@@ -9232,6 +9243,85 @@ def cmd_learn_q33(a):
                              "passes": pasa, "per_song": filas})
 
 
+def golpes_q34(y, sr):
+    """(click, bright, peak_ms) of a bass stem: medians over its plucks (see Q34_MEDIDAS), or None with fewer than 20."""
+    import librosa
+    hop = 64
+    fr = sr / hop
+    e = np.abs(librosa.stft(y, n_fft=512, hop_length=hop)) ** 2
+    fq = librosa.fft_frequencies(sr=sr, n_fft=512)
+    agudos, graves, todo = e[(fq >= 2000) & (fq < 8000)].sum(0), e[fq < 1000].sum(0), e.sum(0)
+    picos = librosa.onset.onset_detect(y=y, sr=sr, hop_length=256, backtrack=False, units="time")
+    ini = ((np.asarray(picos) - 0.01) * fr).astype(int)
+    ini = ini[ini >= 0]
+    wa, s0, s1 = int(0.045 * fr), int(0.08 * fr), int(0.2 * fr)
+    db = lambda a, b: 10 * np.log10((a.mean() + 1e-12) / (b.mean() + 1e-12))
+    vals = []
+    for i, o in enumerate(ini):
+        if (ini[i + 1] if i + 1 < len(ini) else len(todo)) - o < s1:
+            continue
+        vals.append((db(agudos[o:o + wa], graves[o:o + wa]), db(agudos[o + s0:o + s1], graves[o + s0:o + s1]),
+                     1000.0 * float(np.argmax(todo[o:o + int(0.1 * fr)])) / fr))
+    return [float(v) for v in np.median(np.array(vals), axis=0)] if len(vals) >= 20 else None
+
+
+def notas_q34(x):
+    """Q34's measures of a canciones_p song's bass stem, or None."""
+    import librosa
+    c, stem = auto_cdlc(), stem_bajo(x["folder"], x["diag"])
+    return golpes_q34(librosa.load(str(stem), sr=c.SR, mono=True)[0], c.SR) if stem else None
+
+
+def datos_q34(a, grupo):
+    """[{song, pick, index, x}] of a group and how many are left out; the stem's measures are kept in datos/learn/q34."""
+    filas, fuera = filas_pua(a, grupo)
+    ruta = lambda f: DATOS / "learn" / "q34" / f"{grupo}-{nombre_archivo(f['song'])}.json"
+    faltan = [f for f in filas if not ruta(f).exists()]
+    for f, m in zip(faltan, en_paralelo(notas_q34, [f["_x"] for f in faltan])):
+        ruta(f).parent.mkdir(parents=True, exist_ok=True)
+        ruta(f).write_text(json.dumps(m), encoding="utf-8")
+    out = []
+    for f in filas:
+        m = json.loads(ruta(f).read_text(encoding="utf-8"))
+        if m is None:
+            fuera += 1
+        else:
+            out.append({"song": f["song"], "pick": f["pick"], "index": f["index"], "x": [f["index"], *m]})
+    return out, fuera
+
+
+def cmd_learn_q34(a):
+    """Q34: a pick told by four measures of the bass stem, learned from the official bassPick (see Q34_MEDIDAS)."""
+    try:
+        q9 = json.loads((DATOS / "results" / "q9.json").read_text(encoding="utf-8"))["q9"]
+    except (OSError, KeyError, ValueError):
+        q9 = {}
+    if not q9.get("decidable") or q9.get("passes"):
+        raise SystemExit("Q34 is only measured if Q9 could be decided and failed for its AUC.")
+    exigir_grupo(a, "q34")
+    ds, fuera = datos_q34(a, "decide")
+    aprender = lambda quienes: modelo_q31("logistic").fit([d["x"] for d in quienes], [int(d["pick"]) for d in quienes])
+    aplicar = lambda m, d: float(m.predict_proba([d["x"]])[0, 1])
+    if a.group == "decide":
+        nuevas, ps = ds, cruzada(ds, aprender, aplicar)[0]
+    else:
+        nuevas, fuera = datos_q34(a, "confirm")
+        ps = sin_su_artista(ds, nuevas, aprender, aplicar)
+    filas = [{**d, "p": p} for d, p in zip(nuevas, ps)]
+    (auc, inter), (solo, _) = auc_filas(filas, "p"), auc_filas(filas)
+    pasa = auc >= Q9_AUC - 1e-9 and auc > solo
+    pesos = dict(zip(Q34_MEDIDAS, np.round(aprender(ds)[-1].coef_[0], 3).tolist()))
+    print("\n" + "-" * 100 + f"\nQ34, written before the data ({a.group}, {len(filas)} songs, {fuera} left out): a pick by four measures")
+    print(f"  AUC {auc:.3f} {inter}; the index alone {solo:.3f}")
+    print("  Data, each measure alone: " + ", ".join(f"{k} {auc_de([f['x'][i] for f in filas if f['pick']], [f['x'][i] for f in filas if not f['pick']]):.3f}"
+                                                     for i, k in enumerate(Q34_MEDIDAS)))
+    print("  Data, the weights learned on all of decide: " + ", ".join(f"{k} {v:+.2f}" for k, v in pesos.items()))
+    print(f"  Gate: AUC {Q9_AUC:.2f} or more and higher than the index's -> " + ("PASSES" if pasa else "DOES NOT PASS"))
+    guardar_grupo(a, "q34", {"group": a.group, "songs_n": len(filas), "left_out": fuera, "auc": round(auc, 4), "interval": inter,
+                             "auc_index": round(solo, 4), "weights": pesos, "passes": pasa,
+                             "per_song": [{k: f[k] for k in ("song", "pick", "index", "p")} for f in filas]})
+
+
 def cmd_learn(a):
     """What the official arrangements can teach (committee of 1-1-2027): the stages Q9 and Q31 to Q34, no audio is separated."""
     a.label = a.label or a.stage
@@ -9752,8 +9842,8 @@ def main():
     s.add_argument("--new-run", default="p2", help="the new songs' run in datos/rs1 (default: p2)")
     s = sub.add_parser("learn", help="what the official arrangements can teach (P1's groups of songs, from what the runs kept). Q9: the pick "
                        "index of today against the official bassPick; q31: which of our notes are right; q32: the costs of the hand fingering; q33: the bass's "
-                       "tuning by a linear score")
-    s.add_argument("--stage", choices=["q9", "q31", "q32", "q33"], default="q9")
+                       "tuning by a linear score; q34: a pick by four measures")
+    s.add_argument("--stage", choices=["q9", "q31", "q32", "q33", "q34"], default="q9")
     s.add_argument("--group", choices=["decide", "confirm"], default="decide", help="confirm: once, in totals only, if decide passes")
     s.add_argument("--run", default="0.9.3-b2", help="the old songs' bench run (default: 0.9.3-b2)")
     s.add_argument("--new-run", default="p2", help="the new songs' run in datos/rs1 (default: p2)")
