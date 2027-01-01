@@ -310,6 +310,49 @@ class ElegirDlc(ModalScreen):
         self.dismiss(None)
 
 
+class AlJuego(ModalScreen):
+    """Q5: the songs are in auto-cdlc's psarc folder and Rocksmith is on this PC: offers to use its dlc folder from now on and to copy the songs it
+    doesn't have. Returns (dlc folder, files to copy) or None: nothing is done without choosing it here."""
+    BINDINGS = [Binding("escape", "cancelar", T("Ahora no", "Not now"))]
+
+    def __init__(self, origen, dlcs):
+        super().__init__()
+        self.planes = {str(d): c.psarc_que_faltan(origen, d) for d in dlcs}
+        self.origen = origen
+
+    def compose(self) -> ComposeResult:
+        primera = next(iter(self.planes))
+        with Vertical(id="dialogo"):
+            yield Label(T("[b]Llevar las canciones a Rocksmith[/b]", "[b]Take the songs to Rocksmith[/b]"))
+            yield Label(T(f"Ahora los .psarc se quedan en {self.origen} y el juego no los ve. He encontrado su carpeta dlc:",
+                          f"The .psarc files stay in {self.origen}, where the game doesn't see them. Its dlc folder is here:"), markup=False)
+            yield Select([(d, d) for d in self.planes], value=primera, id="aj-dlc", allow_blank=False)
+            yield Label(c.texto_copiar_psarc(self.planes[primera]), id="aj-plan", markup=False)
+            yield Label("[dim]" + T("Solo se copia: no se borra, no se mueve ni se sobrescribe nada. Las canciones nuevas irán allí.",
+                                    "It only copies: nothing is deleted, moved or overwritten. New songs will go there.") + "[/dim]")
+            with Horizontal(id="botones"):
+                yield Button(T("Ahora no", "Not now"), variant="primary", id="aj-no")
+                yield Button(T("Usarla y copiar", "Use it and copy"), id="aj-copiar")
+                yield Button(T("Usarla sin copiar", "Use it, don't copy"), id="aj-usar")
+
+    @on(Select.Changed, "#aj-dlc")
+    def _otra(self, ev):
+        self.query_one("#aj-plan", Label).update(c.texto_copiar_psarc(self.planes[ev.value]))
+
+    @on(Button.Pressed, "#aj-no")
+    def action_cancelar(self):
+        self.dismiss(None)
+
+    @on(Button.Pressed, "#aj-copiar")
+    def _copiar(self):
+        d = self.query_one("#aj-dlc", Select).value
+        self.dismiss((d, self.planes[d]["faltan"]))
+
+    @on(Button.Pressed, "#aj-usar")
+    def _usar(self):
+        self.dismiss((self.query_one("#aj-dlc", Select).value, []))
+
+
 class FaltaWwise(ModalScreen):
     """Before a batch without Wwise: says that no song will have a .psarc and lets the person stop. Returns True to go on."""
     BINDINGS = [Binding("escape", "cancelar", T("Cancelar", "Cancel"))]
@@ -1023,7 +1066,7 @@ class AutoCdlc(App):
     #ajustes Horizontal { height: auto; }
     #ajustes Label { width: 50; padding: 1 1 0 0; }
     #ajustes Input, #ajustes Select { width: 1fr; }
-    Retocar, RetocarVarias, ElegirDlc, Valorar, ConfigurarMuscriptor, FaltaWwise { align: center middle; }
+    Retocar, RetocarVarias, ElegirDlc, Valorar, ConfigurarMuscriptor, FaltaWwise, AlJuego { align: center middle; }
     ConfigurarMuscriptor #dialogo { width: 90%; max-width: 110; max-height: 100%; overflow-y: auto; }
     ConfigurarMuscriptor Label { width: 100%; }
     ConfigurarMuscriptor .paso { margin-top: 1; }
@@ -1033,13 +1076,13 @@ class AutoCdlc(App):
     #t-musc-fila { height: auto; }
     #t-musc-estado { width: 1fr; }
     #dlcs { height: auto; max-height: 12; margin-top: 1; }
-    ElegirDlc #dialogo { width: 90%; max-width: 120; }
+    ElegirDlc #dialogo, AlJuego #dialogo { width: 90%; max-width: 120; }
     Retocar #dialogo, RetocarVarias #dialogo { max-height: 100%; overflow-y: auto; }
     RetocarVarias Label { width: 100%; }
     RetocarVarias #dialogo { width: 90; }
     Valorar #dialogo Label { width: 100%; }
     Valorar .fila-switch Label { width: 1fr; }
-    ElegirDlc Label, FaltaWwise Label { width: 100%; }
+    ElegirDlc Label, FaltaWwise Label, AlJuego Label { width: 100%; }
     #cfg-buscar-dlc, #cfg-musc-config { margin-left: 1; }
     #dialogo { width: 70; height: auto; border: thick $primary; background: $surface; padding: 1 2; }
     #botones { height: auto; margin-top: 1; }
@@ -1074,6 +1117,7 @@ class AutoCdlc(App):
         self.proceso = None
         self.items, self.filtro_tanda, self.actual, self.tanda, self.hechas_tanda = [], None, None, {}, []
         self.terminada = False
+        self.juego_ofrecido = False
         self.solo_marcadas = False
         self.por_afinacion = False       # D8: batch tree grouped (and the batch run) by tuning
         self.filtro_fiab = None          # C3: reliability filter of the songs table and the batch tree (FILTROS_FIAB)
@@ -2148,6 +2192,42 @@ class AutoCdlc(App):
         self._q("#t-empezar", Button).disabled = False
         self.pintar_arbol()
         self.cargar_canciones()
+        if hechas and c.COMPILAR:
+            self.ofrecer_juego()
+
+    # ----- from auto-cdlc's psarc folder to the game (Q5)
+    def ofrecer_juego(self, dlc=None):
+        """After a batch, once per session: with psarc_folder empty, looks for Rocksmith and, if it is here, asks. dlc: only that folder, the one
+        just chosen in Settings."""
+        if dlc is None:
+            if self.juego_ofrecido or (c.leer_configuracion().get("psarc_folder") or "").strip():
+                return
+            self.juego_ofrecido = True
+        self._buscar_juego(Path(c.AQUI / "psarc") if dlc else Path(c.CARPETA_PSARC), dlc)
+
+    @work(thread=True)
+    def _buscar_juego(self, origen, dlc):
+        dlcs = [dlc] if dlc else [d for d in c.carpetas_rocksmith() if d.is_dir()]
+        if dlcs and (not dlc or c.psarc_que_faltan(origen, dlc)["faltan"]):
+            self.call_from_thread(self.push_screen, AlJuego(origen, dlcs), self._al_juego)
+
+    def _al_juego(self, r):
+        if r is None:
+            return
+        dlc, faltan = r
+        if c.leer_configuracion().get("psarc_folder") != dlc:
+            c.poner_clave("psarc_folder", dlc)
+            self.conf = c.entorno_basico()
+            self._q("#cfg-psarc_folder", Input).value = dlc
+        self.notify(T(f"Los .psarc nuevos irán a {dlc}", f"New .psarc files will go to {dlc}"))
+        if faltan:
+            self.notify(T(f"Copiando {len(faltan)} .psarc…", f"Copying {len(faltan)} .psarc…"))
+            self._copiar_al_juego(faltan, dlc)
+
+    @work(thread=True)
+    def _copiar_al_juego(self, faltan, dlc):
+        copiados, errores = c.copiar_psarc(faltan, dlc)
+        self.call_from_thread(self.notify, c.texto_copiados(copiados, errores), severity="warning" if errores else "information", timeout=15)
 
     @on(Button.Pressed, "#t-ver")
     def ver_en_canciones(self):
@@ -2235,6 +2315,9 @@ class AutoCdlc(App):
             self.notify(T("Guardado: ", "Saved: ") + ", ".join(cambiadas) +
                         (T(" (el idioma cambia al volver a abrir)", " (the language changes when reopened)")
                          if "language" in cambiadas else ""))
+            carpeta = Path(self.conf.get("psarc_folder") or "") if "psarc_folder" in cambiadas else None
+            if carpeta and carpeta.name.lower() == "dlc" and carpeta.is_dir() and not (conf.get("psarc_folder") or "").strip():
+                self.ofrecer_juego(carpeta)              # the songs made until now stayed in auto-cdlc's folder
         else:
             self.notify(T("No había cambios", "Nothing changed"))
 

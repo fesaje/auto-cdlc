@@ -25,6 +25,9 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - **Menos notas** (Q6), en Retocar, en el retoque de varias y como `--regenerate --fewer-notes yes|no|count`: une las notas seguidas del
     mismo tono sin hueco entre ellas. Dice antes cuántas uniría, está apagado por defecto y al quitarlo vuelve exactamente la tablatura de
     antes. Las canciones nuevas guardan qué notas salen de partir una larga, y solo se unen esas.
+  - **Del mp3 al juego** (Q5): con `psarc_folder` vacío, si al acabar una tanda se encuentra la carpeta dlc de Rocksmith, la interfaz ofrece
+    usarla y copiar las canciones que le falten. Siempre pregunta, comprueba el tamaño de cada copia y nunca sobrescribe, mueve ni borra
+    nada. `--find-rocksmith` también ofrece la copia.
   - Banco (solo desarrollo): `muscriptor --stage d1` mide otro transcriptor, Dettato 2.0.1, en la guitarra de seis canciones de
     desarrollo, con las puertas escritas antes de los datos. Solo, saca como mucho 53,3 frente a los 58,5 de MuScriptor, y su
     acuerdo no distingue bastante bien las notas buenas de las malas (AUC 0,68, con la puerta en 0,80). Cerrado. No cambia nada

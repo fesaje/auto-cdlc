@@ -368,6 +368,12 @@ cuántos .psarc tiene cada carpeta dlc; elige una, o la primera opción para la 
 y pulsa Guardar. Lo mismo desde la línea de comandos: `process.bat --find-rocksmith`. El instalador también
 lo pregunta.
 
+**Del mp3 al juego** (desde la 1.0.5). Con `psarc_folder` vacío las canciones se quedan en la carpeta `psarc` de auto-cdlc, donde el juego
+no las ve. Si al acabar una tanda se encuentra la carpeta dlc de Rocksmith, la interfaz pregunta (una vez cada vez que la abres) si
+quieres usarla desde entonces y **copiar** allí las canciones que le falten; `process.bat --find-rocksmith` también lo pregunta. Siempre
+pregunta antes y comprueba el tamaño de cada copia. Nunca sobrescribe, mueve ni borra: una canción que ya está con otro tamaño no se
+toca, y lo dice.
+
 ## Ver la tablatura y corregirla
 
 Desde la 0.9.0, **v** (o Intro) sobre una canción de la pestaña Canciones abre el **visor**: la tablatura de

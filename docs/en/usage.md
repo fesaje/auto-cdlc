@@ -361,6 +361,11 @@ another drive), **Find Rocksmith…** next to `psarc_folder` in Settings lists t
 each dlc folder has; pick one, or the first option for auto-cdlc's own `psarc` folder, and press Save. The
 same from the command line: `process.bat --find-rocksmith`. The installer asks this too.
 
+**From the mp3 to the game** (since 1.0.5). With `psarc_folder` empty the songs stay in auto-cdlc's `psarc` folder, where the game
+doesn't see them. If Rocksmith's dlc folder is found at the end of a batch, the interface asks (once each time you open it) whether to use
+it from then on and **copy** there the songs it doesn't have; `process.bat --find-rocksmith` asks too. It always asks first and checks the
+size of each copy. It never overwrites, moves or deletes: a song that is there with another size is left alone, and it says so.
+
 ## Viewing the tab and correcting it
 
 Since 0.9.0, **v** (or Enter) on a song in the Songs tab opens the **viewer**: the bass tab bar by bar, with

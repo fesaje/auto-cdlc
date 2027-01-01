@@ -3111,6 +3111,84 @@ def prueba_q3_ir_a_un_tiempo():
     assert donde and all(a == e for a, e in donde), donde
 
 
+def prueba_q5_al_juego():
+    """Q5, only with made-up folders: what is missing in dlc (its subfolders count), copies checked by size, nothing overwritten, moved or deleted,
+    and nothing at all without a yes, in the console and on screen."""
+    import builtins
+    t = Path(tempfile.mkdtemp(prefix="auto-cdlc-juego-"))
+    origen, dlc = t / "psarc", t / "Rocksmith2014" / "dlc"
+    (dlc / "mine").mkdir(parents=True); origen.mkdir()
+    for x, n in (("new_p", 50), ("same_p", 60), ("other_p", 70), ("below_p", 80)):
+        (origen / f"{x}.psarc").write_bytes(x[:1].encode() * n)
+    (origen / "notes.txt").write_text("x")
+    (dlc / "Same_p.psarc").write_bytes(b"s" * 60); (dlc / "other_p.psarc").write_bytes(b"z" * 7)
+    (dlc / "mine" / "below_p.psarc").write_bytes(b"b" * 80)
+    foto = lambda d: {str(x.relative_to(d)): (x.read_bytes(), x.stat().st_mtime_ns) for x in d.rglob("*") if x.is_file()}
+    en_origen, en_dlc = foto(origen), foto(dlc)
+    plan = c.psarc_que_faltan(origen, dlc)
+    assert ([x.name for x in plan["faltan"]], plan["bytes"], plan["iguales"], [x.name for x in plan["distintos"]]) == (
+        ["new_p.psarc"], 50, 2, ["other_p.psarc"]), plan
+    assert c.psarc_que_faltan(origen, origen)["faltan"] == [] == c.psarc_que_faltan(t / "no", dlc)["faltan"]
+    # asked to copy everything, it still overwrites nothing
+    copiados, errores = c.copiar_psarc([origen / "new_p.psarc", origen / "other_p.psarc"], dlc)
+    assert [x.name for x in copiados] == ["new_p.psarc"] and [n for n, _ in errores] == ["other_p.psarc"], (copiados, errores)
+    ahora = foto(dlc)
+    assert ahora.pop("new_p.psarc")[0] == en_origen["new_p.psarc"][0] and ahora == en_dlc and foto(origen) == en_origen
+    # a copy cut short is noticed and leaves nothing behind
+    (dlc / "new_p.psarc").unlink()
+    de_verdad = shutil.copyfileobj
+    shutil.copyfileobj = lambda f, g, n=0: g.write(f.read(10))
+    try:
+        copiados, errores = c.copiar_psarc([origen / "new_p.psarc"], dlc)
+    finally:
+        shutil.copyfileobj = de_verdad
+    assert copiados == [] and len(errores) == 1 and foto(dlc) == en_dlc, errores
+    # the console: no by default, yes copies
+    puestas = {}
+    guardado = c.AQUI, c.carpetas_rocksmith, c.poner_clave, builtins.input
+    try:
+        c.AQUI, c.carpetas_rocksmith, c.poner_clave = t, lambda *a, **k: [dlc], puestas.__setitem__
+        for respuestas, esta in ((["0"], False), (["1", ""], False), (["1", "y"], True)):
+            quedan = iter(respuestas)
+            builtins.input = lambda *_: next(quedan)
+            with contextlib.redirect_stdout(io.StringIO()):
+                c.elegir_carpeta_psarc()
+            assert (dlc / "new_p.psarc").exists() is esta, respuestas
+        assert puestas == {"psarc_folder": str(dlc)} and foto(origen) == en_origen
+    finally:
+        c.AQUI, c.carpetas_rocksmith, c.poner_clave, builtins.input = guardado
+    (dlc / "new_p.psarc").unlink()
+    ui = interfaz()
+
+    async def pasos(app, pilot):
+        guardado = c.carpetas_rocksmith, c.poner_clave, c.entorno_basico
+        puestas.clear()
+        try:
+            c.CARPETA_PSARC = origen
+            c.carpetas_rocksmith, c.poner_clave, c.entorno_basico = (lambda *a, **k: [dlc]), puestas.__setitem__, dict
+            app.ofrecer_juego(); await pilot.pause(0.5)
+            assert type(app.screen) is ui.AlJuego and not puestas
+            await pilot.press("escape"); await pilot.pause(0.3)
+            assert not puestas and foto(dlc) == en_dlc                      # not now: nothing
+            app.ofrecer_juego(); await pilot.pause(0.5)
+            assert type(app.screen) is not ui.AlJuego                       # once per session
+            app.juego_ofrecido = False
+            app.ofrecer_juego(); await pilot.pause(0.5)
+            assert "1 .psarc to copy" in str(app.screen.query_one("#aj-plan").render())
+            app.screen.query_one("#aj-copiar").press(); await pilot.pause(1)
+            assert puestas == {"psarc_folder": str(dlc)} and (dlc / "new_p.psarc").read_bytes() == b"n" * 50
+            app.juego_ofrecido, antes = False, c.leer_configuracion
+            c.leer_configuracion = lambda *a, **k: {"language": "en", "psarc_folder": "somewhere"}
+            app.ofrecer_juego(); await pilot.pause(0.5)
+            c.leer_configuracion = antes
+            assert type(app.screen) is not ui.AlJuego                       # there is a folder set already
+        finally:
+            c.carpetas_rocksmith, c.poner_clave, c.entorno_basico = guardado
+    en_pantalla(pasos)
+    assert foto(origen) == en_origen
+    shutil.rmtree(t, ignore_errors=True)
+
+
 def prueba_q6_menos_notas():
     """Q6: the notes in a row with the same pitch and no gap are joined, only the ones of a split when the song says which, the count is said
     before, and turning it off leaves every file exactly as it was, corrections by hand included."""
@@ -3136,7 +3214,6 @@ def prueba_q6_menos_notas():
     f.write_text(json.dumps(an), encoding="utf-8")
     regenerar(d, correcciones={"notas": {"0": {"borrar": True}}, "mover": {"3": 1}})
     regenerar(d, menos=True); regenerar(d, menos=False)     # the report's numbers, written once as regenerating does
-    import re
     sin_hora = lambda x: re.sub(rb"<lastConversionDateTime>[^<]*", b"", x)
     foto = lambda: {x.name: sin_hora(x.read_bytes()) for x in d.iterdir() if x.suffix in (".xml", ".json", ".rs2dlc", ".gp5")}
     antes = foto()

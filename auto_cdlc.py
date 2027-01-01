@@ -8023,6 +8023,79 @@ def carpetas_rocksmith(limite_s=30, profundidad=5):
     return halladas
 
 
+# ---- Q5, from the mp3 to the game: with psarc_folder empty the songs stay in auto-cdlc's psarc folder. When Rocksmith's dlc folder is found,
+# the person is asked whether to use it and to copy there the songs it doesn't have. Only copies, only with a yes: nothing is overwritten,
+# moved or deleted.
+def psarc_que_faltan(origen, dlc):
+    """What copying the .psarc files of origen to dlc would do: {"faltan": [files that aren't there], "bytes", "iguales": how many are there with the
+    same size, "distintos": [files there with another size: never touched]}. The game also reads dlc's subfolders, so they count."""
+    origen, dlc = Path(origen), Path(dlc)
+    plan = {"faltan": [], "bytes": 0, "iguales": 0, "distintos": []}
+    if not origen.is_dir() or (dlc.is_dir() and origen.resolve() == dlc.resolve()):
+        return plan
+    hay = {}
+    for x in dlc.rglob("*.psarc") if dlc.is_dir() else ():
+        hay.setdefault(x.name.lower(), []).append(x.stat().st_size)
+    for x in sorted(origen.glob("*.psarc")):
+        n = x.stat().st_size
+        if x.name.lower() not in hay:
+            plan["faltan"].append(x); plan["bytes"] += n
+        elif n in hay[x.name.lower()]:
+            plan["iguales"] += 1
+        else:
+            plan["distintos"].append(x)
+    return plan
+
+
+def copiar_psarc(archivos, dlc):
+    """Copies those .psarc files to dlc. Each one is written under another name, its size checked, and only then given its own, so the game never
+    sees half a song; a file that is already there is left alone. Returns (copied paths, [(name, error)])."""
+    dlc, copiados, errores = Path(dlc), [], []
+    try:
+        dlc.mkdir(parents=True, exist_ok=True)
+        falta = sum(Path(x).stat().st_size for x in archivos) - shutil.disk_usage(dlc).free
+    except OSError as ex:
+        return [], [(dlc.name, str(ex))]
+    if falta > 0:
+        return [], [(dlc.name, T(f"no caben: faltan {falta / 1e6:.0f} MB libres", f"no room: {falta / 1e6:.0f} MB more are needed"))]
+    for x in map(Path, archivos):
+        final, parcial = dlc / x.name, dlc / (x.name + ".auto-cdlc")
+        mio = False
+        try:
+            if final.exists():
+                raise FileExistsError(T("ya estaba; no se toca", "it was already there; left alone"))
+            with open(x, "rb") as f, open(parcial, "xb") as g:
+                mio = True
+                shutil.copyfileobj(f, g, 1 << 20)
+            if parcial.stat().st_size != x.stat().st_size:
+                raise OSError(T("la copia no tiene el mismo tamaño", "the copy isn't the same size"))
+            if final.exists():
+                raise FileExistsError(T("ya estaba; no se toca", "it was already there; left alone"))
+            parcial.rename(final)
+            mio = False
+            if final.stat().st_size != x.stat().st_size:
+                raise OSError(T("la copia no tiene el mismo tamaño", "the copy isn't the same size"))
+            copiados.append(final)
+        except OSError as ex:
+            errores.append((x.name, str(ex)))
+            if mio:
+                parcial.unlink(missing_ok=True)         # only the half copy made here
+    return copiados, errores
+
+
+def texto_copiar_psarc(plan):
+    """The plan of psarc_que_faltan in words."""
+    n, m = len(plan["faltan"]), len(plan["distintos"])
+    return (T(f"{n} .psarc por copiar ({plan['bytes'] / 1e6:.0f} MB)", f"{n} .psarc to copy ({plan['bytes'] / 1e6:.0f} MB)")
+            + (T(f"; {plan['iguales']} ya están", f"; {plan['iguales']} already there") if plan["iguales"] else "")
+            + (T(f"; {m} están con otro tamaño y no se tocan", f"; {m} there with another size, left alone") if m else ""))
+
+
+def texto_copiados(copiados, errores):
+    return (T(f"{len(copiados)} .psarc copiados y comprobados", f"{len(copiados)} .psarc copied and checked")
+            + (T(f"; {len(errores)} no: ", f"; {len(errores)} not: ") + "; ".join(f"{n} ({e})" for n, e in errores[:3]) if errores else ""))
+
+
 def elegir_carpeta_psarc():
     """Looks for Rocksmith installs and asks where the .psarc files should go. With a single dlc folder found,
     Enter chooses it (the songs show up straight in the game); 0 or, with several, Enter keeps them in the psarc
@@ -8060,6 +8133,16 @@ def elegir_carpeta_psarc():
             d.mkdir(parents=True, exist_ok=True)
             poner_clave("psarc_folder", str(d))
             log(T(f"  Hecho: los .psarc irán a {d}", f"  Done: the .psarc files will go to {d}"))
+            plan = psarc_que_faltan(AQUI / "psarc", d)           # Q5: the ones made before
+            if plan["faltan"]:
+                log(T("  En la carpeta psarc de auto-cdlc: ", "  In auto-cdlc's psarc folder: ") + texto_copiar_psarc(plan))
+                try:
+                    r = input(T("  ¿Los copio a esa carpeta? No se borra ni se cambia nada (s/n) [Intro = n]: ",
+                                "  Copy them to that folder? Nothing is deleted or changed (y/n) [Enter = n]: ")).strip().lower()
+                except EOFError:
+                    r = ""
+                if r in ("s", "si", "sí", "y", "yes"):
+                    log("  " + texto_copiados(*copiar_psarc(plan["faltan"], d)))
             return d
 
 
@@ -9818,6 +9901,8 @@ def main():
           f"Log of this batch (attach it if something goes wrong): {registro.ruta.name}"))
     if COMPILAR:
         log(T(f"Los .psarc están en: {CARPETA_PSARC}", f"The .psarc files are in: {CARPETA_PSARC}"))
+        if not a.psarc and not conf.get("psarc_folder"):
+            log(T("  Para llevarlos a Rocksmith: process.bat --find-rocksmith", "  To take them to Rocksmith: process.bat --find-rocksmith"))
     informar_problemas_tanda(registro, len(cola), ok, fallos)
     if not _ENVIO_FALLIDO[0]:
         reenviar_pendientes()
