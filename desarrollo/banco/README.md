@@ -538,6 +538,23 @@ official lines themselves, 0.751 with today's costs and 0.014 more out of each p
 minute). Measured because Q9 failed for its AUC. AUC **0.271** [0.128, 0.423] in "decide", with a gate of 0.80, and worse than the index alone
 (0.435). Each measure on its own is between 0.43 and 0.50: none of them tells a pick from fingers. "confirm" wasn't measured.
 
+**Q15, FiloBass as a second opinion on our bass (1-1-2027; written before the data): doesn't pass, closed.** `muscriptor --stage q15 --set dev`
+(`filobass_q15.bat`; leaves `q15-dev.txt`; 17 minutes on CPU). `filobass_20000_iterations.pth` of hf_midi_transcription (MIT), in R1's environment,
+on the kept bass stem of D1's six songs. Its network is the one in github.com/xavriley/piano_transcription_inference: PyPI's package of the
+same name downloads another model over a file this small. Criteria above `FILOBASS_SHA256` in `banco.py`.
+
+  | Six songs | | Gate |
+  | --- | --- | --- |
+  | AUC, our right notes against the wrong ones by its agreement | **0.789** (3 songs of 6 at 0.80 or over) | 0.80 or more |
+  | Our notes that are right | 61.0 % of 5394 | |
+  | Of the ones it agrees with | 86.4 % of 2735 | |
+  | Right ones it doesn't agree with | 28.2 % | |
+
+  The nearest miss of the second opinions tried so far.
+
+**Q17, MuScriptor medium (1-1-2027): not measured.** Its weights ask for the licence to be accepted on Hugging Face with an account, and that
+wasn't done.
+
 **L2, more time before the first note (26-12-2026).** Gate: the same notes and the same timing as without the option,
 the added silence aside. **Passes** on R.E.M. (the only development song that starts before second 8): its first note
 goes from 2.900 to 10.000 s, F 1.000, same strings, frets and techniques, times within 1.0 ms and bars within 0.0 ms. **Correction (27-12-2026):** that first note
@@ -1213,6 +1230,22 @@ puerta: ninguna). "confirma" no se ha medido.
 **Q34, la púa con cuatro medidas (1-1-2027; escrito antes de los datos): no pasa, cerrada.** `learn --stage q34` (`aprender_q34.bat`, un
 minuto). Se midió porque Q9 falló por su AUC. AUC **0,271** [0,128, 0,423] en "decide", con la puerta en 0,80, y peor que el índice solo (0,435).
 Cada medida por su cuenta queda entre 0,43 y 0,50: ninguna distingue la púa de los dedos. "confirma" no se ha medido.
+
+**Q15, FiloBass como segunda opinión de nuestro bajo (1-1-2027; escrito antes de los datos): no pasa, cerrado.** `muscriptor --stage q15 --set dev`
+(`filobass_q15.bat`; deja `q15-dev.txt`; 17 minutos en CPU). `filobass_20000_iterations.pth` de hf_midi_transcription (MIT), con el entorno de
+R1, sobre el stem de bajo guardado de las seis canciones de D1. Su red es la de github.com/xavriley/piano_transcription_inference: el paquete
+de PyPI con el mismo nombre descarga otro modelo encima de un archivo tan pequeño. Criterios encima de `FILOBASS_SHA256` en `banco.py`.
+
+  | Seis canciones | | Puerta |
+  | --- | --- | --- |
+  | AUC, nuestras notas buenas contra las malas según coincida | **0,789** (3 canciones de 6 en 0,80 o más) | 0,80 o más |
+  | Nuestras notas buenas | 61,0 % de 5394 | |
+  | De las notas en que coincide | 86,4 % de 2735 | |
+  | Buenas en las que no coincide | 28,2 % | |
+
+  Es la segunda opinión que más cerca se ha quedado de las probadas hasta ahora.
+
+**Q17, MuScriptor mediano (1-1-2027): sin medir.** Sus pesos piden aceptar la licencia en Hugging Face con una cuenta, y no se había hecho.
 
 **L2, más tiempo antes de la primera nota (26-12-2026).** Puerta: las mismas notas y la misma sincronía que sin la
 opción, quitando el silencio añadido. **Pasa** en R.E.M. (la única canción de desarrollo que empieza antes del segundo

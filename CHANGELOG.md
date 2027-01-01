@@ -47,6 +47,8 @@ files: code, configuration, README and installers.
     learning. Three in ten notes go, some good repeated ones among them. Nothing changes in the program yet.
   - Bench (development only): `learn --stage q32`, `q33` and `q34` learn the costs of the hand, the tuning and the pick from the same charts. None
     passes: string and fret +0.029 (gate 0.03), 3 tunings put right but 1 spoiled (gate: none), pick AUC 0.27 (gate 0.80). Closed.
+  - Bench (development only): `muscriptor --stage q15` asks FiloBass, on the bass stem, about our bass notes. It doesn't pass, by little (AUC 0.789,
+    gate 0.80): closed. MuScriptor medium (Q17) wasn't measured: its licence has to be accepted first.
 
 - **1.0.4** (roadmap K0, K1, G2, J4, J7, L2 to L4, M0 to M5, N1 to N5, P1 to P3, B2 and G2, 23 to 28-12-2026; L1, 01-01-2027).
   - **Choose the tuning yourself** when the one detected is wrong: **e** (Retouch) > Tuning, or `--regenerate … --tuning E`

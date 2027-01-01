@@ -49,6 +49,8 @@ Hasta la 0.2.9.1 el proyecto se llamaba **cdlc-bajo** y sus versiones iban numer
   - Banco (solo desarrollo): `learn --stage q32`, `q33` y `q34` aprenden de los mismos arreglos los costes de la mano, la afinación y la púa. Ninguna
     pasa: cuerda y traste +0,029 (puerta 0,03), 3 afinaciones arregladas pero 1 estropeada (puerta: ninguna), AUC de la púa 0,27 (puerta 0,80).
     Cerradas.
+  - Banco (solo desarrollo): `muscriptor --stage q15` pregunta a FiloBass, sobre el stem de bajo, por nuestras notas. No pasa, por poco (AUC 0,789,
+    puerta 0,80): cerrado. MuScriptor mediano (Q17) no se ha medido: antes hay que aceptar su licencia.
 
 - **1.0.4** (roadmap K0, K1, G2, J4, J7, L2 a L4, M0 a M5, N1 a N5, P1 a P3, B2 y G2, 23 a 28-12-2026; L1, 01-01-2027).
   - **Elegir la afinación a mano** cuando la detectada no es la buena: la **e** (Retocar) > Afinación, o `--regenerate …

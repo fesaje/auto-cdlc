@@ -7309,6 +7309,7 @@ S1_HUECO_S = 2.0
 #   gate     AUC inside each song of right against wrong, agreed = 1, averaged over the songs with D1_PUERTA's min or more of each (its songs or more):
 #            its auc or more. One variant; if it passes it is only proposed, and if not, FiloBass is closed.
 #   As data, they decide nothing: what the agreed notes are, the right ones without agreement, and FiloBass's own notes against the official ones.
+# Measured on 1-1-2027: AUC 0.789, three songs of six at the gate. Doesn't pass; closed.
 FILOBASS_SHA256 = "cbc792a1b6b6002a73ee0a433c0fe5e097ee728034fe2ea70b24bd06b5026e84"
 
 
